@@ -12330,7 +12330,8 @@ function drLoad(){
 }
 /* 한 줄의 지금 값(사람이 고친 코드·결제가 먼저) */
 function _drVal(x){var e=_dr.ed[x.key]||{};var code=String(e.code!=null?e.code:x.code||"").trim().toUpperCase(),price=e.price!=null?Math.round(_drNum(e.price)):x.price;
-  var p=code&&typeof _wdsRawOf==="function"?_wdsRawOf(code):null;return {code:code,price:price,p:p,amt:-(price*x.qty),ok:!!(p&&price>0)};}
+  var p=code&&typeof _wdsRawOf==="function"?_wdsRawOf(code):null;price=isFinite(price)?price:NaN;/* 결제가 0원 반품도 있음(2026-11-30 영업2팀) — 빈칸·숫자 아님만 막음 */
+  return {code:code,price:price,p:p,amt:-(price*x.qty)||0,ok:!!(p&&price>=0)};}
 function drEd(key,f,v){(_dr.ed[key]=_dr.ed[key]||{})[f]=v;drRender();}
 function drOff(key,on){_dr.off[key]=!on;drRender();}
 /* 세매 대조 — 그 날 그 매장 세매 반품 합(rst)이 이번 반품 합 이상이면 있음 */
@@ -12350,10 +12351,11 @@ function _drCells(x,by,stamp){var V=_drVal(x),p=V.p,q=-x.qty,unit=V.price,amt=un
 function drWsGo(){
   var L=_drTodo().filter(function(x){return !_dr.off[x.key];}),bad=L.filter(function(x){return !_drVal(x).ok;});
   if(!L.length){alert("올릴 줄이 없습니다(체크한 줄 없음).");return;}
-  if(bad.length){alert("상품코드나 결제가가 빈 줄이 "+bad.length+"개 있습니다 — 빨간 칸을 채우거나 체크를 빼 주세요.");return;}
+  if(bad.length){alert("상품코드가 없거나 결제가가 빈 줄이 "+bad.length+"개 있습니다 — 빨간 칸을 채우거나 체크를 빼 주세요.");return;}
   var cur=(saipReq||{}).drw;if(_saipReqActive(cur)){alert("세매 등록이 이미 "+(cur.state==="처리중"?"진행 중":"요청돼 있습니다")+" ("+(cur.by||"?")+").");return;}
   var a=0,q=0;L.forEach(function(x){a+=_drVal(x).amt;q+=x.qty;});
-  if(!confirm("백화점몰 반품 "+L.length+"줄("+q+"개 · "+a.toLocaleString()+"원)을 세매에 등록합니다.\n\n · 세매에 이미 같은 반품이 있는 줄은 빼고 올립니다\n · 끝나면 반품리스트 「도매」 탭 정리(처리일 · 도매(완료) 이동 · 삭제)가 이어집니다\n\n등록할까요?"))return;
+  var z0=L.filter(function(x){return _drVal(x).price===0;}).length;
+  if(!confirm("백화점몰 반품 "+L.length+"줄("+q+"개 · "+a.toLocaleString()+"원)을 세매에 등록합니다."+(z0?"\n(결제가 0원 "+z0+"줄 포함)":"")+"\n\n · 세매에 이미 같은 반품이 있는 줄은 빼고 올립니다\n · 끝나면 반품리스트 「도매」 탭 정리(처리일 · 도매(완료) 이동 · 삭제)가 이어집니다\n\n등록할까요?"))return;
   var now=new Date(),p2=function(n){return (n<10?"0":"")+n;},stamp=now.getFullYear()+"-"+p2(now.getMonth()+1)+"-"+p2(now.getDate())+" "+p2(now.getHours())+":"+p2(now.getMinutes())+":"+p2(now.getSeconds()),by=_saipMe()||"";
   var id="drw"+Date.now().toString(36);
   var rows=L.map(function(x){return {key:x.key,prod:x.prod,ord:x.ord||"",cells:_drCells(x,by,stamp)};});
@@ -12397,7 +12399,7 @@ function drRender(){
           +'<td style="'+td+';white-space:nowrap" title="사유: '+e(x.rs)+'">'+e(x.rs)+' → <b style="color:'+(x.wh==="BAD"?'#b91c1c':'#047857')+'">'+(x.wh==="BAD"?'주희물류_불량(BAD)':'주희물류(NH)')+'</b></td>'
           +'<td style="'+td+'"><input value="'+e(V.code)+'" onchange="drEd(\''+x.key+'\',\'code\',this.value)" style="width:120px;font-size:12px;padding:1px 4px;border:1px solid #cbd5e1;border-radius:4px;'+(V.p?'':red)+'" title="'+(V.p?(x.codeSrc==="시트"?"시트 상품컬러코드":"상품명으로 맞춤"):"상품데이터에 없는 코드 — 고쳐 주세요")+'"></td>'
           +'<td style="'+td+';text-align:right">-'+x.qty+'</td>'
-          +'<td style="'+td+';text-align:right"><input value="'+(V.price||"")+'" onchange="drEd(\''+x.key+'\',\'price\',this.value)" style="width:70px;text-align:right;font-size:12px;padding:1px 4px;border:1px solid #cbd5e1;border-radius:4px;'+(V.price>0?'':red)+'" title="시트 결제가(VAT 포함)"></td>'
+          +'<td style="'+td+';text-align:right"><input value="'+(isFinite(V.price)?V.price:"")+'" onchange="drEd(\''+x.key+'\',\'price\',this.value)" style="width:70px;text-align:right;font-size:12px;padding:1px 4px;border:1px solid #cbd5e1;border-radius:4px;'+(V.price>=0?'':red)+'" title="시트 결제가(VAT 포함) · 0원 반품도 등록됨"></td>'
           +'<td style="'+td+';text-align:right">'+f(V.amt)+'</td></tr>';}).join("");
       var wsL=Object.keys(grp).sort().map(function(gk){var p=gk.split("|"),w=_drWs(p[0],p[1]),need=grp[gk];
         return e(p[0].slice(5))+' '+e(DR_STORE[p[1]].c)+' '+f(need)+'원 → 세매 '+(w==null?'<span style="color:#5b6675">❔ 대조 자료 없음</span>':w<=need+1000&&w<0?'<b style="color:#b45309">⚠ 반품 '+f(w)+'원 이미 있음(겹치는지 확인)</b>':w<0?'반품 '+f(w)+'원(다른 반품)':'<span style="color:#047857">반품 없음</span>');}).join(" · ");
