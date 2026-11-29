@@ -9485,6 +9485,74 @@ function epDelUndoAll(){
   var n=0;_epSlips().forEach(function(s){if(!_epSentOf(s.key)&&epDel[s.key]){n+=Object.keys(epDel[s.key]).length;delete epDel[s.key];}});
   if(!n)return;if(!confirm("뺀 줄 "+n+"줄을 모두 다시 넣을까요?")){return;}_epDelSave();
 }
+/* 매장별 중복 발주(2026-11-30 영업2팀 "매장에서 11/28·11/29에 발주하고 11/30에 확인할 때 매장별로 중복되는 발주가 있으면 중복 확인 및 삭제, 계속") —
+   ① 안 보낸 세매 발주끼리 같은 매장(창고)·같은 품목코드가 두 발주 이상에 있으면 중복(그대로 두면 도매발주서에서 수량이 더해져 한 줄로 나간다).
+   ② 최근 3일 안에 보낸 내역(epHist)에 같은 매장·품목이 있으면 '이미 보냄'으로 알린다. 빼기는 epDel(줄 빼기)과 같다 — 세매 발주는 그대로 */
+var _epDupM={};
+function _epSlipNo(s){var n=parseInt(String(s.key||"").replace(/\D/g,""),10);return isNaN(n)?0:n;}
+function _epDupKey(wh,code){return String(wh||"").toUpperCase()+"|"+String(code||"").toUpperCase();}
+function _epDupGroups(only){
+  var m={},G=[];
+  _epSlips().forEach(function(s){if(_epSentOf(s.key)||(only&&!only[s.key]))return;
+    _epLines(s).forEach(function(x){if(!(+x.qty>0)||!x.code)return;var k=_epDupKey(s.wh,x.code);(m[k]=m[k]||[]).push({s:s,x:x});});});
+  Object.keys(m).forEach(function(k){var a=m[k],ks={};a.forEach(function(o){ks[o.s.key]=1;});
+    if(Object.keys(ks).length>1){a.sort(function(p,q){return _epSlipNo(p.s)-_epSlipNo(q.s);});G.push({k:k,a:a});}});
+  return G.sort(function(p,q){var a=String(p.a[0].s.whNm||p.a[0].s.wh),b=String(q.a[0].s.whNm||q.a[0].s.wh);return a<b?-1:a>b?1:0;});
+}
+function _epDupSent(){
+  var since=Date.now()-3*864e5,sent={},R=[];
+  Object.keys(epHist||{}).forEach(function(id){var H=epHist[id];if(!H||!H.at||new Date(H.at).getTime()<since)return;
+    if(epStatus&&epStatus.id===id&&!epStatus.ok)return;   /* 실패한 메일은 보낸 것이 아니다 */
+    (H.slips||[]).forEach(function(s){(s.lines||[]).forEach(function(x){var k=_epDupKey(s.wh,x.code);
+      if(!sent[k]||String(sent[k].at)<String(H.at))sent[k]={at:H.at,by:H.by,lab:s.lab,key:s.key,qty:x.qty};});});});
+  _epSlips().forEach(function(s){if(_epSentOf(s.key))return;
+    _epLines(s).forEach(function(x){if(!(+x.qty>0)||!x.code)return;var h=sent[_epDupKey(s.wh,x.code)];if(h&&h.key!==s.key)R.push({s:s,x:x,h:h});});});
+  return R;
+}
+function _epDupBuild(){
+  var M={};
+  _epDupGroups().forEach(function(g){var last=g.a[g.a.length-1].s.key;
+    g.a.forEach(function(o){M[o.s.key+"|"+String(o.x.code).toUpperCase()]={o:g.a.filter(function(y){return y.s.key!==o.s.key;}).map(function(y){return _epKeyLab(y.s)+" "+y.x.qty+"개";}),last:o.s.key===last};});});
+  _epDupSent().forEach(function(r){var k=r.s.key+"|"+String(r.x.code).toUpperCase();(M[k]=M[k]||{o:[],last:true}).sent=r.h;});
+  _epDupM=M;return M;
+}
+function _epDupOf(s,x){return _epDupM[s.key+"|"+String(x.code||"").toUpperCase()]||null;}
+function epDupDelAll(){
+  var G=_epDupGroups(),R=[];G.forEach(function(g){g.a.slice(0,-1).forEach(function(o){R.push(o);});});
+  if(!R.length){alert("안 보낸 발주끼리 겹치는 품목이 없습니다.");return;}
+  if(!confirm("같은 매장·같은 품목이 두 발주 이상에 있는 "+G.length+"품목 — 가장 최근 발주 줄만 남기고 앞 발주 "+R.length+"줄을 이번 도매발주서·메일에서 뺍니다.\n\n"
+    +G.slice(0,20).map(function(g){var t=g.a[g.a.length-1];return "· "+(t.s.whNm||t.s.wh)+" — "+_epItemName(t.x)+" : "+g.a.map(function(o){return _epKeyLab(o.s)+" "+o.x.qty+"개";}).join(" / ")+" → "+_epKeyLab(t.s)+" 남김";}).join("\n")
+    +(G.length>20?"\n… 외 "+(G.length-20)+"품목":"")
+    +"\n\n수량이 달라 앞 발주를 남겨야 하면 취소하고 줄마다 🗑 빼기를 누르세요. 세매 발주는 그대로 두고, 뺀 줄은 ↩ 되돌리기로 다시 넣을 수 있습니다. 뺄까요?"))return;
+  var me=_saipMe(),at=new Date().toISOString();R.forEach(function(o){(epDel[o.s.key]=epDel[o.s.key]||{})[String(o.x.code)]={by:me,at:at,dup:1};});
+  _epDelSave();
+}
+/* 도매발주서·메일 전에 — 체크한 발주 안에 중복이 남아 있으면 묻는다 */
+function _epDupAsk(L){
+  var only={};L.forEach(function(s){only[s.key]=1;});var G=_epDupGroups(only);if(!G.length)return true;
+  return confirm("🔁 체크한 발주 안에 같은 매장·같은 품목이 여러 발주에 "+G.length+"품목 있습니다(수량을 더해 한 줄로 나갑니다).\n\n"
+    +G.slice(0,15).map(function(g){var t=g.a[0];return "· "+(t.s.whNm||t.s.wh)+" — "+_epItemName(t.x)+" : "+g.a.map(function(o){return _epKeyLab(o.s)+" "+o.x.qty+"개";}).join(" / ");}).join("\n")
+    +(G.length>15?"\n… 외 "+(G.length-15)+"품목":"")+"\n\n그대로 진행할까요? (취소하면 ② 발주 내역의 🔁 중복 발주에서 정리할 수 있습니다)");
+}
+function _epDupPanel(){
+  var E=_esc,G=_epDupGroups(),S2=_epDupSent();if(!G.length&&!S2.length)return "";
+  var n=0;G.forEach(function(g){n+=g.a.length-1;});
+  var del=function(o,t){return '<a href="javascript:void(0)" onclick="epLineDel(\x27'+o.s.key+'\x27,\x27'+E(String(o.x.code))+'\x27,true)" style="color:#b91c1c;font-weight:700;white-space:nowrap">🗑 '+(t||'빼기')+'</a>';};
+  var h='<div style="margin:0 0 8px;border:1px solid #fdba74;border-radius:10px;background:#fff7ed;padding:8px 10px">'
+    +'<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:4px"><b style="color:#9a3412">🔁 매장별 중복 발주'+(G.length?' '+G.length+'품목':'')+(S2.length?' · 최근 보낸 것과 같은 품목 '+S2.length+'줄':'')+'</b>'
+    +'<span style="font-size:12px;color:#9a3412">같은 매장·같은 품목이 여러 발주에 — 그대로 두면 수량이 더해져 나갑니다</span>'
+    +(n?'<button class="a2-btn" style="margin-left:auto;font-size:12px;padding:3px 10px;background:#ea580c;border-color:#ea580c" onclick="epDupDelAll()" title="품목마다 가장 최근 발주 줄만 남기고 앞 발주 줄을 뺍니다">🗑 중복 일괄 정리 — 최근 발주만 남기기 ('+n+'줄 빼기)</button>':'')+'</div>'
+    +'<table style="border-collapse:collapse;font-size:12px;width:100%"><tr style="color:#5b6675"><td style="padding:2px 6px">매장</td><td style="padding:2px 6px">품목</td><td style="padding:2px 6px">발주별 수량</td></tr>';
+  G.forEach(function(g){var t=g.a[g.a.length-1];
+    h+='<tr style="border-top:1px dashed #fed7aa"><td style="padding:3px 6px;white-space:nowrap">'+E(t.s.whNm||t.s.wh)+' <span style="color:#5b6675">'+E(t.s.wh)+'</span></td>'
+      +'<td style="padding:3px 6px">'+E(_epItemName(t.x))+' <span style="color:#5b6675;font-family:monospace">'+E(t.x.code)+'</span></td><td style="padding:3px 6px">'
+      +g.a.map(function(o,i){var lt=i===g.a.length-1;return '<span style="display:inline-block;margin:1px 10px 1px 0;white-space:nowrap"><b>'+E(_epKeyLab(o.s))+'</b> '+E(o.x.qty)+'개'+(lt?' <span style="color:#047857;font-weight:700">(최근)</span>':'')+' '+del(o)+'</span>';}).join("")+'</td></tr>';});
+  S2.forEach(function(r){
+    h+='<tr style="border-top:1px dashed #fed7aa"><td style="padding:3px 6px;white-space:nowrap">'+E(r.s.whNm||r.s.wh)+' <span style="color:#5b6675">'+E(r.s.wh)+'</span></td>'
+      +'<td style="padding:3px 6px">'+E(_epItemName(r.x))+' <span style="color:#5b6675;font-family:monospace">'+E(r.x.code)+'</span></td>'
+      +'<td style="padding:3px 6px"><span style="white-space:nowrap;color:#5b6675;margin-right:10px">✉️ 이미 보냄 '+E(r.h.lab||"")+' '+E(r.h.qty)+'개 ('+E(_saipFmtAt(r.h.at))+')</span><span style="white-space:nowrap"><b>'+E(_epKeyLab(r.s))+'</b> '+E(r.x.qty)+'개 '+del(r)+'</span></td></tr>';});
+  return h+'</table></div>';
+}
 function epHistToggle(id){if(id){_epHistSel[id]=!_epHistSel[id];}else _epHistOpen=!_epHistOpen;epRender();}
 function _epStockCells(wh,code){
   var e=_epEcQ(code),m=_epStQ(wh,code),lo=e!==null&&e<EP_LOW;
@@ -9915,6 +9983,7 @@ function _epMergeRows(rows){
 function epDl(){
   var L=_epPicked(),raw=_epRows(L).concat(_epExtraRows()),rows=_epMergeRows(raw);
   if(!rows.length){alert("도매발주서로 만들 발주서를 체크하거나, ＋ 상품 추가·🏨 아난티 발주로 줄을 넣어 주세요.");return;}
+  if(!_epDupAsk(L))return;
   XLSX.writeFile(_wholesaleWorkbook(rows),_wholesaleFileName());
   var q=rows.reduce(function(s,r){return s+(Number(r[12])||0);},0),el=document.getElementById("epDlMsg");
   if(el)el.textContent="⬇ 도매발주서 "+rows.length+"줄 "+q+"개"+(raw.length>rows.length?" (같은 품목 "+(raw.length-rows.length)+"줄 합침)":"");
@@ -9947,6 +10016,7 @@ function epMail(){
   if(!rows.length){alert("보낼 발주를 체크하거나, ＋ 상품 추가·🏨 아난티 발주로 줄을 넣어 주세요.\n\n(매장 정보가 없거나 수량이 없는 발주는 체크되지 않습니다)");return;}
   var cur=(saipReq||{}).ep;
   if(_saipReqActive(cur)){alert("백화점 도매 발주 메일이 이미 "+(cur.state==="처리중"?"보내지는 중":"요청돼 있습니다")+" ("+(cur.by||"?")+" · "+_saipFmtAt(cur.at)+").");return;}
+  if(!_epDupAsk(L))return;
   var dup=L.filter(function(x){return _epSentOf(x.key);});
   var sl=_epAllStoresLine(L),qty=rows.reduce(function(a,r){return a+(+r[12]||0);},0);
   var noAddr={};rows.forEach(function(r){if(!r[4]||!r[7]||!r[9])noAddr[r[3]||r[2]]=1;});noAddr=Object.keys(noAddr);
@@ -9996,10 +10066,12 @@ function _epLineTbl(s,edit){
   var E=_esc,L=s.lines||[];
   return '<table style="border-collapse:collapse;font-size:12px;width:100%">'
     +'<tr style="color:#5b6675"><td style="padding:2px 6px">품목코드</td><td style="padding:2px 6px">품목명</td><td style="padding:2px 6px;text-align:right">수량</td><td style="padding:2px 6px;text-align:right">주희물류 '+E(_ecHq())+'</td><td style="padding:2px 6px;text-align:right">매장 '+E(s.wh||"")+'</td><td style="padding:2px 6px">납기</td><td style="padding:2px 6px">적요</td><td style="padding:2px 6px"></td></tr>'
-    +L.map(function(x){var del=edit&&_epIsDel(s,x),ck=E(String(x.code||"")),low=_epIsLow(x);
+    +L.map(function(x){var del=edit&&_epIsDel(s,x),ck=E(String(x.code||"")),low=_epIsLow(x),dp=edit&&!del?_epDupOf(s,x):null;
       var btn=!edit?'':del?'<a href="javascript:void(0)" onclick="epLineDel(\x27'+s.key+'\x27,\x27'+ck+'\x27,false)" style="color:#1b6e82;font-weight:700;white-space:nowrap">↩ 되돌리기</a>'
+        :dp?'<a href="javascript:void(0)" onclick="epLineDel(\x27'+s.key+'\x27,\x27'+ck+'\x27,true)" title="같은 매장·같은 품목이 다른 발주에도 있습니다 — 이 발주의 이 줄을 이번 도매발주서·메일에서 뺍니다" style="color:#b91c1c;font-weight:700;white-space:nowrap">🗑 삭제</a>'
         :low?'<a href="javascript:void(0)" onclick="epLineDel(\x27'+s.key+'\x27,\x27'+ck+'\x27,true)" title="이카운트 재고 '+EP_LOW+'개 미만 — 이번 도매발주서·메일에서 뺍니다" style="color:#b91c1c;font-weight:700;white-space:nowrap">🗑 삭제</a>':'';
-      return '<tr style="border-top:1px dashed #e2e8f0;'+(del?'color:#5b6675;':low&&edit?'background:#fef2f2;':'')+'"><td style="padding:2px 6px;font-family:monospace">'+E(x.code)+'</td><td style="padding:2px 6px;'+(del?'text-decoration:line-through':'')+'">'+E(_epItemName(x))+(del?' (뺌)':'')+'</td><td style="padding:2px 6px;text-align:right;font-weight:700;'+(del?'text-decoration:line-through':'')+'">'+E(x.qty)+'</td>'+_epStockCells(s.wh,x.code)+'<td style="padding:2px 6px">'+E(x.due?x.due.slice(4,6)+'/'+x.due.slice(6,8):'')+'</td><td style="padding:2px 6px">'+E(x.memo||"")+'</td><td style="padding:2px 6px;text-align:right">'+btn+'</td></tr>';}).join("")+'</table>';
+      var dtag=dp?' <span title="같은 매장 다른 발주: '+E(dp.o.join(", "))+(dp.sent?' / 이미 보냄 '+E(dp.sent.lab||"")+' '+E(dp.sent.qty)+'개':'')+'" style="font-size:11px;font-weight:700;color:#9a3412;background:#ffedd5;border-radius:6px;padding:0 5px;white-space:nowrap">🔁 중복'+(dp.o.length?' '+E(dp.o.join(", ")):'')+(dp.sent?' · ✉️ 보냄 '+E(dp.sent.lab||""):'')+'</span>':'';
+      return '<tr style="border-top:1px dashed #e2e8f0;'+(del?'color:#5b6675;':dp?'background:#fff7ed;':low&&edit?'background:#fef2f2;':'')+'"><td style="padding:2px 6px;font-family:monospace">'+E(x.code)+'</td><td style="padding:2px 6px;'+(del?'text-decoration:line-through':'')+'">'+E(_epItemName(x))+(del?' (뺌)':'')+dtag+'</td><td style="padding:2px 6px;text-align:right;font-weight:700;'+(del?'text-decoration:line-through':'')+'">'+E(x.qty)+'</td>'+_epStockCells(s.wh,x.code)+'<td style="padding:2px 6px">'+E(x.due?x.due.slice(4,6)+'/'+x.due.slice(6,8):'')+'</td><td style="padding:2px 6px">'+E(x.memo||"")+'</td><td style="padding:2px 6px;text-align:right">'+btn+'</td></tr>';}).join("")+'</table>';
 }
 /* 최근 처리 완료된 세매 발주(2026-11-25 영업2팀 "발주 내역이 보여지게") — 자동화 PC가 ws/ecPo.done에 최근 7일 처리 완료분을 같이 싣는다 */
 var _epDoneOpen=null,_epDoneSel={};
@@ -10067,6 +10139,8 @@ function _epRender0(){
   /* ② 발주 내역 */
   _epSetHtml("epS2Info",S.length||xN?' — 보낼 것 <b>'+unQ.length+'건</b>'+(unZ?' <span style="color:#5b6675">(품목 다 뺀 '+unZ+'건 제외)</span>':'')+(xN?' · 추가 줄 '+xN+'줄':''):' — 새 발주 없음');
   h+=_epNeedPanel();
+  try{_epDupBuild();}catch(e){_epDupM={};}
+  if(S.length)try{h+=_epDupPanel();}catch(e){console.warn("중복 발주 확인 실패",e);}
   if(!S.length){h+='<div style="color:#5b6675;padding:2px 0 4px">세매에 미처리 발주가 없습니다. 매장이 세매 [매장 판매 › 입력]의 🛒 발주 바구니로 보내면 5분 안에 여기에 나옵니다. 그래도 보낼 것이 있으면 아래 <b>＋ 상품 추가</b>로 넣으세요.</div>';}
   else{
     var list=un.concat(_epShowSent?sent:[]);
@@ -10084,7 +10158,7 @@ function _epRender0(){
       +'<thead><tr style="background:#f1f5f9;position:sticky;top:0;z-index:1"><th style="padding:5px 6px;width:28px"></th><th style="padding:5px 6px;text-align:left">세매 발주</th><th style="padding:5px 6px;text-align:left">매장(창고)</th><th style="padding:5px 6px;text-align:left">품목</th><th style="padding:5px 6px;text-align:right">수량</th><th style="padding:5px 6px;text-align:left">세매</th><th style="padding:5px 6px;text-align:left">메일</th></tr></thead><tbody>';
     if(!list.length)h+='<tr><td colspan="7" style="padding:8px;color:#5b6675">새로 들어온 발주가 없습니다(모두 보냄).</td></tr>';
     list.forEach(function(s){
-      var st=_epStore(s),ok=_epCanSend(s),sn=_epSentOf(s.key),L=(s.lines||[]),LA=_epLines(s),q2=LA.reduce(function(a,x){return a+(+x.qty||0);},0),op=_epIsOpen(s),nDel=L.length-LA.length,nLow=sn?0:LA.filter(_epIsLow).length;
+      var st=_epStore(s),ok=_epCanSend(s),sn=_epSentOf(s.key),L=(s.lines||[]),LA=_epLines(s),q2=LA.reduce(function(a,x){return a+(+x.qty||0);},0),op=_epIsOpen(s),nDel=L.length-LA.length,nLow=sn?0:LA.filter(_epIsLow).length,nDup=sn?0:LA.filter(function(x){return +x.qty>0&&_epDupOf(s,x);}).length;
       var first=L[0]?_epItemName(L[0]):'';
       h+='<tr style="border-top:1px solid #eef2f7;'+(sn?'color:#5b6675;':'')+'">'
         +'<td style="padding:5px 6px;text-align:center"><input type="checkbox" '+(_epIsSel(s)?'checked ':'')+(ok?'':'disabled ')+'onchange="epToggle(\''+s.key+'\',this.checked)"></td>'
@@ -10092,7 +10166,7 @@ function _epRender0(){
         +'<td style="padding:5px 6px">'+(st?E(st.name)+' <span style="color:#5b6675">'+E(s.wh)+'</span>'+(!st.recv||!st.tel||!st.addr?' <span style="color:#b45309;font-weight:700">⚠ 주소 없음</span>':''):'<span style="color:#b91c1c;font-weight:700">'+E(s.wh||"창고 없음")+' — 매장 정보 없음</span>')
           +(st&&st.pop?' <span title="팝업 탭 '+E(String(st.pop.store||"").trim())+' '+E(_epPopRange(st.pop))+'에서 가져온 수령인·연락처·주소" style="font-size:11.5px;font-weight:700;color:#7c3aed;background:#f5f3ff;border-radius:6px;padding:1px 6px;white-space:nowrap">🏪 팝업 '+E(_epPopRange(st.pop))+'</span>':'')
           +(s.wh?' <a href="javascript:void(0)" onclick="epInfoEdit(\''+s.key+'\')" title="이 매장의 수령인·연락처·주소를 직접 넣거나 고칩니다(팀 전체 적용)" style="color:#1b6e82;font-weight:700;white-space:nowrap">✏️ '+(st&&st.recv&&st.tel&&st.addr?'수정':'입력')+'</a>':'')+'</td>'
-        +'<td style="padding:5px 6px">'+E(first)+(L.length>1?' <span style="color:#5b6675">외 '+(L.length-1)+'품목</span>':'')+(L.length?'':'<span style="color:#b91c1c">품목을 읽지 못함</span>')+(nLow?' <span style="color:#b91c1c;font-weight:700">⚠ 재고 부족 '+nLow+'줄</span>':'')+(nDel?' <span style="color:#5b6675;font-weight:700">🗑 '+nDel+'줄 뺌</span>':'')+'</td>'
+        +'<td style="padding:5px 6px">'+E(first)+(L.length>1?' <span style="color:#5b6675">외 '+(L.length-1)+'품목</span>':'')+(L.length?'':'<span style="color:#b91c1c">품목을 읽지 못함</span>')+(nLow?' <span style="color:#b91c1c;font-weight:700">⚠ 재고 부족 '+nLow+'줄</span>':'')+(nDup?' <span style="color:#9a3412;font-weight:700">🔁 중복 '+nDup+'줄</span>':'')+(nDel?' <span style="color:#5b6675;font-weight:700">🗑 '+nDel+'줄 뺌</span>':'')+'</td>'
         +'<td style="padding:5px 6px;text-align:right;font-weight:700">'+q2+'</td>'
         +'<td style="padding:5px 6px;white-space:nowrap;color:'+(s.gb==="Y"?'#047857':'#b45309')+';font-weight:700">'+E(s.st||(s.gb==="Y"?'확인':'미확인'))+'</td>'
         +'<td style="padding:5px 6px;white-space:nowrap">'+(sn?'✉️ '+E(sn.by||"")+' '+E(_saipFmtAt(sn.at))+(sn.ec&&sn.ec!=="처리 완료"&&sn.ec!=="이미 처리"&&sn.ec!=="처리 중"?' <span style="color:#b91c1c">세매 '+E(sn.ec)+'</span>':''):'<span style="color:#b45309">안 보냄</span>')+'</td></tr>';
