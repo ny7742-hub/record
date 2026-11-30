@@ -14005,7 +14005,7 @@ function _pdfMkTeam(){
       +(src?'<button class="bs" onclick="pdfTeamUse(\''+k+'\')" style="padding:2px 8px;font-size:11.5px;font-weight:700">찍기</button>':'')
       +'<label class="bs" style="padding:2px 8px;font-size:11.5px;cursor:pointer" title="이미지 파일 고르기">'+(src?'바꾸기':'＋ 파일')+'<input type="file" accept="image/*" style="display:none" onchange="pdfTeamUpload(\''+k+'\',this.files[0]);this.value=\'\'"></label>'
       +'<button class="bs" onclick="pdfTeamPaste(\''+k+'\')" style="padding:2px 8px;font-size:11.5px" title="캡처(Win+Shift+S)·복사한 그림을 붙여 넣기">📋 붙여넣기</button>'
-      +(src?'<button class="bs" onclick="pdfTeamClear(\''+k+'\')" style="padding:2px 6px;font-size:11.5px;color:#b91c1c" title="팀 전체에서 지움">✕</button>':'')
+      +(src&&k!=="seal"?'<button class="bs" onclick="pdfTeamClear(\''+k+'\')" style="padding:2px 6px;font-size:11.5px;color:#b91c1c" title="팀 전체에서 지움">✕</button>':'')
       +'</div></div>';
   }).join("");
 }
@@ -25934,10 +25934,14 @@ function _mgCtChannelWord(c){return /온라인/.test(String(c.channel||""))?"온
    다른 PC·브라우저나 사이트 데이터를 지우면 사라졌다). ws/mgSeal = {img:dataURL, at, by}. 올릴 때 긴 변 400px로 줄여 PNG로(용량 — 보통 수십 KB).
    이 브라우저에만 있던 예전 직인은 공유본이 없을 때 한 번 올린다(_mgSealMigrate) */
 var mgSealDB=(function(){try{return JSON.parse(localStorage.getItem("mgSealDB")||"null")||{};}catch(e){return {};}})();
-function mgCtSeal(){
+/* 직인은 팀 공유(ws/mgSeal) 한 곳에만 둔다 — **직인 이미지를 코드에 넣지 말 것**(공개 저장소라 누구나 내려받는다, 2026-11-30).
+   한 번 등록하면 공문·거래명세표·PDF 탭에 늘 자동으로 찍힌다. 10/29에 누가 지워 서명란이 비어 나간 적이 있어
+   화면에서 '삭제' 단추는 뺐다(바꾸기만 — 바꾸면 새 직인이 바로 찍힌다). */
+function mgCtSealCustom(){
   if(mgSealDB&&mgSealDB.img)return mgSealDB.img;
   try{return localStorage.getItem("mgSealImg")||"";}catch(e){return "";}
 }
+function mgCtSeal(){return mgCtSealCustom();}
 function mgCtSetSeal(dataUrl){
   mgSealDB={img:dataUrl||"",at:new Date().toISOString(),by:(typeof _saipMe==="function"?_saipMe():"")};
   wsSetItem("mgSealDB",JSON.stringify(mgSealDB));
@@ -25972,7 +25976,7 @@ function mgCtUploadSeal(input){
   r.onload=function(e){_mgSealShrink(e.target.result,mgCtSetSeal);};
   r.readAsDataURL(f);
 }
-function mgCtClearSeal(){if(confirm("등록된 직인 이미지를 지울까요?"))mgCtSetSeal("");}
+function mgCtClearSeal(){if(confirm("등록된 직인 이미지를 지울까요? 지우면 모든 공문 서명란이 비어 나갑니다."))mgCtSetSeal("");}
 /* 직인은 공문에 꼭 찍혀야 하는 것이라 **입력값을 접어 둬도 늘 보이게** 카드 머리에 둔다 */
 function mgRenderSealBar(){
   var el=document.getElementById("mgCtSealBar");if(!el)return;
@@ -25981,11 +25985,11 @@ function mgRenderSealBar(){
   var h='<span style="font-size:11.5px;color:#5b6675;font-weight:700">직인</span>';
   if(seal){
     h+='<img src="'+_escX(seal)+'" style="height:30px;width:auto;border:1px solid #e1e6ee;border-radius:5px;background:#fff">';
+    h+='<span style="font-size:11.5px;color:#15803d;font-weight:700">✅ 공문에 자동 날인</span>';
     h+='<label style="cursor:pointer"><span class="bs" style="padding:4px 10px;font-size:11px;display:inline-block">변경</span>'
       +'<input type="file" accept="image/*" style="display:none" onchange="mgCtUploadSeal(this)"></label>';
-    h+='<button onclick="mgCtClearSeal()" class="bs" style="padding:4px 10px;font-size:11px;color:#dc2626">삭제</button>';
   }else{
-    h+='<span style="font-size:11.5px;color:#dc2626;font-weight:700">미등록 — 서명란이 비어 나갑니다</span>';
+    h+='<span style="font-size:11.5px;color:#dc2626;font-weight:700">미등록 — 서명란이 비어 나갑니다. 한 번 등록하면 모든 공문에 자동으로 찍힙니다</span>';
     h+='<label style="cursor:pointer"><span class="bg" style="padding:5px 12px;font-size:11.5px;display:inline-block">📁 직인 등록</span>'
       +'<input type="file" accept="image/*" style="display:none" onchange="mgCtUploadSeal(this)"></label>';
   }
@@ -26107,12 +26111,8 @@ function mgRenderContractForm(){
   h+='<button onclick="mgCtAddItem()" class="bs" style="padding:5px 12px;font-size:12px">+ 상품 추가</button>';
   var seal=mgCtSeal();
   h+='<span style="font-size:11px;color:#5b6675;margin-left:6px">직인</span>';
-  if(seal){
-    h+='<img src="'+_escX(seal)+'" style="height:34px;width:auto;border:1px solid #e1e6ee;border-radius:5px;background:#fff">';
-    h+='<button onclick="mgCtClearSeal()" class="bs" style="padding:4px 10px;font-size:11px">직인 삭제</button>';
-  }else{
-    h+='<span style="font-size:11px;color:#b45309">미등록 — 서명란이 비어서 나옵니다</span>';
-  }
+  if(seal)h+='<img src="'+_escX(seal)+'" style="height:34px;width:auto;border:1px solid #e1e6ee;border-radius:5px;background:#fff"><span style="font-size:11px;color:#15803d">자동 날인</span>';
+  else h+='<span style="font-size:11px;color:#b45309">미등록 — 서명란이 비어서 나옵니다</span>';
   h+='<label style="cursor:pointer"><span class="bs" style="padding:4px 10px;font-size:11px;display:inline-block">'+(seal?"직인 변경":"직인 업로드")+'</span>'
     +'<input type="file" accept="image/*" style="display:none" onchange="mgCtUploadSeal(this)"></label>';
   h+='<span style="font-size:11px;color:#5b6675">직인 이미지는 팀 공유로 저장됩니다(다른 PC에서도 그대로)</span>';
@@ -26154,19 +26154,19 @@ function _mgCtDocHtml(){
   h+='<div style="padding-left:24px;font-size:14px;line-height:2.0">';
   h+='<div style="margin-bottom:14px">1. 브랜드 : '+_escX(c.brand||"")+'</div>';
   h+='<div style="margin-bottom:14px">2. 판매처 : '+_escX(c.channel||"")+'</div>';
-  h+='<div style="margin-bottom:14px">3. 내용 : ';
+  /* 3. 내용 줄맞춤(2026-11-30 영업2팀) — '3. 내용 :' 뒤 칸에 상품을 모아, 넘어가는 줄·두 번째 상품도 내용 첫 글자에 맞춘다.
+     [ 쿠폰 … ] 줄은 상품 줄보다 한 칸 들여 쓰고, 넘어가도 '[' 다음 글자에 맞춘다(내어쓰기). */
+  h+='<div style="margin-bottom:14px;display:flex;align-items:flex-start"><span style="white-space:nowrap">3. 내용 :&nbsp;</span><div style="flex:1;min-width:0">';
   if(!items.length){
     h+='<span style="color:#b45309">(아래 표에서 마진계산 행을 선택하세요)</span>';
   }else{
     items.forEach(function(v,i){
-      if(i)h+='<div style="height:6px"></div><div style="padding-left:56px">';
-      h+=_escX(v.itemNo)+' “'+_escX(_mgCtEnName(v.docName||c.titleEn||v.name||""))+'”';
-      h+='<div style="padding-left:14px">[ 쿠폰 '+v.coupon.toLocaleString()+'원 적용 (-vat), Vendor fund '
+      h+='<div style="'+(i?'margin-top:6px':'')+'">'+_escX(v.itemNo)+' “'+_escX(_mgCtEnName(v.docName||c.titleEn||v.name||""))+'”</div>';
+      h+='<div style="padding-left:24px;text-indent:-10px">[ 쿠폰 '+v.coupon.toLocaleString()+'원 적용 (-vat), Vendor fund '
         +v.vendorFund.toLocaleString()+'원 (-vat), Costco Fund '+v.costcoFund.toLocaleString()+'원 (-vat) ]</div>';
-      if(i)h+='</div>';
     });
   }
-  h+='</div>';
+  h+='</div></div>';
   h+='<div style="margin-bottom:14px">4. 기간 : '
     +(pd?(_escX(_mgCtDotDate(pd.start))+' ~'+_escX(_mgCtDotDate(pd.end))):'<span style="color:#b45309">(맨 위 행사기간 칸을 채워주세요)</span>')+'</div>';
   h+='<div>5. 기타 사항은 오프라인 영업 담당자에게 문의하여 주시기 바랍니다.</div>';
