@@ -11821,7 +11821,15 @@ function _a2rX(k,day){
   var isRet=!!A2R_RET_CH[k];
   if(!isRet){
     var it0=_saipItemOf(k,day);
-    if(it0&&it0.status==="nofile"&&!_saipLogOf(k,day)&&!((a2rEcLog||{})[k]||{})[day])return {gray:"",grayLab:"원본 없음 — 등록할 것 없음",pm:{st:"na",txt:"원본 없음"},ec:{st:"na",txt:"–"},ws:{st:"na",txt:"– (판매 아님)"},E:null,it:it0};
+    if(it0&&it0.status==="nofile"&&!_saipLogOf(k,day)&&!((a2rEcLog||{})[k]||{})[day]){
+      /* 원본 없는 날도 이카운트(창고이동)에 그 날 영업2팀 전표가 있는지 보여 준다(2026-11-30 영업2팀 "원본 없음-등록할 것 없음 대신 등록됨/등록안됨") —
+         ecMoveView 조회 기간 안이면 _a2rTeamSlips로 센다. 기간 밖이면 '확인 못 함' */
+      var NV=ecMoveView,nIn=NV&&NV.s&&NV.from&&day>=NV.from&&day<=NV.to,NL=nIn?_a2rTeamSlips(k,NV.s[day]||[]):[],nq=0;
+      NL.forEach(function(x){nq+=+x[3]||0;});
+      var nLab=!nIn?"이카운트 확인 못 함(창고이동 최신화 전)":NL.length?"✅ 이카운트 등록됨":"❌ 이카운트 등록 안 됨";
+      return {gray:NL.length?"전표 "+NL.length+"장 · "+_a2rF(nq)+"개"+(NL[0]?" — "+NL.slice(0,2).map(function(x){return x[2];}).join(", "):""):"원본 없음",
+        grayLab:nLab,grayCol:!nIn?"":NL.length?"#047857":"#b91c1c",pm:{st:"na",txt:"원본 없음"},ec:!nIn?{st:"",txt:"확인 못 함"}:NL.length?{st:"ok",txt:"등록됨 (원본 없음 · 전표 "+NL.length+"장 · "+_a2rF(nq)+"개)"}:{st:"na",txt:"등록 안 됨 (원본 없음)"},ws:{st:"na",txt:"– (판매 아님)"},E:null,it:it0};
+    }
     if(_a2rMvTeamless(k,day))return {gray:_a2rMvOtherTxt(it0),grayLab:"영업2팀 관련 없음 — 등록 안 함",pm:{st:"na",txt:"영업2팀 관련 경로 없음"},ec:{st:"na",txt:"–"},ws:{st:"na",txt:"– (판매 아님)"},E:null,it:_saipItemOf(k,day)};
     var it=_saipItemOf(k,day),pm=_a2rMvPm(k,day),E=_a2rMvEc(k,day,it),ec;
     var V0=ecMoveView,inV=V0&&V0.s&&V0.from&&day>=V0.from&&day<=V0.to,DL=_a2rTeamSlips(k,inV?(V0.s[day]||[]):[]);
@@ -11937,7 +11945,7 @@ function _a2rXTable(k,days,cur){
   var isRet=!!A2R_RET_CH[k];   /* 열 순서 PlayMD → 세매 → 이카운트(2026-11-23 영업2팀 "순서는 플레이엠디, 세매, 이카운트") */
   var rows=days.map(function(d){var X=_a2rX(k,d),on=d===cur,op=isRet?_a2rRetOpen[k]===d:_a2rMvOpen[k]===d;
     return '<tr style="cursor:pointer;'+(op?'background:#e0f2fe;':on?'background:#ecfeff;':'')+'" onclick="a2rXPick(\''+k+'\',\''+d+'\')" title="'+d+(isRet?' — 누르면 반품 상품 리스트를 펼치고/접습니다':' — 누르면 고르고 원드라이브 파일 내역을 펼치고/접습니다')+'">'
-      +'<td style="padding:3px 6px;border-top:1px solid #eef2f7;font-weight:800;white-space:nowrap'+(X.gray!=null?';color:#5b6675':'')+'">'+(op?'▼ ':'▸ ')+_a2rMd(d)+'</td>'+_a2rPctCell(X.gray!=null?null:_a2rDayPct(k,d))+(X.gray!=null?'<td colspan="2" style="padding:3px 6px;border-top:1px solid #eef2f7;color:#5b6675;background:#f1f5f9">➖ '+_escX(X.grayLab||"영업2팀 관련 없음 — 등록 안 함")+(X.gray?' <span style="font-size:11.5px">('+_escX(X.gray)+')</span>':'')+'</td>':isRet?(A2R_WS_FIRST[k]?_a2rXCell(X.ws)+_a2rXCell(X.pm):_a2rXCell(X.pm)+_a2rXCell(X.ws))+_a2rXCell(X.ec):_a2rXCell(X.ec)+_a2rXCell(X.pm))+'</tr>'
+      +'<td style="padding:3px 6px;border-top:1px solid #eef2f7;font-weight:800;white-space:nowrap'+(X.gray!=null?';color:#5b6675':'')+'">'+(op?'▼ ':'▸ ')+_a2rMd(d)+'</td>'+_a2rPctCell(X.gray!=null?null:_a2rDayPct(k,d))+(X.gray!=null?'<td colspan="2" style="padding:3px 6px;border-top:1px solid #eef2f7;color:#5b6675;background:#f1f5f9">'+(X.grayCol?'<b style="color:'+X.grayCol+'">'+_escX(X.grayLab)+'</b>':'➖ '+_escX(X.grayLab||"영업2팀 관련 없음 — 등록 안 함"))+(X.gray?' <span style="font-size:11.5px">('+_escX(X.gray)+')</span>':'')+'</td>':isRet?(A2R_WS_FIRST[k]?_a2rXCell(X.ws)+_a2rXCell(X.pm):_a2rXCell(X.pm)+_a2rXCell(X.ws))+_a2rXCell(X.ec):_a2rXCell(X.ec)+_a2rXCell(X.pm))+'</tr>'
       +(op?'<tr><td colspan="5" style="padding:4px 6px 8px;background:#f8fafc;border-top:1px solid #bae6fd">'+(isRet?_a2rRetList(k,d,X):_a2rMvList(k,d))+'</td></tr>':'');}).join("");
   var V=isRet?ecSalView:ecMoveView,ws=isRet?" · 세매 반품은 최신화 때 기준":"";
   return '<div style="margin-top:6px;border:1px solid #cbd5e1;border-radius:8px;overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12.5px">'
