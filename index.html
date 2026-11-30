@@ -11830,7 +11830,17 @@ function _a2rX(k,day){
       return {gray:NL.length?"전표 "+NL.length+"장 · "+_a2rF(nq)+"개"+(NL[0]?" — "+NL.slice(0,2).map(function(x){return x[2];}).join(", "):""):"원본 없음",
         grayLab:nLab,grayCol:!nIn?"":NL.length?"#047857":"#b91c1c",pm:{st:"na",txt:"원본 없음"},ec:!nIn?{st:"",txt:"확인 못 함"}:NL.length?{st:"ok",txt:"등록됨 (원본 없음 · 전표 "+NL.length+"장 · "+_a2rF(nq)+"개)"}:{st:"na",txt:"등록 안 됨 (원본 없음)"},ws:{st:"na",txt:"– (판매 아님)"},E:null,it:it0};
     }
-    if(_a2rMvTeamless(k,day))return {gray:_a2rMvOtherTxt(it0),grayLab:"영업2팀 관련 없음 — 등록 안 함",pm:{st:"na",txt:"영업2팀 관련 경로 없음"},ec:{st:"na",txt:"–"},ws:{st:"na",txt:"– (판매 아님)"},E:null,it:_saipItemOf(k,day)};
+    if(_a2rMvTeamless(k,day)){
+      /* 영업2팀 관련 없는 날도 이카운트 등록 여부(2026-11-30 영업2팀 "영업2팀 관련없어도 등록됨, 안됨으로") —
+         원본 경로(보내는→받는 곳)와 받는 곳 이름이 맞는 그 날 창고이동 전표가 있으면 등록됨. 조회 기간 밖이면 확인 못 함 */
+      var OV=ecMoveView,oIn=OV&&OV.s&&OV.from&&day>=OV.from&&day<=OV.to,OR=_a2rOtherRoutes(it0),OL=[],oq=0;
+      if(oIn&&OR.length)OL=(OV.s[day]||[]).filter(function(x){return OR.some(function(r){return _a2rLooseHit(x[2],r.to)&&(!r.fr||_a2rLooseHit(x[1],r.fr));});});
+      OL.forEach(function(x){oq+=+x[3]||0;});
+      var oLab=!oIn||!OR.length?"영업2팀 관련 없음 — 이카운트 확인 못 함":OL.length?"✅ 영업2팀 관련 없음 — 이카운트 등록됨":"❌ 영업2팀 관련 없음 — 이카운트 등록 안 됨";
+      return {gray:_a2rMvOtherTxt(it0)+(OL.length?" / 이카운트 전표 "+OL.length+"장 · "+_a2rF(oq)+"개":""),grayLab:oLab,grayCol:!oIn||!OR.length?"":OL.length?"#047857":"#b91c1c",
+        pm:{st:"na",txt:"영업2팀 관련 경로 없음"},ec:!oIn||!OR.length?{st:"na",txt:"–"}:OL.length?{st:"ok",txt:"등록됨 (영업2팀 관련 없음 · 전표 "+OL.length+"장 · "+_a2rF(oq)+"개)"}:{st:"na",txt:"등록 안 됨 (영업2팀 관련 없음)"},
+        ws:{st:"na",txt:"– (판매 아님)"},E:null,it:_saipItemOf(k,day)};
+    }
     var it=_saipItemOf(k,day),pm=_a2rMvPm(k,day),E=_a2rMvEc(k,day,it),ec;
     var V0=ecMoveView,inV=V0&&V0.s&&V0.from&&day>=V0.from&&day<=V0.to,DL=_a2rTeamSlips(k,inV?(V0.s[day]||[]):[]);
     if(!E&&pm.st==="ok"&&inV){var dq=0;DL.forEach(function(x){dq+=+x[3]||0;});   /* 저장 기록만 있고 줄이 없는 날 — 경로를 몰라 그 날 전표만 보여 줌 */
@@ -11958,6 +11968,19 @@ function _a2rXTable(k,days,cur){
    · 아래 = 세 곳 중복 확인: 이카운트 그 날 그 거래처 전표(음수 = 반품) · 세매 반품 금액 */
 var _a2rRetOpen={};
 /* 영업2팀 관련 없는 날 회색 줄 문구 — 자동화가 남긴 it.other.routes(새 검사), 없으면 예전 검사 줄을 경로별로 합침 */
+/* 영업2팀 관련 없는 날의 원본 경로 [{fr,to}] — it.other.routes('주희물류→아마존 370개') 또는 원본 줄 */
+function _a2rOtherRoutes(it){
+  if(!it)return [];var o=[],seen={};
+  var add=function(fr,to){fr=String(fr||"").trim();to=String(to||"").trim();if(!to)return;var k=fr+"→"+to;if(seen[k])return;seen[k]=1;o.push({fr:fr,to:to});};
+  if(it.other&&(it.other.routes||[]).length)it.other.routes.forEach(function(t){var m=String(t).replace(/\s+[\d,]+개\s*$/,"").split(/→|->/);add(m[0],m[1]);});
+  (it.rows||[]).concat(it.offRows||[]).concat(it.badRows||[]).forEach(function(r){var p=String(r.store||"").split(/→|->/);
+    var fr=r.fromName||_a2rWhName((p[0]||"").trim())||"",to=r.toName||_a2rWhName((p[1]||"").trim())||(p[1]||"").trim();
+    if(!to&&p.length===1){var m=String(r.store||"").match(/^(.*?)\(([^)]+)\)\s*$/);to=m?m[1]:(r.store||"");}
+    add(fr,to);});
+  return o;
+}
+/* 창고 이름 느슨하게 맞추기 — 띄어쓰기·괄호·'점'·'창고' 떼고 한쪽이 다른 쪽을 품으면 같다 */
+function _a2rLooseHit(a,b){var n=function(s){return String(s||"").replace(/\([^)]*\)/g,"").replace(/\s|점$|창고/g,"");};a=n(a);b=n(b);return !!(a&&b&&(a.indexOf(b)>=0||b.indexOf(a)>=0));}
 function _a2rMvOtherTxt(it){
   if(!it)return "";
   if(it.other&&(it.other.routes||[]).length)return it.other.routes.join(" · ");
