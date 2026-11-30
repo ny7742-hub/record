@@ -12720,7 +12720,9 @@ function drEd(key,f,v){(_dr.ed[key]=_dr.ed[key]||{})[f]=v;drRender(true);}
 /* 선택(2026-11-30 영업2팀 "선택한거만 진행되게") — 처음엔 아무것도 체크 안 됨. 세매 등록·시트 정리는 체크한 줄만 */
 function drSel(key,on){if(on)_dr.sel[key]=true;else delete _dr.sel[key];drRender(true);}
 function _drSelectable(x){var L=drRetLog[x.key];return !!DR_STORE[x.store]&&!(L&&L.sheet);}
-function drSelAll(on){(_dr.rows||[]).forEach(function(x){if(on&&_drSelectable(x))_dr.sel[x.key]=true;else delete _dr.sel[x.key];});drRender(true);}
+function drSelAll(on){(_dr.rows||[]).forEach(function(x){if(on&&_drSelectable(x)&&!_drHidden(x))_dr.sel[x.key]=true;else delete _dr.sel[x.key];});drRender(true);}
+/* 해체일 없는 줄은 목록에서 숨긴다(2026-11-30 영업2팀 "해체일 기재하면 보이게") — 세매에 안 올린 줄 중 해체일(시트·고친 값)이 빈 것. 「도매」 탭에 적고 [다시 읽기]하면 보인다 */
+function _drHidden(x){return !drRetLog[x.key]&&!_drX(x).done;}
 /* 세매 대조 — 그 날 그 매장 세매 반품 합(rst)이 이번 반품 합 이상이면 있음 */
 function _drWs(day,store){var W=(wssalesDays||{})[day+"|백화점"];if(!W||!W.rst||!DR_STORE[store])return null;return +W.rst[DR_STORE[store].n]||0;}
 function _drTodo(){return (_dr.rows||[]).filter(function(x){return !drRetLog[x.key];});}   /* 아직 세매에 안 올린 줄(대기 줄 포함 — 등록 가능 여부는 _drX(x).why) */
@@ -12822,17 +12824,18 @@ function drRender(force){
   if(!force){var ae=document.activeElement;if(ae&&box.contains(ae)&&((ae.tagName==="INPUT"&&ae.type!=="checkbox")||ae.tagName==="SELECT"||ae.tagName==="TEXTAREA"))return;}
   var e=_escX,f=function(n){return Math.round(n||0).toLocaleString();},td='padding:2px 5px;border-top:1px solid #e2e8f0;vertical-align:middle';
   if(!_dr.rows&&!_dr.busy&&!_dr.err){var pg=document.getElementById("page-auto2");if(pg&&pg.style.display!=="none"){drLoad();return;}}
-  var R=_dr.rows||[],reg=R.filter(function(x){return drRetLog[x.key];}),todo=_drTodo();
+  var R0=_dr.rows||[],hid=R0.filter(_drHidden);hid.forEach(function(x){delete _dr.sel[x.key];});
+  var R=R0.filter(function(x){return !_drHidden(x);}),reg=R.filter(function(x){return drRetLog[x.key];}),todo=_drTodo().filter(function(x){return !_drHidden(x);});
   var ready=todo.filter(function(x){return !_drX(x).why;}),wait=todo.filter(function(x){return _drX(x).why;});
   var selTodo=todo.filter(function(x){return _dr.sel[x.key];}),ct=_drCleanTodo(),selCt=ct.filter(function(x){return _dr.sel[x.key];});
   var dirty=todo.filter(function(x){return Object.keys(_drDirty(x)).length;});
   /* ① 읽기 */
-  var s1=_dr.busy?"run":_dr.err?"bad":_dr.rows?"ok":"",b1=_dr.busy?"⏳ 읽는 중…":_dr.err?'<span style="color:#b91c1c">'+e(_dr.err)+'</span>':_dr.rows?('(백) 매장 '+R.length+'줄 · <b>등록 가능 '+ready.length+'줄</b> · 대기 '+wait.length+'줄 · 세매 등록됨 '+reg.length+'줄 <span style="color:#5b6675">· '+e(_saipFmtAt(_dr.at))+'</span>'):'';
+  var s1=_dr.busy?"run":_dr.err?"bad":_dr.rows?"ok":"",b1=_dr.busy?"⏳ 읽는 중…":_dr.err?'<span style="color:#b91c1c">'+e(_dr.err)+'</span>':_dr.rows?('(백) 매장 '+R0.length+'줄 · <b>등록 가능 '+ready.length+'줄</b> · 대기 '+wait.length+'줄'+(hid.length?' · <b style="color:#b45309">해체일 없음 '+hid.length+'줄 숨김</b>':'')+' · 세매 등록됨 '+reg.length+'줄 <span style="color:#5b6675">· '+e(_saipFmtAt(_dr.at))+'</span>'):'';
   b1+=' <button class="a2-btn sub" style="font-size:12px;padding:3px 9px" onclick="drLoad()">🔄 다시 읽기</button>';
   /* ② 전체 목록 · 고치기 · 선택 */
   var s2="",b2="";
   if(_dr.rows){
-    if(!R.length){s2="ok";b2="「도매」 탭에 (백) 매장 줄 없음";}
+    if(!R.length){s2=hid.length?"":"ok";b2=hid.length?'<span style="color:#b45309">해체일이 적힌 줄이 없습니다 — 해체일 없는 '+hid.length+'줄은 숨겼습니다. 「도매」 탭에 해체일을 적고 [🔄 다시 읽기]를 누르면 보입니다</span>':"「도매」 탭에 (백) 매장 줄 없음";}
     else{var nb=0,tq=0,ta=0,grp={},red='background:#fef2f2;border-color:#fca5a5;';
       var rowsH=R.map(function(x){var V=_drVal(x),X=V.X,L=drRetLog[x.key],S=DR_STORE[x.store],sel=!!_dr.sel[x.key],lock=!!L,ed=_dr.ed[x.key]||{},can=_drSelectable(x);
         if(sel&&!L){if(X.why||!V.ok)nb++;else{tq+=X.qty;ta+=V.amt;var gk=X.inD+"|"+x.store;grp[gk]=(grp[gk]||0)+V.amt;}}
@@ -12864,7 +12867,7 @@ function drRender(force){
         +(eH?'<div style="margin-top:2px;font-size:12px">'+eH+'</div>':'')
         +'<div style="max-height:360px;overflow:auto;border:1px solid #e2e8f0;border-radius:6px;background:#fff;margin-top:4px"><table style="width:100%;border-collapse:collapse;font-size:12px">'
         +'<tr style="background:#f1f5f9;text-align:left;position:sticky;top:0;z-index:1"><th style="padding:2px 5px"><input type="checkbox" title="전체 선택" '+(allOn?'checked ':'')+'onchange="drSelAll(this.checked)"></th><th style="padding:2px 5px">상태</th><th style="padding:2px 5px">매장</th><th style="padding:2px 5px">입고일</th><th style="padding:2px 5px">해체일</th><th style="padding:2px 5px">상품명</th><th style="padding:2px 5px">사유 → 창고</th><th style="padding:2px 5px">코드</th><th style="padding:2px 5px;text-align:right">수량</th><th style="padding:2px 5px;text-align:right">결제가</th><th style="padding:2px 5px;text-align:right">금액</th></tr>'
-        +rowsH+'</table></div><div style="margin-top:3px;font-size:12px;color:#5b6675">칸을 고치면 노란색 — <b>💾 시트에 저장</b>하면 「도매」 탭에도 같은 값이 들어갑니다(세매 등록 때 고친 칸이 있으면 먼저 저장)</div>'
+        +rowsH+'</table></div>'+(hid.length?'<div style="margin-top:3px;font-size:12px;color:#b45309;font-weight:700">해체일 없는 '+hid.length+'줄은 숨겼습니다 — 「도매」 탭에 해체일을 적고 [🔄 다시 읽기]를 누르면 보입니다</div>':'')+'<div style="margin-top:3px;font-size:12px;color:#5b6675">칸을 고치면 노란색 — <b>💾 시트에 저장</b>하면 「도매」 탭에도 같은 값이 들어갑니다(세매 등록 때 고친 칸이 있으면 먼저 저장)</div>'
         +(wsL?'<div style="margin-top:2px;font-size:12px">🔎 세매 대조(선택한 줄): '+wsL+'</div>':'');}
   }
   /* ③ 세매에 등록 — 선택한 줄만 */
