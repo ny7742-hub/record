@@ -10036,8 +10036,28 @@ function _epMergeRows(rows){
     var c=r.slice();if(r[19])m[k]=c;out.push(c);});
   return out;
 }
+/* 매장 안 상품·컬러순 정렬 + N 결제금액 = TAG가(2026-11-30 영업2팀 "도매발주서 다운시 매장별로 상품 컬러별로 정렬, N열 결제금액에 TAG가") —
+   상품데이터(DB) 자사코드로 상품코드·칼라코드·사이즈코드·TAG가를 찾는다(사이즈 빠진 코드면 그 컬러의 첫 사이즈). TAG가는 1개 값(수량을 곱하지 않음), 0·없으면 비움.
+   정렬은 상품코드 → 칼라코드 → 사이즈 → 원래 순서. 매장 순서는 _wholesaleWorkbook이 그대로(안정 정렬) 한다 — 백화점 도매 발주에서만 */
+var _epProdIdx=null;
+function _epProdInfo(code){
+  var src=(typeof DB!=="undefined"&&DB.length)?DB:[];
+  if(!_epProdIdx||_epProdIdx.sig!==src.length){var by={};src.forEach(function(x){var c=String(x["자사코드"]||"").trim().toUpperCase();if(c&&!by[c])by[c]=x;});_epProdIdx={sig:src.length,by:by,keys:Object.keys(by)};}
+  var c=String(code||"").trim().toUpperCase();if(!c)return null;
+  var x=_epProdIdx.by[c];
+  if(!x){var k=_epProdIdx.keys.filter(function(y){return y.length>c.length&&y.length-c.length<=3&&y.indexOf(c)===0;}).sort()[0];if(k)x=_epProdIdx.by[k];}
+  if(!x)return null;
+  return {tag:Number(String(x["TAG가"]||"").replace(/[^0-9]/g,""))||0,style:String(x["상품코드"]||"").trim().toUpperCase(),color:String(x["칼라코드"]||"").trim().toUpperCase(),size:String(x["사이즈코드"]||"").trim().toUpperCase()};
+}
+function _epFinishRows(rows){
+  return rows.map(function(r,i){
+    var P=_epProdInfo(r[19]),c=String(r[19]||"").toUpperCase();
+    if(P&&P.tag&&!r[13])r[13]=P.tag;
+    return {r:r,i:i,s:(P&&P.style)||String(r[17]||c.slice(0,8)).toUpperCase(),c:(P&&P.color)||c.slice(8,-1),z:(P&&P.size)||c.slice(-1)};
+  }).sort(function(a,b){return a.s.localeCompare(b.s)||a.c.localeCompare(b.c)||a.z.localeCompare(b.z)||a.i-b.i;}).map(function(o){return o.r;});
+}
 function epDl(){
-  var L=_epPicked(),raw=_epRows(L).concat(_epExtraRows()),rows=_epMergeRows(raw);
+  var L=_epPicked(),raw=_epRows(L).concat(_epExtraRows()),rows=_epFinishRows(_epMergeRows(raw));
   if(!rows.length){alert("도매발주서로 만들 발주서를 체크하거나, ＋ 상품 추가·🏨 아난티 발주로 줄을 넣어 주세요.");return;}
   if(!_epDupAsk(L))return;
   XLSX.writeFile(_wholesaleWorkbook(rows),_wholesaleFileName());
@@ -10068,7 +10088,7 @@ function _epBlink(){
 function epGoStep(i){var el=document.getElementById("epS"+i);if(!el)return;try{el.scrollIntoView({behavior:"smooth",block:"center"});}catch(e){el.scrollIntoView();}
   el.style.transition="box-shadow .3s";el.style.boxShadow="0 0 0 4px rgba(234,88,12,.45)";setTimeout(function(){el.style.boxShadow="";},1400);}
 function epMail(){
-  var L=_epPicked(),X=_epExtraOk(),rows=_epMergeRows(_epRows(L).concat(_epExtraRows()));
+  var L=_epPicked(),X=_epExtraOk(),rows=_epFinishRows(_epMergeRows(_epRows(L).concat(_epExtraRows())));
   if(!rows.length){alert("보낼 발주를 체크하거나, ＋ 상품 추가·🏨 아난티 발주로 줄을 넣어 주세요.\n\n(매장 정보가 없거나 수량이 없는 발주는 체크되지 않습니다)");return;}
   var cur=(saipReq||{}).ep;
   if(_saipReqActive(cur)){alert("백화점 도매 발주 메일이 이미 "+(cur.state==="처리중"?"보내지는 중":"요청돼 있습니다")+" ("+(cur.by||"?")+" · "+_saipFmtAt(cur.at)+").");return;}
