@@ -11893,7 +11893,7 @@ function _a2rX(k,day){
     else if(W)ws2={st:"",txt:"반품 줄 없음"};
     if(ws2.st==="ok"&&pmX.st==="bad")pmX={st:"na",txt:"선택 — 미등록 "+P.pn+"건"};
     /* 이카운트는 확인만 — 세매 → 이카운트 송신(매시 20·50분)으로 들어간다. 판매일보를 기다린다고 하지 않는다 */
-    if(!ec2.st&&wait)ec2={st:"",txt:ws2.st==="ok"?"아직 없음 — 세매 → 이카운트 송신 뒤 확인":"세매 등록 뒤 확인"};
+    if(!ec2.st&&wait)ec2={st:"",txt:"아직 없음 — [📥 이카운트 미등록 모두 등록]으로 넣기(세매에서 이카운트로 송신하지 말 것)"};   /* 2026-11-30 영업2팀 "이카운트에 없으면 모두 직접" */
   }
   return {pm:pmX,ec:ec2,ws:ws2,P:P,E:E2,W:W};
 }
@@ -12302,8 +12302,9 @@ function _a2rEcRetPlan(k){
     var bad=G.rows.filter(function(x){return !x.ok;});
     if(!G.store){if(k!=="dr"){var X0=_a2rX(k,G.day);if(X0.ec&&X0.ec.st==="ok")return;}skip.push(md+" 매장 모름(예전 PlayMD 기록) "+G.rows.length+"줄");return;}   /* 그 날 이카운트에 반품이 있으면 조용히 넘김 */
     if(bad.length===G.rows.length){skip.push(lab+" 상품코드·수량을 몰라 못 넣음("+bad.length+"줄)");return;}
-    var cu=_ecSalCust(G.store),inV=V&&V.s&&V.from&&G.day>=V.from&&G.day<=V.to,neg=inV?(V.s[G.day+"_"+cu]||[]).filter(function(a){return +a[0]<0;}):[];
-    if(neg.length){return;}   /* 이카운트에 그 날 반품 전표 있음 = 등록됨 */
+    var cu=_ecSalCust(G.store),inV=V&&V.s&&V.from&&G.day>=V.from&&G.day<=V.to,neg=inV?(V.s[G.day+"_"+cu]||[]).filter(function(a){return +a[0]<=0;}):[];
+    if(neg.length){return;}   /* 이카운트에 그 날 반품(음수·0원) 전표 있음 = 등록됨 — 11/13 고양터미널 0원 반품이 0원 전표로 들어가 있었다 */
+    if(G.store==="COSO"&&L[G.day+"_COSO"]){skip.push(lab+" 판매 전표에 반품이 합쳐졌을 수 있음 — 확인 필요");return;}   /* 코코 온라인은 반품이 판매 전표 순액에 묻힌 날이 있다 */
     if(k!=="dr"){var X=_a2rX(k,G.day);if(X.E&&(X.E.netEq||X.E.log))return;}   /* 판매·반품이 한 전표로 들어간 날(합계 같음) · 매출 등록 기록 */
     var ok=G.rows.filter(function(x){return x.ok;}),q=0,a=0;ok.forEach(function(x){q+=x.qty;a+=x.amt;});
     todo.push({gk:gk,day:G.day,store:G.store,cust:cu,sn:nmOf(G.store),rows:ok,q:q,a:a,unk:!inV,nb:bad.length,lab:lab});
@@ -12422,7 +12423,8 @@ function _a2rSaip(k,dv,pct){   /* pct = 날짜별 % 계산용(_a2rDayPct) — �
     +(it?'<button class="a2-btn sub" onclick="a2rSaipView(\''+k+'\',\''+v+'\')">🔍 미리보기</button>':'')
     +(it&&!L&&!act?'<button class="a2-btn sub" title="원본을 다시 받아 중복 검사를 다시 합니다(코드 매칭·매장코드를 고친 뒤)" onclick="a2rSaipRecheck(\''+k+'\',\''+v+'\')">🔄 재확인</button>':'')
     +(ready.filter(function(d){return d!==v;}).length?'<button class="a2-btn sub" '+(act?'disabled style="opacity:.55" ':'')+'onclick="a2rSaipAllGo(\''+k+'\')" title="등록할 건 날짜를 한 번에 중복 검사합니다(저장 안 함)">🔍 모든 날짜 검사</button>':'')
-    +((k==="mv"||k==="so")&&!dv?(function(){var nd=_a2rMvDays(k).filter(function(d){var N=_a2rEcNeed(k,d);return !!N.routes;}),emAct=_saipReqActive((saipReq||{}).em);
+    +((k==="mv"||k==="so")&&!dv?(function(){var nd=[],sk=[];_a2rMvDays(k).forEach(function(d){var N=_a2rEcNeed(k,d);if(N.routes)nd.push(d);else if(N.skip&&!/영업2팀 관련 없음/.test(N.skip))sk.push((+d.slice(5,7))+'/'+(+d.slice(8,10))+' '+N.skip);});var emAct=_saipReqActive((saipReq||{}).em);
+      if(!nd.length)return '<span style="font-size:12px;color:#047857;font-weight:700">✅ 이카운트 미등록 없음</span>'+(sk.length?'<span style="font-size:12px;color:#b45309"> · 못 넣는 날: '+e(sk.join(" · "))+'</span>':'');
       return nd.length?'<button class="a2-btn'+(emAct?'':' whs-blink')+'" '+(emAct?'disabled style="opacity:.55" ':'')+'onclick="a2rEcBulkGo(\''+k+'\')" title="표의 날짜마다 이카운트에 없는 품목만 모아 이카운트 창고이동으로 넣습니다(저장 직전 중복 검사)">📥 이카운트 미등록 모두 등록 ('+nd.map(function(d){return (+d.slice(5,7))+'/'+(+d.slice(8,10));}).join(", ")+')</button>':'';})():'')
     +(ready.length?'<span style="font-size:12px;color:#5b6675">등록할 건: '+ready.map(function(d){return (+d.slice(5,7))+'/'+(+d.slice(8,10));}).join(", ")+'</span>':'');
   var x3=full&&A2R_SAIP.indexOf(k)>=0&&!!v;   /* 창고간이동·매장출고: 세 곳 중복 검사 후 따로따로 등록(2026-11-23) */
