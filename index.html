@@ -11954,7 +11954,7 @@ function _a2rXTable(k,days,cur){
   if(!days.length)return '<div style="margin-top:6px;font-size:12.5px;color:#5b6675">최근 등록건 없음</div>';
   var isRet=!!A2R_RET_CH[k];   /* 열 순서 PlayMD → 세매 → 이카운트(2026-11-23 영업2팀 "순서는 플레이엠디, 세매, 이카운트") */
   var solo=!!A2R_RET_SOLO[k],hid=0;   /* 홈쇼핑 반품: 모든 날짜 검사 · 100% 끝난 날은 숨김 · 열 순서 세매 → 이카운트 → PlayMD(2026-11-30 영업2팀) */
-  if(solo){days=days.filter(function(d){if(d===cur||_a2rRetOpen[k]===d)return true;var P=_a2rDayPct(k,d);if(P&&P.all){hid++;return false;}return true;});
+  if(solo){days=days.filter(function(d){if(d===cur||_a2rRetOpen[k]===d)return true;if(_a2rRetSoloDone(k,d)){hid++;return false;}return true;});
     if(!days.length)return '<div style="margin-top:6px;padding:6px 8px;border:1px solid #bbf7d0;border-radius:8px;background:#f0fdf4;font-size:12.5px;color:#047857;font-weight:700">✅ 검사한 '+hid+'일 모두 완료 — 등록할 날 없음</div>';}
   var rows=days.map(function(d){var X=_a2rX(k,d),on=d===cur,op=isRet?_a2rRetOpen[k]===d:_a2rMvOpen[k]===d;
     return '<tr style="cursor:pointer;'+(op?'background:#e0f2fe;':on?'background:#ecfeff;':'')+'" onclick="a2rXPick(\''+k+'\',\''+d+'\')" title="'+d+(isRet?' — 누르면 반품 상품 리스트를 펼치고/접습니다':' — 누르면 고르고 원드라이브 파일 내역을 펼치고/접습니다')+'">'
@@ -12165,7 +12165,9 @@ function a2rWsRetGo(k,day){
    자동화 PC dr-ws-upload.mjs --kind=crw: 세매에 이미 같은 반품(날짜·매장·상품·칼라명·금액)이 있으면 빼고 올린 뒤 다시 읽어 확인 → ws/retWsLog/cr/{줄 열쇠} · 결과 ws/retWsStatus */
 var A2R_WS_FIRST={cr:1,hr:1},retWsLog={},retWsStatus=null;
 /* AUTO 탭 안에서 끝내기(2026-11-30 영업2팀 "열기 누르면 홈쇼핑반품등록으로 가는데 오토탭에서 독립적으로") — ↗ 열기·미리보기 표 보기(다른 탭 이동) 뺌, 모든 날짜 검사, 끝난 날 숨김, 열 순서 세매→이카운트→PlayMD */
-var A2R_RET_SOLO={hr:1};   /* hr = 홈쇼핑 반품도 세매 먼저(2026-11-26 영업2팀 "홈쇼핑 반품등록도 세매부터, 플레이엠디는 선택, 이카운트는 등록여부만") */
+var A2R_RET_SOLO={hr:1};
+/* 홈쇼핑 반품 끝난 날 = 100%이고 이카운트도 확인됨(세매는 됐는데 이카운트 ❌면 아직 보임) · 관련 없는 회색 날 · 할 것 없는 날(세매 없음 100%) */
+function _a2rRetSoloDone(k,d){var X=_a2rX(k,d);if(X.gray!=null)return true;var P=_a2rDayPct(k,d);if(!P||!P.all)return false;return X.ws.st!=="ok"||X.ec.st==="ok";}   /* hr = 홈쇼핑 반품도 세매 먼저(2026-11-26 영업2팀 "홈쇼핑 반품등록도 세매부터, 플레이엠디는 선택, 이카운트는 등록여부만") */
 /* 세매(PlayMD 판매일보) 매장구분·매장명 — 매장판매일보 10~11월 홈쇼핑 줄에서 확인(세매 매장명과 같음). 여기 없는 매장은 세매에 못 올린다 */
 var A2R_WS_STORE={COSO:["코스트코","코스트코 온라인"],IMALL:["홈쇼핑","롯데 홈쇼핑"],HHOME:["홈쇼핑","현대 홈쇼핑"],GSH:["홈쇼핑","GS 홈쇼핑"],HNSH:["홈쇼핑","홈앤쇼핑"]};
 function _a2rWsLogOf(k){return (retWsLog||{})[k]||{};}
@@ -12403,7 +12405,7 @@ function _a2rRet(k){
   var days=_a2rRetDays(k),dsel=_a2rRetDay[k];
   if(!dsel||(days.indexOf(dsel)<0&&!_a2rRetTouched[k])){
     dsel=pendDays[0]||"";
-    if(!dsel&&A2R_RET_SOLO[k]&&!_a2rPctBusy)days.forEach(function(d){if(dsel)return;var P=_a2rDayPct(k,d);if(P&&!P.all)dsel=d;});   /* 홈쇼핑: 안 끝난 가장 이른 날 */
+    if(!dsel&&A2R_RET_SOLO[k]&&!_a2rPctBusy)days.forEach(function(d){if(dsel)return;if(!_a2rRetSoloDone(k,d))dsel=d;});   /* 홈쇼핑: 안 끝난 가장 이른 날 */
     if(!dsel)days.forEach(function(d){if(dsel)return;var X0=_a2rX(k,d);if((X0.pm.st==="ok"||X0.P.ra<0)&&((!ecOnly&&X0.ec.st!=="ok")||X0.ws.st!=="ok"))dsel=d;});
     if(!dsel)dsel=days[days.length-1]||"";   /* 고른 날로 기억하지 않는다 — 반품리스트를 다 읽기 전 첫 화면에서 정한 날이 굳지 않게 */
   }
