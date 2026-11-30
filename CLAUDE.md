@@ -43,7 +43,7 @@
 
 ## ⚡ AUTO 탭
 - **탭 줄 맨 앞·처음 화면**(`page-auto2`, 2026-11-13 영업2팀 · 2026-11-30 홈 앞으로·처음 화면 `_startTab`, ⚙ 탭에서 숨기면 홈) · 로그인은 한 줄 칩(`_a2PlLine`, 안 된 곳 ❌ 칩 누르면 그 사이트 — 자동화 창 모드 PC는 portalopen:) · 맨 위 고정(`#a2Top` sticky: 로그인 줄 → **📍 지금 상황판** `#a2Board`·`_a2BoardSync`, 로그인 칩은 안 된 곳 있을 때만 상황판에도: 칸마다 ❌멈춤·⏳진행 중·🙋내 차례·✅끝·⬜대기, 칸 테두리도 `data-a2s` 색 — 단계 줄 `_a2ProgOf`에서 읽으니 새 칸도 저절로) — 로그인 상태 6칸만(renderPortalLogin 끝에서 `#plSites`를 `#auto2PlSites`로 복사, 2칸 격자라 DSS26·DSS31 나란히) +
-  홈쇼핑 칸(2026-11-19 3단계로 줄임): ① 파일 받기(OneDrive → 없으면 메일, 메일 본문 미출고 줄 뺌) ② 중복 검사(PlayMD·이카운트·세매) ③ **체크한 곳만 등록**(PlayMD → 세매·이카운트 자동 이어짐, 승인 단계 없음) · 끝나면 요약 한 줄만(`whsRender`, 상세 `docs/sales.md`) ·
+  홈쇼핑 칸(2026-11-19 3단계로 줄임): ① 파일 받기(OneDrive만 — 2026-11-30 메일 뺌) ② 중복 검사(PlayMD·이카운트·세매) ③ **체크한 곳만 등록**(PlayMD → 세매·이카운트 자동 이어짐, 승인 단계 없음) · 끝나면 요약 한 줄만(`whsRender`, 상세 `docs/sales.md`) ·
   `↗ 세매 열기`(새 탭) · `🚚 PlayMD 사입출고등록` = `saipAutoGo('hs')` · OneDrive 판매자료. PlayMD 자료 업로드는 넣지 않는다. 🤖 자동화 탭은 그대로 둔다.
   **칸 순서(2026-11-18): 로그인 상태(전체 폭) → 🏬 백화점 발주 → 🛒 코스트코 자동발주 → 🛍 홈쇼핑 판매등록(PlayMD → 세매 한 흐름, 백화점온라인몰과 같은 방식 `whsMainGo`) → 🏬 백화점온라인몰 판매등록(PlayMD → 세매 한 칸, 세매 쪽은 홈쇼핑 칸을 본뜬 `wds*` — 홈쇼핑 칸을 고치면 같이 고칠 것, `docs/sales.md`) → 🏬 백화점몰 반품등록(2026-11-26, 세매만 — 반품리스트 「도매」 탭(입고일·해체일·상품명·수량·사유, 불량→BAD·그 밖 NH) → 📤 세매에 등록(`dr-ws-upload.mjs`) → 시트 정리(처리일·도매(완료) 이동·삭제, `dr-sheet-clean.mjs`·웹 앱 v5), `drRender`, `docs/returns.md`) → PlayMD 등록 단계표 4칸(`#auto2Reg`·`a2rRender`, 2칸씩: 창고간이동·매장출고·홈쇼핑 반품·코스트코 반품 — 원래 등록 함수 saipConfirmGo·saipCfSave·retPreviewGo·retAutoGo를 그대로 부름, `docs/orders.md`) → 세매(전체 폭)**.
   `🛒 코스트코 자동발주`(2026-11-17, `#auto2CcCard` — ccAutoRender 복사, ⑤ 회신 오면 미출고 확인 후 `✅ 승인` · 미출고 송장은 DSS에 안 올림 · ⑥ 사입출고+세매, 상세 `docs/costco.md`).
