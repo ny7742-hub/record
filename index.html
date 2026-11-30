@@ -24203,7 +24203,17 @@ function _msCalc(r){
   return {disc:(tag&&price)?(1-price/tag):null,fee:fee,profit:profit,price:price,byTag:byTag,
     pPct:price?profit/price:null,cPct:(cost&&price)?profit/cost:null,has:!!(price||cost),noPrice:!price};   /* 원가대비% = 상품이익÷원가(영업2팀 엑셀: 4,383÷13,397=32.72%) */
 }
-function _msPct(v){return v==null?"–":(Math.round(v*10000)/100).toFixed(2)+"%";}   /* 엑셀과 같이 소수 둘째 자리 */
+function _msPct(v){return v==null?"–":(v<0?-Math.round(-v*100):Math.round(v*100))+"%";}   /* 정수 %로 반올림(2026-11-30 영업2팀 "%는 소수점 반올림해 정수만") */
+/* 금액 입력 칸 천 단위 쉼표 — 치는 중에도 붙이고, 커서는 끝에서 같은 자리에 둔다. 계산식·소수·할인율·수수료율 칸은 그대로 */
+var MS_MONEY={tag:1,price:1,cost:1,logi:1,etc:1};
+function _msFmtIn(el){
+  if(!el)return;var v=String(el.value||"");
+  if(!v||/[+*/=.]/.test(v)||/.-/.test(v))return;
+  var neg=/^-/.test(v),d=v.replace(/[^0-9]/g,"");if(!d)return;
+  var f=(neg?"-":"")+Number(d).toLocaleString();if(f===v)return;
+  var back=v.length-(el.selectionEnd==null?v.length:el.selectionEnd);
+  el.value=f;try{var p=Math.max(0,f.length-back);el.setSelectionRange(p,p);}catch(e){}
+}
 /* 표 칸 순서 — 엑셀과 같다. t: in(입력)·calc(계산) */
 var MS_COLS=[
   {k:"ch",lab:"구분",w:84,t:"in"},   /* 홈쇼핑·백화점 … (2026-10-01 영업2팀 — 보고 문구에서 상품명 앞에 [구분]) */
@@ -24698,7 +24708,7 @@ function msRender(){
     MS_COLS.forEach(function(col){
       if(col.t==="in"){
         var v=r[col.k]==null?"":String(r[col.k]);
-        if(col.k==="disc"&&!v){var cc=_msCalc(r);v=cc.disc==null||cc.byTag?"":String(Math.round(cc.disc*10000)/100);}
+        if(col.k==="disc"&&!v){var cc=_msCalc(r);v=cc.disc==null||cc.byTag?"":String(Math.round(cc.disc*100));}
         if(col.num&&v&&col.k!=="feeRate"&&col.k!=="disc"&&!/[+*/]/.test(v)&&!isNaN(_msN(v)))v=_msN(v).toLocaleString();
         var lock=r.set&&col.k==="cost";                                  /* 세트 원가 = 구성품 원가 × 개입수 합(읽기 전용) */
         h+='<td style="border:1px solid #e1e6ee;padding:2px'+(lock?';background:#f1f5f9':'')+'">'+(col.k==="name"?'<div style="display:flex;align-items:center;gap:4px">':'')
@@ -24748,7 +24758,7 @@ function _msSyncDisc(i,k){
     setIn("price",_msN(r.price).toLocaleString());
   }else if(k==="price"||k==="tag"){
     if(k==="price")r.disc="";
-    var c=_msCalc(r);setIn("disc",c.disc==null||c.byTag?"":String(Math.round(c.disc*10000)/100));
+    var c=_msCalc(r);setIn("disc",c.disc==null||c.byTag?"":String(Math.round(c.disc*100)));
   }
 }
 /* ── 세트 상품(2026-10-23 영업2팀 "간단 마진계산에서 세트 상품도 마진계산") ──
@@ -24850,7 +24860,7 @@ function _msSetInner(r,i){
   }
   return h;
 }
-function msInput(i,k,v){var r=msDB.rows[i];if(!r)return;r[k]=String(v).trim();_msSyncDisc(i,k);_msPaint(i);}
+function msInput(i,k,v){var r=msDB.rows[i];if(!r)return;if(MS_MONEY[k]){var ie=document.getElementById("msi_"+i+"_"+k);_msFmtIn(ie);if(ie)v=ie.value;}r[k]=String(v).trim();_msSyncDisc(i,k);_msPaint(i);}
 function msChange(i,k,v){
   var r=msDB.rows[i];if(!r)return;
   r[k]=String(v).trim();
@@ -24935,9 +24945,9 @@ function msExport(){
   var aoa=[MS_COLS.map(function(c){return c.lab;})];
   msDB.rows.forEach(function(r){
     var c=_msCalc(r);
-    aoa.push([r.ch||"",(r.name||"")+(r.set?" (세트: "+_msSetText(r)+")":""),_msN(r.tag)||"",c.price||"",c.disc==null?"":Math.round(c.disc*10000)/100+"%",_msN(r.cost)||"",
+    aoa.push([r.ch||"",(r.name||"")+(r.set?" (세트: "+_msSetText(r)+")":""),_msN(r.tag)||"",c.price||"",c.disc==null?"":Math.round(c.disc*100)+"%",_msN(r.cost)||"",
       r.feeRate?_msN(r.feeRate)+"%":"",c.has?c.fee:"",_msN(r.logi)||"",_msN(r.etc)||"",c.has&&!c.noPrice?c.profit:"",
-      c.pPct==null?"":Math.round(c.pPct*10000)/100+"%",c.cPct==null?"":Math.round(c.cPct*10000)/100+"%"]);
+      c.pPct==null?"":Math.round(c.pPct*100)+"%",c.cPct==null?"":Math.round(c.cPct*100)+"%"]);
   });
   var ws=XLSX.utils.aoa_to_sheet(aoa);
   ws["!cols"]=MS_COLS.map(function(c){return {wch:c.k==="name"?44:c.k==="ch"?10:12};});
