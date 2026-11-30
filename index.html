@@ -9538,8 +9538,23 @@ function _epDupGroups(only){
     if(Object.keys(ks).length>1){a.sort(function(p,q){return _epSlipNo(p.s)-_epSlipNo(q.s);});G.push({k:k,a:a});}});
   return G.sort(function(p,q){var a=String(p.a[0].s.whNm||p.a[0].s.wh),b=String(q.a[0].s.whNm||q.a[0].s.wh);return a<b?-1:a>b?1:0;});
 }
+/* 세매에서 처리 완료된 발주(ecPo.done, 자동화 PC가 최근 7일을 싣는다) 중 최근 3일 — 2026-11-30 영업2팀 "세매에서 처리해도 중복 검사 해주게" */
+function _epDoneRecent(){
+  var since=Date.now()-3*864e5;
+  return (ecPo&&ecPo.src==="ss"&&ecPo.done||[]).filter(function(s){if(!s||!s.key)return false;var t=new Date(s.doneAt||s.date||0).getTime();return !(t<since);});
+}
+/* 세매 처리 완료된 발주끼리 같은 매장·같은 품목 — 이미 처리돼 뺄 수는 없고, 물류에 두 번 나갔는지 확인용 */
+function _epDupDone(){
+  var m={},G=[];
+  _epDoneRecent().forEach(function(s){(s.lines||[]).forEach(function(x){if(!(+x.qty>0)||!x.code)return;var k=_epDupKey(s.wh,x.code);(m[k]=m[k]||[]).push({s:s,x:x});});});
+  Object.keys(m).forEach(function(k){var a=m[k],ks={};a.forEach(function(o){ks[o.s.key]=1;});
+    if(Object.keys(ks).length>1){a.sort(function(p,q){return _epSlipNo(p.s)-_epSlipNo(q.s);});G.push({k:k,a:a});}});
+  return G.sort(function(p,q){var a=String(p.a[0].s.whNm||p.a[0].s.wh),b=String(q.a[0].s.whNm||q.a[0].s.wh);return a<b?-1:a>b?1:0;});
+}
 function _epDupSent(){
   var since=Date.now()-3*864e5,sent={},R=[];
+  _epDoneRecent().forEach(function(s){var at=s.doneAt||s.date||"";(s.lines||[]).forEach(function(x){if(!(+x.qty>0)||!x.code)return;var k=_epDupKey(s.wh,x.code);
+    if(!sent[k]||String(sent[k].at)<String(at))sent[k]={at:at,lab:_epKeyLab(s),key:s.key,qty:x.qty,ss:true};});});
   Object.keys(epHist||{}).forEach(function(id){var H=epHist[id];if(!H||!H.at||new Date(H.at).getTime()<since)return;
     if(epStatus&&epStatus.id===id&&!epStatus.ok)return;   /* 실패한 메일은 보낸 것이 아니다 */
     (H.slips||[]).forEach(function(s){(s.lines||[]).forEach(function(x){var k=_epDupKey(s.wh,x.code);
@@ -9574,12 +9589,12 @@ function _epDupAsk(L){
     +(G.length>15?"\n… 외 "+(G.length-15)+"품목":"")+"\n\n그대로 진행할까요? (취소하면 ② 발주 내역의 🔁 중복 발주에서 정리할 수 있습니다)");
 }
 function _epDupPanel(){
-  var E=_esc,G=_epDupGroups(),S2=_epDupSent();if(!G.length&&!S2.length)return "";
+  var E=_esc,G=_epDupGroups(),S2=_epDupSent(),GD=_epDupDone();if(!G.length&&!S2.length&&!GD.length)return "";
   var n=0;G.forEach(function(g){n+=g.a.length-1;});
   var del=function(o,t){return '<a href="javascript:void(0)" onclick="epLineDel(\x27'+o.s.key+'\x27,\x27'+E(String(o.x.code))+'\x27,true)" style="color:#b91c1c;font-weight:700;white-space:nowrap">🗑 '+(t||'빼기')+'</a>';};
   var h='<div style="margin:0 0 8px;border:1px solid #fdba74;border-radius:10px;background:#fff7ed;padding:8px 10px">'
-    +'<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:4px"><b style="color:#9a3412">🔁 매장별 중복 발주'+(G.length?' '+G.length+'품목':'')+(S2.length?' · 최근 보낸 것과 같은 품목 '+S2.length+'줄':'')+'</b>'
-    +'<span style="font-size:12px;color:#9a3412">같은 매장·같은 품목이 여러 발주에 — 그대로 두면 수량이 더해져 나갑니다</span>'
+    +'<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:4px"><b style="color:#9a3412">🔁 매장별 중복 발주'+(G.length?' '+G.length+'품목':'')+(S2.length?' · 최근 보낸·세매 처리한 것과 같은 품목 '+S2.length+'줄':'')+(GD.length?' · 세매 처리된 발주끼리 '+GD.length+'품목':'')+'</b>'
+    +(G.length||S2.length?'<span style="font-size:12px;color:#9a3412">같은 매장·같은 품목이 여러 발주에 — 그대로 두면 수량이 더해져 나갑니다</span>':'')
     +(n?'<button class="a2-btn" style="margin-left:auto;font-size:12px;padding:3px 10px;background:#ea580c;border-color:#ea580c" onclick="epDupDelAll()" title="품목마다 가장 최근 발주 줄만 남기고 앞 발주 줄을 뺍니다">🗑 중복 일괄 정리 — 최근 발주만 남기기 ('+n+'줄 빼기)</button>':'')+'</div>'
     +'<table style="border-collapse:collapse;font-size:12px;width:100%"><tr style="color:#5b6675"><td style="padding:2px 6px">매장</td><td style="padding:2px 6px">품목</td><td style="padding:2px 6px">발주별 수량</td></tr>';
   G.forEach(function(g){var t=g.a[g.a.length-1];
@@ -9589,7 +9604,14 @@ function _epDupPanel(){
   S2.forEach(function(r){
     h+='<tr style="border-top:1px dashed #fed7aa"><td style="padding:3px 6px;white-space:nowrap">'+E(r.s.whNm||r.s.wh)+' <span style="color:#5b6675">'+E(r.s.wh)+'</span></td>'
       +'<td style="padding:3px 6px">'+E(_epItemName(r.x))+' <span style="color:#5b6675;font-family:monospace">'+E(r.x.code)+'</span></td>'
-      +'<td style="padding:3px 6px"><span style="white-space:nowrap;color:#5b6675;margin-right:10px">✉️ 이미 보냄 '+E(r.h.lab||"")+' '+E(r.h.qty)+'개 ('+E(_saipFmtAt(r.h.at))+')</span><span style="white-space:nowrap"><b>'+E(_epKeyLab(r.s))+'</b> '+E(r.x.qty)+'개 '+del(r)+'</span></td></tr>';});
+      +'<td style="padding:3px 6px"><span style="white-space:nowrap;color:#5b6675;margin-right:10px">'+(r.h.ss?'✅ 세매 처리 ':'✉️ 이미 보냄 ')+E(r.h.lab||"")+' '+E(r.h.qty)+'개 ('+E(_saipFmtAt(r.h.at))+')</span><span style="white-space:nowrap"><b>'+E(_epKeyLab(r.s))+'</b> '+E(r.x.qty)+'개 '+del(r)+'</span></td></tr>';});
+  if(GD.length){
+    h+='<tr><td colspan="3" style="padding:8px 6px 2px;color:#9a3412;font-weight:700;border-top:1px solid #fdba74">✅ 세매에서 처리된 발주끼리 중복 '+GD.length+'품목 <span style="font-weight:400;color:#5b6675">(최근 3일 · 이미 처리돼 여기서 뺄 수 없습니다 — 물류에 두 번 나갔는지 확인)</span></td></tr>';
+    GD.forEach(function(g){var t=g.a[g.a.length-1];
+      h+='<tr style="border-top:1px dashed #fed7aa;color:#475569"><td style="padding:3px 6px;white-space:nowrap">'+E(t.s.whNm||t.s.wh)+' <span style="color:#5b6675">'+E(t.s.wh)+'</span></td>'
+        +'<td style="padding:3px 6px">'+E(_epItemName(t.x))+' <span style="color:#5b6675;font-family:monospace">'+E(t.x.code)+'</span></td><td style="padding:3px 6px">'
+        +g.a.map(function(o){var sn=_epSentOf(o.s.key);return '<span style="display:inline-block;margin:1px 10px 1px 0;white-space:nowrap"><b>'+E(_epKeyLab(o.s))+'</b> '+E(o.x.qty)+'개 <span style="color:#5b6675">'+(sn?'✉️ 메일':'세매 처리')+'</span></span>';}).join("")+'</td></tr>';});
+  }
   return h+'</table></div>';
 }
 function epHistToggle(id){if(id){_epHistSel[id]=!_epHistSel[id];}else _epHistOpen=!_epHistOpen;epRender();}
@@ -10109,7 +10131,7 @@ function _epLineTbl(s,edit){
       var btn=!edit?'':del?'<a href="javascript:void(0)" onclick="epLineDel(\x27'+s.key+'\x27,\x27'+ck+'\x27,false)" style="color:#1b6e82;font-weight:700;white-space:nowrap">↩ 되돌리기</a>'
         :dp?'<a href="javascript:void(0)" onclick="epLineDel(\x27'+s.key+'\x27,\x27'+ck+'\x27,true)" title="같은 매장·같은 품목이 다른 발주에도 있습니다 — 이 발주의 이 줄을 이번 도매발주서·메일에서 뺍니다" style="color:#b91c1c;font-weight:700;white-space:nowrap">🗑 삭제</a>'
         :low?'<a href="javascript:void(0)" onclick="epLineDel(\x27'+s.key+'\x27,\x27'+ck+'\x27,true)" title="이카운트 재고 '+EP_LOW+'개 미만 — 이번 도매발주서·메일에서 뺍니다" style="color:#b91c1c;font-weight:700;white-space:nowrap">🗑 삭제</a>':'';
-      var dtag=dp?' <span title="같은 매장 다른 발주: '+E(dp.o.join(", "))+(dp.sent?' / 이미 보냄 '+E(dp.sent.lab||"")+' '+E(dp.sent.qty)+'개':'')+'" style="font-size:11px;font-weight:700;color:#9a3412;background:#ffedd5;border-radius:6px;padding:0 5px;white-space:nowrap">🔁 중복'+(dp.o.length?' '+E(dp.o.join(", ")):'')+(dp.sent?' · ✉️ 보냄 '+E(dp.sent.lab||""):'')+'</span>':'';
+      var dtag=dp?' <span title="같은 매장 다른 발주: '+E(dp.o.join(", "))+(dp.sent?(dp.sent.ss?' / 세매 처리 ':' / 이미 보냄 ')+E(dp.sent.lab||"")+' '+E(dp.sent.qty)+'개':'')+'" style="font-size:11px;font-weight:700;color:#9a3412;background:#ffedd5;border-radius:6px;padding:0 5px;white-space:nowrap">🔁 중복'+(dp.o.length?' '+E(dp.o.join(", ")):'')+(dp.sent?(dp.sent.ss?' · ✅ 세매 처리 ':' · ✉️ 보냄 ')+E(dp.sent.lab||""):'')+'</span>':'';
       return '<tr style="border-top:1px dashed #e2e8f0;'+(del?'color:#5b6675;':dp?'background:#fff7ed;':low&&edit?'background:#fef2f2;':'')+'"><td style="padding:2px 6px;font-family:monospace">'+E(x.code)+'</td><td style="padding:2px 6px;'+(del?'text-decoration:line-through':'')+'">'+E(_epItemName(x))+(del?' (뺌)':'')+dtag+'</td><td style="padding:2px 6px;text-align:right;font-weight:700;'+(del?'text-decoration:line-through':'')+'">'+E(x.qty)+'</td>'+_epStockCells(s.wh,x.code)+'<td style="padding:2px 6px">'+E(x.due?x.due.slice(4,6)+'/'+x.due.slice(6,8):'')+'</td><td style="padding:2px 6px">'+E(x.memo||"")+'</td><td style="padding:2px 6px;text-align:right">'+btn+'</td></tr>';}).join("")+'</table>';
 }
 /* 최근 처리 완료된 세매 발주(2026-11-25 영업2팀 "발주 내역이 보여지게") — 자동화 PC가 ws/ecPo.done에 최근 7일 처리 완료분을 같이 싣는다 */
@@ -10123,11 +10145,12 @@ function _epDoneHtml(){
   if(!op||!D.length)return h;
   h+='<div style="margin-top:4px;border:1px solid #e2e8f0;border-radius:8px;overflow:auto;max-height:520px"><table style="width:100%;border-collapse:collapse;font-size:12.5px">'
     +'<thead><tr style="background:#f1f5f9;position:sticky;top:0"><th style="padding:5px 6px;text-align:left">세매 발주</th><th style="padding:5px 6px;text-align:left">매장(창고)</th><th style="padding:5px 6px;text-align:left">품목</th><th style="padding:5px 6px;text-align:right">수량</th><th style="padding:5px 6px;text-align:left">처리 완료</th><th style="padding:5px 6px;text-align:left">메일</th></tr></thead><tbody>';
+  var DD={};try{_epDupDone().forEach(function(g){g.a.forEach(function(o){DD[o.s.key]=(DD[o.s.key]||0)+1;});});}catch(e){}
   D.forEach(function(s){
     var L=s.lines||[],q=L.reduce(function(a,x){return a+(+x.qty||0);},0),o=!!_epDoneSel[s.key],sn=_epSentOf(s.key);
     h+='<tr style="border-top:1px solid #eef2f7"><td style="padding:5px 6px;white-space:nowrap"><a href="javascript:void(0)" onclick="epDoneToggle(\''+s.key+'\')" style="color:#1b6e82;font-weight:700">'+E(_epKeyLab(s))+' '+(o?'▴':'▾')+'</a><div style="font-size:11.5px;color:#5b6675">'+E(s.writer||"")+'</div></td>'
       +'<td style="padding:5px 6px">'+E(s.whNm||s.wh)+' <span style="color:#5b6675">'+E(s.wh)+'</span></td>'
-      +'<td style="padding:5px 6px">'+E(L[0]?_epItemName(L[0]):'')+(L.length>1?' <span style="color:#5b6675">외 '+(L.length-1)+'품목</span>':'')+'</td>'
+      +'<td style="padding:5px 6px">'+E(L[0]?_epItemName(L[0]):'')+(L.length>1?' <span style="color:#5b6675">외 '+(L.length-1)+'품목</span>':'')+(DD[s.key]?' <span style="color:#9a3412;font-weight:700">🔁 중복 '+DD[s.key]+'줄</span>':'')+'</td>'
       +'<td style="padding:5px 6px;text-align:right;font-weight:700">'+q+'</td>'
       +'<td style="padding:5px 6px;white-space:nowrap;color:#047857;font-weight:700">'+E(s.doneAt?_saipFmtAt(s.doneAt):'처리 완료')+'</td>'
       +'<td style="padding:5px 6px;white-space:nowrap">'+(sn?'✉️ '+E(sn.by||"")+' '+E(_saipFmtAt(sn.at)):'<span style="color:#5b6675">세매에서 처리</span>')+'</td></tr>';
@@ -10179,7 +10202,7 @@ function _epRender0(){
   _epSetHtml("epS2Info",S.length||xN?' — 보낼 것 <b>'+unQ.length+'건</b>'+(unZ?' <span style="color:#5b6675">(품목 다 뺀 '+unZ+'건 제외)</span>':'')+(xN?' · 추가 줄 '+xN+'줄':''):' — 새 발주 없음');
   h+=_epNeedPanel();
   try{_epDupBuild();}catch(e){_epDupM={};}
-  if(S.length)try{h+=_epDupPanel();}catch(e){console.warn("중복 발주 확인 실패",e);}
+  try{h+=_epDupPanel();}catch(e){console.warn("중복 발주 확인 실패",e);}
   if(!S.length){h+='<div style="color:#5b6675;padding:2px 0 4px">세매에 미처리 발주가 없습니다. 매장이 세매 [매장 판매 › 입력]의 🛒 발주 바구니로 보내면 5분 안에 여기에 나옵니다. 그래도 보낼 것이 있으면 아래 <b>＋ 상품 추가</b>로 넣으세요.</div>';}
   else{
     var list=un.concat(_epShowSent?sent:[]);
