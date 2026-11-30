@@ -11743,7 +11743,8 @@ function _a2rMvDays(k){
   _saipReadyOf(k).forEach(function(x){o[x.date]=1;});
   ((S&&S.items)||[]).forEach(function(x){if(x&&x.date&&x.status!=="nofile"&&x.date>=cut)o[x.date]=1;});
   Object.keys(((saipLog||{})[k])||{}).forEach(function(d){if(d>=cut)o[d]=1;});
-  return Object.keys(o).filter(function(d){return /^\d{4}-\d{2}-\d{2}$/.test(d)&&!_a2rMvTeamless(k,d);}).sort().slice(-8);
+  /* 영업2팀 관련 없는 날도 회색 줄로 남긴다(2026-11-30 영업2팀 "회색 줄로 보이기") — 그만큼 12일치까지 */
+  return Object.keys(o).filter(function(d){return /^\d{4}-\d{2}-\d{2}$/.test(d);}).sort().slice(k==="mv"?-12:-8);
 }
 /* 반품 — 날짜 = 반품리스트 미등록 줄 + 40일 안 등록 기록 */
 function _a2rRetDays(k){
@@ -11792,7 +11793,7 @@ function _a2rRetWs(k,day){var W=(wssalesDays||{})[day+"|"+A2R_RET_CH[k].ws];retu
 function _a2rX(k,day){
   var isRet=!!A2R_RET_CH[k];
   if(!isRet){
-    if(_a2rMvTeamless(k,day))return {pm:{st:"na",txt:"영업2팀 관련 경로 없음"},ec:{st:"na",txt:"–"},ws:{st:"na",txt:"– (판매 아님)"},E:null,it:_saipItemOf(k,day)};
+    if(_a2rMvTeamless(k,day))return {gray:_a2rMvOtherTxt(_saipItemOf(k,day)),pm:{st:"na",txt:"영업2팀 관련 경로 없음"},ec:{st:"na",txt:"–"},ws:{st:"na",txt:"– (판매 아님)"},E:null,it:_saipItemOf(k,day)};
     var it=_saipItemOf(k,day),pm=_a2rMvPm(k,day),E=_a2rMvEc(k,day,it),ec;
     var V0=ecMoveView,inV=V0&&V0.s&&V0.from&&day>=V0.from&&day<=V0.to,DL=_a2rTeamSlips(k,inV?(V0.s[day]||[]):[]);
     if(!E&&pm.st==="ok"&&inV){var dq=0;DL.forEach(function(x){dq+=+x[3]||0;});   /* 저장 기록만 있고 줄이 없는 날 — 경로를 몰라 그 날 전표만 보여 줌 */
@@ -11881,7 +11882,7 @@ function _a2rXTable(k,days,cur){
   var isRet=!!A2R_RET_CH[k];   /* 열 순서 PlayMD → 세매 → 이카운트(2026-11-23 영업2팀 "순서는 플레이엠디, 세매, 이카운트") */
   var rows=days.map(function(d){var X=_a2rX(k,d),on=d===cur,op=isRet?_a2rRetOpen[k]===d:_a2rMvOpen[k]===d;
     return '<tr style="cursor:pointer;'+(op?'background:#e0f2fe;':on?'background:#ecfeff;':'')+'" onclick="a2rXPick(\''+k+'\',\''+d+'\')" title="'+d+(isRet?' — 누르면 반품 상품 리스트를 펼치고/접습니다':' — 누르면 고르고 원드라이브 파일 내역을 펼치고/접습니다')+'">'
-      +'<td style="padding:3px 6px;border-top:1px solid #eef2f7;font-weight:800;white-space:nowrap">'+(op?'▼ ':'▸ ')+_a2rMd(d)+'</td>'+(isRet?(A2R_WS_FIRST[k]?_a2rXCell(X.ws)+_a2rXCell(X.pm):_a2rXCell(X.pm)+_a2rXCell(X.ws))+_a2rXCell(X.ec):_a2rXCell(X.ec)+_a2rXCell(X.pm))+'</tr>'
+      +'<td style="padding:3px 6px;border-top:1px solid #eef2f7;font-weight:800;white-space:nowrap'+(X.gray!=null?';color:#5b6675':'')+'">'+(op?'▼ ':'▸ ')+_a2rMd(d)+'</td>'+(X.gray!=null?'<td colspan="2" style="padding:3px 6px;border-top:1px solid #eef2f7;color:#5b6675;background:#f1f5f9">➖ 영업2팀 관련 없음 — 등록 안 함'+(X.gray?' <span style="font-size:11.5px">('+_escX(X.gray)+')</span>':'')+'</td>':isRet?(A2R_WS_FIRST[k]?_a2rXCell(X.ws)+_a2rXCell(X.pm):_a2rXCell(X.pm)+_a2rXCell(X.ws))+_a2rXCell(X.ec):_a2rXCell(X.ec)+_a2rXCell(X.pm))+'</tr>'
       +(op?'<tr><td colspan="4" style="padding:4px 6px 8px;background:#f8fafc;border-top:1px solid #bae6fd">'+(isRet?_a2rRetList(k,d,X):_a2rMvList(k,d))+'</td></tr>':'');}).join("");
   var V=isRet?ecSalView:ecMoveView,ws=isRet?" · 세매 반품은 최신화 때 기준":"";
   return '<div style="margin-top:6px;border:1px solid #cbd5e1;border-radius:8px;overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12.5px">'
@@ -11893,6 +11894,14 @@ function _a2rXTable(k,days,cur){
    · 상품 줄 = PlayMD 판매일보 반품 줄(~r, 거래처별) — 없으면 PlayMD 반품 등록 기록(retLog) · 반품리스트 미등록 줄은 ❌로 따로
    · 아래 = 세 곳 중복 확인: 이카운트 그 날 그 거래처 전표(음수 = 반품) · 세매 반품 금액 */
 var _a2rRetOpen={};
+/* 영업2팀 관련 없는 날 회색 줄 문구 — 자동화가 남긴 it.other.routes(새 검사), 없으면 예전 검사 줄을 경로별로 합침 */
+function _a2rMvOtherTxt(it){
+  if(!it)return "";
+  if(it.other&&(it.other.routes||[]).length)return it.other.routes.join(" · ");
+  var g={},o=[];(it.rows||[]).concat(it.badRows||[]).forEach(function(r){var p=String(r.store||"").split(/→|->/),fr=r.fromName||_a2rWhName(p[0])||p[0]||"?",to=r.toName||_a2rWhName((p[1]||"").trim())||(p[1]||"").trim()||"?",key=fr+"→"+to;
+    if(!(key in g)){g[key]=0;o.push(key);}g[key]+=+r.qty||0;});
+  return o.slice(0,6).map(function(x){return x+" "+_a2rF(g[x])+"개";}).join(" · ");
+}
 /* 창고간이동·매장출고 날짜 줄을 누르면 펼치는 원드라이브 파일 내역(2026-11-24 영업2팀 "날짜를 누르면 온드라이브의 파일 내역이 보이게")
    = 자동화 PC가 그 날 원본을 받아 검사한 줄(it.rows — 같은 경로·상품은 합친 것) + 멈춘 줄(it.badRows). 검사 기록이 없으면 [재확인]으로 받는다 */
 var _a2rMvOpen={};
