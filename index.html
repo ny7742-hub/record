@@ -11710,6 +11710,8 @@ function _a2rTeamWh(n){n=String(n||"");return /백화점|롯백|현백|아울렛
    자동화 playmd-move.mjs도 같은 기준으로 그 밖 경로는 넣지 않고 it.other{n,qty,routes}로 알린다 */
 var A2R_TEAM_CODES={OT:1,OTS:1,AVE:1,LDA:1,LJS:1,LPH:1,HYC:1,HDMD:1,HDMB:1,LSC:1,LDB:1,LGP:1,HDDM:1,LOS:1,LTOA:1,HDOC:1,LGY:1,ANC:1,ANV:1,ANG:1,ANT:1,TMG:1,TMI1:1,TMI2:1,TMT:1,LPC:1,LSM:1,HMC:1,SFA:1,SFC:1,SFCH:1,SFCT:1,SFG:1,SFGA:1,SFGI:1,SFGW:1,SFJ:1,SFKS:1,SFS:1,SFT:1,SKI:1};   /* 영업2팀 창고 + 수기발주 매장 목록 매장(CX 빼고) + 트래블메이트 + 롯데 평촌·부산본점·현대 무역센터·신세계팩토리(2026-11-30) — OFE(오프라인 행사)는 넣지 않음 */
 /* 창고간이동은 신세계팩토리도 영업2팀 범위(2026-11-30 영업2팀 "신세계팩토리도 넣어주고") — 매장출고(so)는 그대로 뺀다 */
+/* 이카운트 창고이동 전표가 매장출고인가 — 주희물류 → 영업2팀 매장(본사·창고·물류·공장·컴퍼니·협찬 아닌 곳). 창고간이동 날짜 펼침의 '🚚 매장출고 전표'와 같은 규칙 */
+function _a2rIsSoSlip(sl){return /주희물류/.test(String(sl[1]||""))&&!/^본사|창고|물류|공장|컴퍼니|협찬/.test(String(sl[2]||""))&&_a2rTeamWh(sl[2]);}
 function _a2rMvTeamWh(n){return _a2rTeamWh(n)||/신세계팩토리/.test(String(n||""));}
 function _a2rTeamEnd(c,nm){c=String(c||"").trim().toUpperCase();return !!A2R_TEAM_CODES[c]||_a2rMvTeamWh(nm)||(c?_a2rMvTeamWh(_a2rWhName(c)):false);}
 function _a2rMvRowTeam(r){if(r.fromName!=null||r.toName!=null)return _a2rTeamEnd(r.from,r.fromName)||_a2rTeamEnd(r.to,r.toName);
@@ -11875,11 +11877,13 @@ function _a2rX(k,day){
     if(it0&&it0.status==="nofile"&&!_saipLogOf(k,day)&&!((a2rEcLog||{})[k]||{})[day]){
       /* 원본 없는 날도 이카운트(창고이동)에 그 날 영업2팀 전표가 있는지 보여 준다(2026-11-30 영업2팀 "원본 없음-등록할 것 없음 대신 등록됨/등록안됨") —
          ecMoveView 조회 기간 안이면 _a2rTeamSlips로 센다. 기간 밖이면 '확인 못 함' */
-      var NV=ecMoveView,nIn=NV&&NV.s&&NV.from&&day>=NV.from&&day<=NV.to,NL=nIn?_a2rTeamSlips(k,NV.s[day]||[]):[],nq=0;
+      /* 칸별로 나눠 센다(2026-12-01 영업2팀 "창고간이동과 매장출고등록이 겹치는데") — 이카운트엔 둘 다 창고이동이라 그 날 전표를 통째로 세면
+         한 칸의 전표가 다른 칸의 '등록됨'이 됐다. 매장출고 = 주희물류 → 영업2팀 매장 전표만(_a2rIsSoSlip) · 창고간이동 = 그 밖 */
+      var NV=ecMoveView,nIn=NV&&NV.s&&NV.from&&day>=NV.from&&day<=NV.to,NL=nIn?_a2rTeamSlips(k,NV.s[day]||[]).filter(function(x){return k==="so"?_a2rIsSoSlip(x):!_a2rIsSoSlip(x);}):[],nq=0;
       NL.forEach(function(x){nq+=+x[3]||0;});
-      var nLab=!nIn?"이카운트 확인 못 함(창고이동 최신화 전)":NL.length?"✅ 이카운트 등록됨":"❌ 이카운트 등록 안 됨";
-      return {gray:NL.length?"전표 "+NL.length+"장 · "+_a2rF(nq)+"개"+(NL[0]?" — "+NL.slice(0,2).map(function(x){return x[2];}).join(", "):""):"원본 없음",
-        grayLab:nLab,grayCol:!nIn?"":NL.length?"#047857":"#b91c1c",pm:{st:"na",txt:"원본 없음"},ec:!nIn?{st:"",txt:"확인 못 함"}:NL.length?{st:"ok",txt:"등록됨 (원본 없음 · 전표 "+NL.length+"장 · "+_a2rF(nq)+"개)"}:{st:"na",txt:"등록 안 됨 (원본 없음)"},ws:{st:"na",txt:"– (판매 아님)"},E:null,it:it0};
+      var nLab=!nIn?"이카운트 확인 못 함(창고이동 최신화 전)":NL.length?"✅ 이카운트 등록됨":"원본 없음 · 이카운트 "+(k==="so"?"매장출고":"창고간이동")+" 전표 없음 — 등록할 것 없음";
+      return {gray:NL.length?"원본 없음 · "+(k==="so"?"매장출고":"창고간이동")+" 전표 "+NL.length+"장 · "+_a2rF(nq)+"개"+(NL[0]?" — "+NL.slice(0,2).map(function(x){return x[2];}).join(", "):""):"",
+        grayLab:nLab,grayCol:!nIn?"":NL.length?"#047857":"",pm:{st:"na",txt:"원본 없음"},ec:!nIn?{st:"",txt:"확인 못 함"}:NL.length?{st:"ok",txt:"등록됨 (원본 없음 · 전표 "+NL.length+"장 · "+_a2rF(nq)+"개)"}:{st:"na",txt:"등록 안 됨 (원본 없음)"},ws:{st:"na",txt:"– (판매 아님)"},E:null,it:it0};
     }
     if(_a2rMvTeamless(k,day)){
       /* 영업2팀 관련 없는 날도 이카운트 등록 여부(2026-11-30 영업2팀 "영업2팀 관련없어도 등록됨, 안됨으로") —
