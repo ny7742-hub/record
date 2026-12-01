@@ -2553,7 +2553,9 @@ label{font-size:14px!important}
         <span style="font-size:12.5px;color:#5b6675">김구남 센터장께 메일 → 세매 발주 '처리 완료'</span></div>
         <div class="ep-body" id="epS4Box" style="font-size:13px"></div></div></div>
     <!-- 🤖 자동화 PC 상태(2026-12-02 영업2팀 "상태만 보기") — ws/saipWatch 신호만 읽는다. 끄기·재시작 단추 없음 -->
-    <div class="a2-card" id="a2WatchCard" style="grid-column:1/-1"><div class="a2-h"><b>🤖 자동화 PC (saip-watch)</b><span id="a2WatchSt"></span><span id="a2WatchAt" style="font-size:12.5px;color:#5b6675"></span></div><div id="a2WatchMsg" style="font-size:12.5px;color:#5b6675">신호 확인 중…</div></div>
+    <style>@keyframes a2WatchBlink{0%,100%{box-shadow:0 0 0 0 rgba(220,38,38,0)}50%{box-shadow:0 0 0 5px rgba(220,38,38,.35)}}
+      #a2WatchCard.bad{border:2px solid #dc2626 !important;background:#fef2f2 !important;animation:a2WatchBlink 1.2s ease-in-out infinite}</style>
+    <div class="a2-card" id="a2WatchCard" style="grid-column:1/-1;display:none"><div class="a2-h"><b>🤖 자동화 PC (saip-watch)</b><span id="a2WatchSt"></span><span id="a2WatchAt" style="font-size:12.5px;color:#5b6675"></span></div><div id="a2WatchMsg" style="font-size:12.5px;color:#5b6675">신호 확인 중…</div></div>
     <!-- 🛒 코스트코 자동발주(2026-11-17 영업2팀 "오토탭에 코스트코 자동발주 — 자동화 탭과 같은 방식, 5단계에서 승인") — 칸 안은 코스트코 발주 탭 ccAutoRender를 그대로 복사(_apCopy → #auto2CcStatus). docs/costco.md -->
     <div class="a2-card" id="auto2CcCard" style="grid-column:1/-1"><div class="a2-h"><b>🛒 코스트코 자동발주</b><span style="font-size:12.5px;color:#475569">① 건수 확인 → ② 발주하기 → ③④ 자동 → ⑤ 회신 오면 미출고 확인 후 <b>✅ 승인</b> → ⑤ DSS26·31 송장·판매현황 → ⑥ 세매(코코 온라인)</span>
       </div>
@@ -30699,13 +30701,17 @@ function _saipWatchOk(){return !!(saipWatch&&saipWatch.at&&Date.now()-new Date(s
 /* ⚡ AUTO 탭 — 자동화 PC(saip-watch) 상태만 보기(2026-12-02 영업2팀 "상태만 보기"). ws/saipWatch 신호만 읽는다. 끄기·재시작 단추는 없다(자동화 PC에서 직접) */
 function _a2WatchRender(){
   var s=document.getElementById("a2WatchSt"),t=document.getElementById("a2WatchAt"),m=document.getElementById("a2WatchMsg");if(!s||!t||!m)return;
+  /* 2026-12-02 영업2팀 "멈췄을 때 빨간색으로" — 돌고 있으면 카드를 숨기고, 멈춤·신호 없음일 때만 빨간 테두리로 깜빡이며 보인다(페이지 연 뒤 20초는 불러오는 중이라 숨김) */
+  var card=document.getElementById("a2WatchCard"),ok=_saipWatchOk(),loading=(!saipWatch||!saipWatch.at)&&Date.now()-_a2WatchT0<20000;
+  if(card){var hide=ok||loading;card.style.display=hide?"none":"";card.classList.toggle("bad",!hide);}
   if(!saipWatch||!saipWatch.at){s.innerHTML='<span style="color:#b91c1c;font-weight:800">● 신호 없음</span>';t.textContent="";m.textContent="아직 신호를 받지 못했습니다 — 팀 자료를 불러오는 중이거나 읽지 못했습니다(자동화 PC가 꺼진 것과는 다를 수 있음)";return;}
   var age=Math.max(0,Math.round((Date.now()-new Date(saipWatch.at).getTime())/60000));
   s.innerHTML=_saipWatchOk()?'<span style="color:#047857;font-weight:800">● 돌고 있음</span>':'<span style="color:#b91c1c;font-weight:800">● 멈춘 것 같음</span>';
   t.textContent="마지막 신호 "+_saipFmtAt(saipWatch.at)+" ("+age+"분 전)";
   m.textContent=(saipWatch.pc?"PC: "+_escX(saipWatch.pc)+" · ":"")+(saipWatch.busy?"지금 작업 중":"대기 중")+" · 끄기·재시작은 자동화 PC에서 직접";
 }
-setInterval(_a2WatchRender,30000);setTimeout(function(){try{_a2WatchRender();}catch(e){}},1500);   /* 신호가 오면 apply(ws/saipWatch)에서도 바로 다시 그린다 */
+var _a2WatchT0=Date.now();
+setInterval(_a2WatchRender,30000);setTimeout(function(){try{_a2WatchRender();}catch(e){}},1500);setTimeout(function(){try{_a2WatchRender();}catch(e){}},21000);   /* 신호가 오면 apply(ws/saipWatch)에서도 바로 다시 그린다 */
 function _saipReqActive(r){
   if(!r||!(r.state==="요청"||r.state==="처리중"))return false;
   return Date.now()-new Date(r.at).getTime()<45*60*1000;      /* 45분 넘은 요청은 멈춘 것으로 본다 */
