@@ -25,6 +25,7 @@
   들어간 줄(이미 있던 줄 포함)은 `ws/drRetLog[key]`(ws: up|already)에 남기고 **④ 시트 정리(`drc`)를 이어 건다**. `node dr-ws-upload.mjs --check` = 대조만(파일만 만들고 안 올림, 요청 `mode:'check'`).
 - **④ 시트 정리**(2026-11-26 영업2팀 "처리된건은 당일일자를 처리일에 기재하고, 도매탭에서 도매완료로 탭이동하고 도매탭에 삭제"): ③ 세매 등록이 끝나면 dr-ws-upload가 이어서 `ws/saipReq.drc`{items:[{key, md, prod, orderNo}]}(`drClean`) →
   saip-watch(kind `drc`) → `automation/dr-sheet-clean.mjs` → 시트 웹 앱 **v5**(`sheet-cleanup.gs`, from `도매`): 처리일 칸이 비면 **오늘 M/D(요일)**을 적고 「도매(완료)」 맨 아래로 복사(확인 후) → 「도매」에서 삭제.
+  **옮긴 줄은 회색 음영 `#b7b7b7`**(2026-12-01 영업2팀이 보낸 색, 웹 앱 v6 `SHADE_DOME` — 온라인(완료)처럼 최근 줄에서 색을 읽지 않고 고정).
   결과 `ws/drCleanStatus`(status done·partial·dry·old·off·error) · 옮긴 줄은 `drRetLog[key].sheet`. 끝나면 자비스가 시트를 다시 읽는다. 세매 등록은 됐는데 아직 도매 탭에 남은 줄은 ④에 `🧹 시트 정리` 단추.
   **웹 앱이 v4 이하면 정리하지 않고 'old'로 멈춘다** — sheet-cleanup.gs(v5)를 붙여넣고 [배포 관리 → 수정 → 새 버전]으로 배포해야 한다(2026-11-26 배포 전 v4 확인). 백업 `_backup-sheet-cleanup-1126-v4.gs`·`_backup-saip-watch-1126-drc.mjs`.
 - **표 = (백) 매장 줄 전부 · 고치기 · 선택**(2026-11-30 영업2팀 "매장명도 같이, (백)*** 기재 되어있으면 다 보이게, 수정도 가능하게, 수정된 부분은 시트에도 동일하게, 선택한거만 진행"):
