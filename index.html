@@ -42410,6 +42410,14 @@ function reasons(P,C,evs){
 }
 /* 채널 하나의 증감 근거 — 미운영·신규 매장 · 크게 움직인 매장 · 홈쇼핑 방송 · 공유캘린더 일정 · 대표 상품.
    증감 사유 칸과 매출 표 비고(2026-11-03 영업2팀 "비고에 왜 감소·증가했는지")가 같이 쓴다 */
+/* 자비스 홈쇼핑 탭 방송 목록(ws/homeshopping) — 탈락·제안·검토 뺌. 증감 사유가 방송일·방송상품을 맞추는 데 쓴다 */
+function hsNrm(s){return String(s||"").replace(/\s+/g,"").replace(/\(.*?\)/g,"").toLowerCase();}
+function hsCo(s){return hsNrm(s).replace(/홈쇼핑|쇼핑/g,"");}
+function hsBC(a,b){
+  if(typeof homeshoppingDB==="undefined"||!Array.isArray(homeshoppingDB))return [];
+  return homeshoppingDB.filter(function(r){var d=String(r&&r.date||"");return /^\d{4}-\d{2}-\d{2}$/.test(d)&&d>=a&&d<=b&&r.stage!=="탈락"&&!/제안|검토/.test(r.stage||"");})
+    .map(function(r){return {d:r.date,co:hsCo(r.company),nm:hsNrm(String(r.name||"").replace(/\[[^\]]*\]\s*/g,""))};});
+}
 function chParts(P,C,t,evs){
   var cur=C.cur,prev=C.prev,KO=/셋팅|세팅|오픈|철수|입점|행사|LIVE|라이브|BTV|프로모션|기획전/i;
   var x={t:t,c:cur.type[t]||0,p:prev.type[t]||0};
@@ -42443,12 +42451,17 @@ function chParts(P,C,t,evs){
   if(x.t==="홈쇼핑"){
     /* 신규·큰 증감 매장 줄에 그 매장의 방송 날짜·상품·판매수량·매출을 붙인다 — 세일즈 매니지먼트 홈쇼핑 매출 행(날짜별·상품별)을 쓴다.
        자비스 홈쇼핑 탭 방송 목록(ws/homeshopping)은 판매수량이 비어 있는 줄이 많아 쓰지 않는다(2026-12-01) */
+    /* 방송일·방송상품이 자비스 홈쇼핑 탭과 맞는 매출 행만 적는다(2026-12-01 영업2팀 "방송일에 맞춰 방송상품만") */
+    var bcs=hsBC(P.a,P.b);
     st.filter(function(s){return (!s.p&&s.c>0)||(s.c&&s.p&&Math.abs(s.c-s.p)>=100000);}).sort(function(a,b){return Math.abs(b.c-b.p)-Math.abs(a.c-a.p);}).slice(0,3).forEach(function(s){
-      var nm=storeName(s.k),by2={};
-      (S.rows||[]).forEach(function(r){if(r[1]!=="홈쇼핑"||r[2]!==nm||r[0]<P.a||r[0]>P.b)return;var pn=shortProd(r[3]||""),k=r[0]+"|"+pn,o=by2[k]||(by2[k]={d:r[0],n:pn,a:0,q:0});o.a+=r[4];o.q+=r[5];});
+      var nm=storeName(s.k),by2={},co=hsCo(nm);
+      (S.rows||[]).forEach(function(r){if(r[1]!=="홈쇼핑"||r[2]!==nm||r[0]<P.a||r[0]>P.b)return;
+        var pn=shortProd(r[3]||""),sn=hsNrm(pn);
+        if(!bcs.some(function(b){return b.d===r[0]&&b.co===co&&(b.nm===sn||(b.nm.length>=4&&sn.indexOf(b.nm)>=0)||(sn.length>=4&&b.nm.indexOf(sn)>=0));}))return;
+        var k=r[0]+"|"+pn,o=by2[k]||(by2[k]={d:r[0],n:pn,a:0,q:0});o.a+=r[4];o.q+=r[5];});
       var list=Object.keys(by2).map(function(k){return by2[k];}).sort(function(x,y){return x.d<y.d?-1:x.d>y.d?1:x.a<y.a?1:-1;})
         .map(function(o){return md(o.d)+" "+o.n+(o.q?" "+o.q.toLocaleString()+"개":"")+(o.a?" "+man(o.a)+"원":"");});
-      parts.push(nick(s.k)+" "+(s.p?(s.c>=s.p?"+":"-")+man(Math.abs(s.c-s.p)):"신규 +"+man(s.c))+(list.length?" · "+list.join(", "):""));
+      parts.push(nick(s.k)+" "+(s.p?(s.c>=s.p?"+":"-")+man(Math.abs(s.c-s.p)):"신규 +"+man(s.c))+(list.length?" · "+list.join(", "):" · 자비스 홈쇼핑 탭에 이 기간 방송 기록 없음"));
     });
   }else{
     var keys={};st.forEach(function(s){var k=storeKey(storeName(s.k));if(k)keys[k]=1;});
