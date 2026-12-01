@@ -12024,14 +12024,16 @@ function _a2rRetSameAmt(k,d){
   if(wsA==null||ecA==null)return false;
   return Math.abs(Math.round(wsA)-Math.round(ecA))<1;
 }
+/* 반품 표에서 숨기는 날 = 금액이 같은 날 (홈쇼핑·코스트코 공통, 2026-12-01 영업2팀) */
+function _a2rRetHide(k,d){return _a2rRetSameAmt(k,d);}
 /* 세 곳 확인표 — 날짜 줄을 누르면 그 날짜로(출고·이동은 위 날짜 칸, 반품은 ⑤⑥ 날짜) */
 function _a2rXTable(k,days,cur){
   if(_a2rPctBusy)return "";   /* 날짜별 % 계산 중엔 표를 그리지 않는다 */
   if(!days.length)return '<div style="margin-top:6px;font-size:12.5px;color:#5b6675">최근 등록건 없음</div>';
   var isRet=!!A2R_RET_CH[k];   /* 열 순서 PlayMD → 세매 → 이카운트(2026-11-23 영업2팀 "순서는 플레이엠디, 세매, 이카운트") */
   var solo=!!A2R_RET_SOLO[k],hid=0;   /* 홈쇼핑 반품: 모든 날짜 검사 · 100% 끝난 날은 숨김 · 열 순서 세매 → 이카운트 → PlayMD(2026-11-30 영업2팀) */
-  if(solo){days=days.filter(function(d){if(_a2rRetSoloDone(k,d)){hid++;return false;}return true;});   /* 세매에 안 올라간 날만(고른 날이어도 세매에 있으면 숨김) */
-    if(!days.length)return '<div style="margin-top:6px;padding:6px 8px;border:1px solid #bbf7d0;border-radius:8px;background:#f0fdf4;font-size:12.5px;color:#047857;font-weight:700">✅ 세매에 안 올라간 날 없음 — 검사한 '+hid+'일 모두 세매 등록됨</div>';}
+  if(solo){days=days.filter(function(d){if(_a2rRetHide(k,d)){hid++;return false;}return true;});   /* 홈쇼핑 반품도 코스트코와 같이: 세매·이카운트 금액이 같은 날만 숨김(2026-12-01 영업2팀) */
+    if(!days.length)return '<div style="margin-top:6px;padding:6px 8px;border:1px solid #bbf7d0;border-radius:8px;background:#f0fdf4;font-size:12.5px;color:#047857;font-weight:700">✅ 세매·이카운트 금액이 다른 날 없음 — 검사한 '+hid+'일 모두 같음</div>';}
   var cr=isRet&&!solo;   /* 코스트코 반품: 세매·이카운트 금액이 같은 날은 숨김(2026-12-01 영업2팀) */
   if(cr){days=days.filter(function(d){if(_a2rRetSameAmt(k,d)){hid++;return false;}return true;});
     if(!days.length)return '<div style="margin-top:6px;padding:6px 8px;border:1px solid #bbf7d0;border-radius:8px;background:#f0fdf4;font-size:12.5px;color:#047857;font-weight:700">✅ 세매·이카운트 금액이 다른 날 없음 — 검사한 '+hid+'일 모두 같음</div>';}
@@ -12047,7 +12049,7 @@ function _a2rXTable(k,days,cur){
   var V=isRet?ecSalView:ecMoveView,ws=isRet?" · 세매 반품은 최신화 때 기준":"";
   return '<div style="margin-top:6px;border:1px solid #cbd5e1;border-radius:8px;overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12.5px">'
     +'<tr style="background:#f1f5f9;text-align:left">'+(soC?'<th style="padding:3px 6px;white-space:nowrap" title="이카운트 창고이동 등록 — 미완료 날은 체크해 [📥 체크한 날 이카운트 등록]">이카운트</th>':'')+(hrC?'<th style="padding:3px 6px;white-space:nowrap" title="이카운트 판매 반품 등록 — 미완료 날은 체크해 [📤 체크한 날 세매 등록]">이카운트</th>':'')+'<th style="padding:3px 6px">날짜</th><th style="padding:3px 6px" title="그 날짜를 골랐을 때 아래 단계(①②③…) 중 끝난 비율">진행</th>'+(isRet?(solo?'<th style="padding:3px 6px">세매</th><th style="padding:3px 6px">이카운트 판매</th>'+(np?'':'<th style="padding:3px 6px">PlayMD (선택)</th>'):(np?'<th style="padding:3px 6px">세매</th>':A2R_WS_FIRST[k]?'<th style="padding:3px 6px">세매</th><th style="padding:3px 6px">PlayMD (선택)</th>':'<th style="padding:3px 6px">PlayMD</th><th style="padding:3px 6px">세매</th>')+'<th style="padding:3px 6px">이카운트 판매</th>'):'<th style="padding:3px 6px">이카운트 창고이동</th>'+(np?'':'<th style="padding:3px 6px">PlayMD</th>')+'')+'</tr>'+rows+'</table>'
-    +(hid?'<div style="padding:2px 6px;font-size:11.5px;color:#047857">✅ '+(solo?'세매 등록된 ':cr?'세매·이카운트 금액이 같은 ':'끝난 ')+hid+'일은 숨김</div>':'')
+    +(hid?'<div style="padding:2px 6px;font-size:11.5px;color:#047857">✅ '+(isRet?'세매·이카운트 금액이 같은 ':'끝난 ')+hid+'일은 숨김</div>':'')
     +(_saipReqActive((saipReq||{})[isRet?"esv":"emv"])?'<div style="padding:2px 6px;font-size:12px;color:#1d4ed8;font-weight:700">⏳ 이카운트 '+(isRet?'판매':'창고이동')+' 다시 조회 중… (1~2분)</div>':'')
     +'<div style="padding:2px 6px;font-size:11.5px;color:#5b6675">이카운트 '+(V&&V.at?_escX(_saipFmtAt(V.at))+' 조회':'조회 기록 없음')+ws+' · 평일 매시 05·35분 자동으로 다시 조회(세매 → 이카운트 송신 뒤) — 맞지 않으면 [🔄 세 곳 다시 확인]</div></div>';
 }
