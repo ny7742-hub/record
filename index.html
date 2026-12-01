@@ -42593,11 +42593,13 @@ function kpis(P,C,lbl,plbl){
 function reasonBox(L){
   return '<div style="font-size:13.5px;line-height:1.7;color:#1f2937">'+L.map(function(l,i){return '<div style="display:flex;gap:6px;'+(i===0?'font-weight:800':'')+'"><span style="flex:none;color:#1b6e82">•</span><span>'+esc(l)+'</span></div>';}).join("")+'</div>';
 }
-function calBox(a,b,keyOnly){
+/* 지난주 업무 · 매체별 필터(2026-12-01 영업2팀): 백화점 세팅·오픈·온라인 특가 · 홈쇼핑 녹화·방송·live · 코스트코 미팅만, 기타 뺌 */
+function mediaPass(t){var m=mediaOf(t);if(m==="기타")return false;return !(MEDIA_KW[m]&&!MEDIA_KW[m].test(t));}
+function calBox(a,b,keyOnly,media){
   if(S.calSt==="load"||S.calSt==="idle")return '<div style="font-size:13px;color:#5b6675">공유캘린더 불러오는 중…</div>';
   if(S.calSt==="err")return '<div style="font-size:13px;color:#dc2626">'+esc(S.calErr)+'</div>';
   var ev=calIn(a,b),by={},nR=0,nD=calIn(a,b,null,true).filter(function(e){return e.del;}).length;
-  ev.forEach(function(e){if(e.routine){nR++;if(!S.showRoutine)return;}if(keyOnly&&!e.key&&!S.showRoutine)return;(by[e.d]=by[e.d]||[]).push(e);});
+  ev.forEach(function(e){if(media&&!mediaPass(e.t))return;if(e.routine){nR++;if(!S.showRoutine)return;}if(keyOnly&&!e.key&&!S.showRoutine)return;(by[e.d]=by[e.d]||[]).push(e);});
   var h=Object.keys(by).sort().map(function(d){return '<div style="display:flex;gap:10px;padding:5px 0;border-bottom:1px dashed #e5e7eb"><b style="flex:none;width:62px;font-size:13px;color:#111827">'+mdw(d)+'</b><div style="font-size:13px;line-height:1.6;color:#111827;flex:1">'
     +by[d].map(function(e){return '<div class="wkm-it" data-k="'+e.k+'" style="font-weight:'+(e.b?800:400)+'">'+(e.done?'✓ ':'')+esc(e.t)+'<button type="button" class="wkm-x" title="이 줄 삭제(팀 전체)" onclick="wkmMark([\''+e.k+'\'],\'d\',true)">×</button></div>';}).join("")+'</div></div>';}).join("");
   if(!h)h='<div style="font-size:13px;color:#5b6675">이 기간 일정 없음</div>';
@@ -42705,11 +42707,11 @@ function render(){
     var L=reasons(W,C,evR);
     h+=card("📊 지난주 매출 <span style=\"font-size:12px;font-weight:600;color:#5b6675\">vs 전년 같은 주차(월~일)</span>",kpis(W,C,"지난주 매출","전년 동주")+chRows([{C:C,P:W,evs:evR,label:"지난주",plabel:"전년 동주"}]));
     h+=card("💬 증감 사유 <span style=\"font-size:12px;font-weight:600;color:#5b6675\">자동 작성 — 매장·상품 증감 + 공유캘린더 + 자비스 홈쇼핑 일정</span>",reasonBox(L));
-    h+=card("✅ 지난주 업무 <span style=\"font-size:12px;font-weight:600;color:#5b6675\">공유캘린더 "+md(W.a)+"~"+md(W.b)+"</span>",calBox(W.a,W.b,false));
+    h+=card("✅ 지난주 업무 <span style=\"font-size:12px;font-weight:600;color:#5b6675\">공유캘린더 "+md(W.a)+"~"+md(W.b)+"</span>",calBox(W.a,W.b,false,true));
     h+=card("📅 이번주 예정 <span style=\"font-size:12px;font-weight:600;color:#5b6675\">"+md(P.thisWeek.a)+"~"+md(P.thisWeek.b)+"</span>",calBox(P.thisWeek.a,P.thisWeek.b,false));
     h+=memoCard(W.key,L.join("\n"));
     copy="[영업2팀 주간회의] "+W.label+"\n"+plainTable(C,W,"■ 지난주 매출")+"\n■ 증감 사유\n"+L.map(function(l){return "- "+l;}).join("\n")
-      +"\n\n■ 지난주 주요 업무\n"+ev.filter(function(e){return !e.routine;}).map(function(e){return "- "+md(e.d)+" "+e.t;}).join("\n")
+      +"\n\n■ 지난주 주요 업무\n"+ev.filter(function(e){return !e.routine&&mediaPass(e.t);}).map(function(e){return "- "+md(e.d)+" "+e.t;}).join("\n")
       +"\n\n■ 이번주 예정\n"+calIn(P.thisWeek.a,P.thisWeek.b).filter(function(e){return !e.routine;}).map(function(e){return "- "+md(e.d)+" "+e.t;}).join("\n");
   }else{
     var M=P.month,Yr=P.year,CM=cmp(M),CY=cmp(Yr),pf=agg(Yr.pfa,Yr.pfb);
