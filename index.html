@@ -24026,7 +24026,7 @@ var HS_SHOW_ROWS=12;
 function _hsFitRows(wrap){
   if(!wrap)return;
   var fit=function(){var tb=wrap.querySelector("table"),trs=wrap.querySelectorAll("tbody > tr");if(!tb||!trs.length)return;
-    var last=trs[Math.min(HS_SHOW_ROWS,trs.length)-1],h=last.getBoundingClientRect().bottom-tb.getBoundingClientRect().top;
+    var last=trs[Math.min(HS_SHOW_ROWS,trs.length)-1],h=(last.getBoundingClientRect().bottom-tb.getBoundingClientRect().top)/_hsZ(wrap);   /* 확대 배율로 나눔 */
     if(h>0)wrap.style.maxHeight=Math.ceil(h+(wrap.offsetHeight-wrap.clientHeight)+4)+"px";};
   fit();
   var imgs=wrap.querySelectorAll("img");for(var i=0;i<imgs.length;i++)if(!imgs[i].complete)imgs[i].addEventListener("load",fit,{once:true});
@@ -24168,12 +24168,15 @@ function _hsxPaint(){
   for(var r=R.r0;r<=R.r1;r++)for(var c=R.c0;c<=R.c1;c++){var td=S.cells[r]&&S.cells[r][c];if(!td)continue;if(multi)td.classList.add("hsxIn");S.painted.push(td);}
   var a=S.cells[S.r]&&S.cells[S.r][S.c];if(a){a.classList.add("hsxAct");S.painted.push(a);}
 }
+/* 화면 확대 배율 — 자비스는 body{zoom:1.12}(크게 보기는 ×1.2 더)라 getBoundingClientRect는 확대된 값, style px·scrollTop은 확대 전 값.
+   그대로 섞으면 오른쪽·아래 칸일수록 입력창이 어긋났다(2026-12-01 영업2팀 "입력할 때 입력창이 이상합니다") — 화면 값을 이 배율로 나눠 쓴다 */
+function _hsZ(el){var w=el&&el.offsetWidth;return w?(el.getBoundingClientRect().width/w)||1:1;}
 /* 입력기를 선택 칸 위에 — 준비 상태는 투명, 고칠 때는 흰 바탕 */
 function _hsxPlace(vis){
   var S=_hsx,ta=S.ta,wrap=document.getElementById("hsTableWrap");if(!ta||!wrap)return;
   var td=S.cells[S.r]&&S.cells[S.r][S.c];
-  var wr=wrap.getBoundingClientRect(),x=0,y=0,w=120,hh=28;
-  if(td){var tr=td.getBoundingClientRect();x=tr.left-wr.left+wrap.scrollLeft;y=tr.top-wr.top+wrap.scrollTop;w=tr.width;hh=tr.height;}
+  var wr=wrap.getBoundingClientRect(),z=_hsZ(wrap),x=0,y=0,w=120,hh=28;
+  if(td){var tr=td.getBoundingClientRect();x=(tr.left-wr.left)/z+wrap.scrollLeft-wrap.clientLeft;y=(tr.top-wr.top)/z+wrap.scrollTop-wrap.clientTop;w=td.offsetWidth;hh=td.offsetHeight;}
   ta.style.left=x+"px";ta.style.top=y+"px";ta.style.width=Math.max(w,vis?60:w)+"px";ta.style.height=hh+"px";ta.style.minHeight=hh+"px";
   ta.classList.toggle("ready",!vis);
   var col=HS_COLS[S.c];ta.style.whiteSpace=(col&&col.wrap)?"pre-wrap":"pre";
@@ -24182,17 +24185,17 @@ function _hsxPlace(vis){
 function _hsxGrow(){
   var S=_hsx,ta=S.ta,td=S.cells[S.r]&&S.cells[S.r][S.c];if(!ta||!td)return;
   var col=HS_COLS[S.c];
-  if(!(col&&col.wrap)){ta.style.width=td.getBoundingClientRect().width+"px";ta.style.width=Math.max(td.getBoundingClientRect().width,ta.scrollWidth+6)+"px";}
-  else ta.style.width=Math.max(td.getBoundingClientRect().width,260)+"px";
-  ta.style.height="auto";ta.style.height=Math.max(td.getBoundingClientRect().height,ta.scrollHeight+4)+"px";
+  if(!(col&&col.wrap)){ta.style.width=td.offsetWidth+"px";ta.style.width=Math.max(td.offsetWidth,ta.scrollWidth+6)+"px";}
+  else ta.style.width=Math.max(td.offsetWidth,260)+"px";
+  ta.style.height="auto";ta.style.height=Math.max(td.offsetHeight,ta.scrollHeight+4)+"px";
 }
 function _hsxScrollTo(){
   var S=_hsx,wrap=document.getElementById("hsTableWrap"),td=S.cells[S.er]&&S.cells[S.er][S.ec];if(!wrap||!td)return;
-  var wr=wrap.getBoundingClientRect(),tr=td.getBoundingClientRect(),head=34;
-  if(tr.top<wr.top+head)wrap.scrollTop-=(wr.top+head-tr.top);
-  else if(tr.bottom>wr.bottom-14)wrap.scrollTop+=(tr.bottom-wr.bottom+14);
-  if(tr.left<wr.left+36)wrap.scrollLeft-=(wr.left+36-tr.left);
-  else if(tr.right>wr.right-14)wrap.scrollLeft+=(tr.right-wr.right+14);
+  var wr=wrap.getBoundingClientRect(),tr=td.getBoundingClientRect(),z=_hsZ(wrap),head=34*z,m=14*z;
+  if(tr.top<wr.top+head)wrap.scrollTop-=(wr.top+head-tr.top)/z;
+  else if(tr.bottom>wr.bottom-m)wrap.scrollTop+=(tr.bottom-wr.bottom+m)/z;
+  if(tr.left<wr.left+36*z)wrap.scrollLeft-=(wr.left+36*z-tr.left)/z;
+  else if(tr.right>wr.right-m)wrap.scrollLeft+=(tr.right-wr.right+m)/z;
 }
 function _hsxSel(r,c,extend){
   var S=_hsx,n=homeshoppingDB.length,C=HS_COLS.length;
@@ -24303,8 +24306,8 @@ function _hsxStagePick(){
   var sel=document.createElement("select");sel.className="hsxPick";sel.size=col.opts.length+1;
   ["(비움)"].concat(col.opts).forEach(function(o,k){var op=document.createElement("option");op.value=k?o:"";op.textContent=o;sel.appendChild(op);});
   sel.value=String(homeshoppingDB[S.r][col.key]||"");
-  var wr=wrap.getBoundingClientRect(),tr=td.getBoundingClientRect();
-  sel.style.cssText="position:absolute;z-index:6;left:"+(tr.left-wr.left+wrap.scrollLeft)+"px;top:"+(tr.bottom-wr.top+wrap.scrollTop)+"px;min-width:"+tr.width+"px;font-size:13px;border:2px solid #2563eb;border-radius:4px;background:#fff";
+  var wr=wrap.getBoundingClientRect(),tr=td.getBoundingClientRect(),z=_hsZ(wrap);   /* 확대 배율로 나눔(_hsZ) */
+  sel.style.cssText="position:absolute;z-index:6;left:"+((tr.left-wr.left)/z+wrap.scrollLeft)+"px;top:"+((tr.bottom-wr.top)/z+wrap.scrollTop)+"px;min-width:"+td.offsetWidth+"px;font-size:13px;border:2px solid #2563eb;border-radius:4px;background:#fff";
   var done=false,fin=function(ok){if(done)return;done=true;var v=sel.value;sel.remove();
     if(ok){var row=homeshoppingDB[S.r];if(row&&String(row[col.key]||"")!==v){_hsxSnap();row[col.key]=v;saveHomeshopping();}renderHomeshopping();}
     _hsxFocus();};
