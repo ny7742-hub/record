@@ -23,6 +23,9 @@
   `ws/drWsJob/{id}`에 올리고 `ws/saipReq.drw` → saip-watch(kind `drw`) → **`automation/dr-ws-upload.mjs`**: 세매 `sales_data`에서 그 날·그 매장 반품(음수)을 읽어 같은 줄(날짜·매장명·상품코드·**칼라명**·금액 — 세매 color 칸은 칼라 이름)은 빼고,
   나머지를 `downloads/wssales/dr/YYMMDD_백화점몰 반품_HHMM.xlsx`(시각을 붙여 같은 파일명 확인창을 피함)로 「데이터 관리」 `#fileInput`에 올린 뒤 다시 읽어 들어갔는지 본다. 결과 `ws/drWsStatus`(done·partial·check·error).
   들어간 줄(이미 있던 줄 포함)은 `ws/drRetLog[key]`(ws: up|already)에 남기고 **④ 시트 정리(`drc`)를 이어 건다**. `node dr-ws-upload.mjs --check` = 대조만(파일만 만들고 안 올림, 요청 `mode:'check'`).
+- **④ = 「도매」 탭 안에서 처리일·회색 음영만**(2026-12-01 영업2팀 "시트정리는 하지말고 시트내 탭 도매 내에서만 음영만") — 웹 앱 v6 `run_`이 from `도매`면 처리일(비면 오늘 M/D(요일))을 적고 그 줄 전체에 `#b7b7b7` 음영만, **도매(완료)로 옮기거나 지우지 않는다**(아래 옮기기 설명은 12/1 전 방식).
+  `dr-sheet-clean.mjs`는 웹 앱 **v6 이상**일 때만 보낸다(v5는 줄을 옮기므로 'old'로 멈춤). 결과 `drCleanStatus.shaded`. 음영 넣은 줄(`drRetLog[key].sheet`)은 ② 표에서 숨긴다. 단추 `🎨 선택한 줄 음영 넣기`(선택한 줄만), `🔍 시트 정리 확인`은 뺐다.
+  ③에는 올릴 상품(선택한 줄, `_drSelHtml`) — 끝난 뒤엔 마지막 세매 등록 상품(`_drLastHtml(true)`), ④에는 같은 상품에 📄 「도매」 N행 바로가기(도매 먼저, 없으면 도매(완료)).
 - **④ 시트 정리**(2026-11-26 영업2팀 "처리된건은 당일일자를 처리일에 기재하고, 도매탭에서 도매완료로 탭이동하고 도매탭에 삭제"): ③ 세매 등록이 끝나면 dr-ws-upload가 이어서 `ws/saipReq.drc`{items:[{key, md, prod, orderNo}]}(`drClean`) →
   saip-watch(kind `drc`) → `automation/dr-sheet-clean.mjs` → 시트 웹 앱 **v5**(`sheet-cleanup.gs`, from `도매`): 처리일 칸이 비면 **오늘 M/D(요일)**을 적고 「도매(완료)」 맨 아래로 복사(확인 후) → 「도매」에서 삭제.
   **옮긴 줄은 회색 음영 `#b7b7b7`**(2026-12-01 영업2팀이 보낸 색, 웹 앱 v6 `SHADE_DOME` — 온라인(완료)처럼 최근 줄에서 색을 읽지 않고 고정).

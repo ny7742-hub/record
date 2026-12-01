@@ -12970,18 +12970,22 @@ function _drLastLoad(){
     var scan=function(gid){return _retSheetRows(gid).then(function(R){
       _drLast.rows.forEach(function(o){if(_drLast.loc[o.key])return;
         for(var i=R.length-1;i>=1;i--){var cells=R[i].map(nz);if(cells.indexOf(nz(o.prod))<0)continue;if(o.ord&&cells.indexOf(nz(o.ord))<0)continue;_drLast.loc[o.key]={gid:gid,row:i+1};break;}});});};
-    return scan(DR_DONE_GID).catch(function(){}).then(function(){return scan(DR_GID).catch(function(){});});
+    return scan(DR_GID).catch(function(){}).then(function(){return scan(DR_DONE_GID).catch(function(){});});   /* 12/1부터 도매 탭에 그대로 남으니 도매 먼저 */
   }).catch(function(){}).then(function(){_drLast.busy=false;try{drRender(true);}catch(e){}});
 }
-function _drLastHtml(){
+/* ③ 선택한 줄 상품(2026-12-01 영업2팀 "선택한 줄 세매에 등록에는 해당 상품이 나오게") */
+function _drSelHtml(L){var e=_escX;if(!L||!L.length)return "";
+  return '<div style="margin-top:4px;font-size:12px;border:1px solid #e2e8f0;border-radius:6px;background:#fff;padding:3px 6px"><div style="color:#5b6675;margin-bottom:1px">세매에 올릴 상품 '+L.length+'줄</div>'
+    +L.map(function(x){var V=_drVal(x),X=V.X;return '<div style="padding:1px 0">'+e(String(X.inD).slice(5).replace("-","/"))+' · '+e(x.store)+' · <b>'+e(X.prod)+'</b> · '+(X.qty||0)+'개 · '+Math.abs(V.amt||0).toLocaleString()+'원'+(x.ord?' <span style="color:#5b6675">· 주문 '+e(x.ord)+'</span>':'')+'</div>';}).join("")+'</div>';}
+function _drLastHtml(noLink){
   var e=_escX;_drLastLoad();
   if(_drLast.busy&&!_drLast.rows.length)return '<div style="font-size:12px;color:#5b6675;margin-top:3px">⏳ 마지막 세매 등록 상품 읽는 중…</div>';
   if(!_drLast.rows.length)return "";
   return '<div style="margin-top:4px;font-size:12px;border:1px solid #e2e8f0;border-radius:6px;background:#fff;padding:3px 6px">'
-    +'<div style="color:#5b6675;margin-bottom:1px">마지막 세매 등록 상품 '+_drLast.rows.length+'줄 — 누르면 반품리스트 시트의 그 행</div>'
-    +_drLast.rows.map(function(o){var L=_drLast.loc[o.key],where=!L?(_drLast.busy?'<span style="color:#5b6675">찾는 중…</span>':'<span style="color:#b45309">시트에서 못 찾음</span>')
+    +'<div style="color:#5b6675;margin-bottom:1px">마지막 세매 등록 상품 '+_drLast.rows.length+'줄'+(noLink?'':' — 📄 누르면 반품리스트 「도매」 탭의 그 행')+'</div>'
+    +_drLast.rows.map(function(o){var L=_drLast.loc[o.key],where=noLink?'':!L?(_drLast.busy?'<span style="color:#5b6675">찾는 중…</span>':'<span style="color:#b45309">시트에서 못 찾음</span>')
         :'<a href="'+_drSheetUrl(L.gid,L.row)+'" target="_blank" rel="noopener" style="color:#1d4ed8;font-weight:700;text-decoration:none">📄 '+(L.gid===DR_DONE_GID?'도매(완료)':'도매')+' '+L.row+'행</a>';
-      return '<div style="padding:1px 0">'+e(String(o.d).slice(5).replace("-","/"))+' · '+e(o.st)+' · <b>'+e(o.prod)+'</b>'+(o.q?' · '+o.q+'개':'')+(o.a?' · '+Math.abs(o.a).toLocaleString()+'원':'')+(o.ord?' <span style="color:#5b6675">· 주문 '+e(o.ord)+'</span>':'')+' → '+where+'</div>';}).join("")+'</div>';
+      return '<div style="padding:1px 0">'+e(String(o.d).slice(5).replace("-","/"))+' · '+e(o.st)+' · <b>'+e(o.prod)+'</b>'+(o.q?' · '+o.q+'개':'')+(o.a?' · '+Math.abs(o.a).toLocaleString()+'원':'')+(o.ord?' <span style="color:#5b6675">· 주문 '+e(o.ord)+'</span>':'')+(where?' → '+where:'')+'</div>';}).join("")+'</div>';
 }
 function _drSheetUrl(gid,row){return "https://docs.google.com/spreadsheets/d/"+RET_SHEET_ID+"/edit#gid="+gid+(row?"&range=A"+row+":V"+row:"");}
 function drSheetGo(){
@@ -13008,7 +13012,7 @@ function drClean(keys,quiet){
   var R=_dr.rows||[],L=(keys||_drCleanTodo().filter(function(x){return _dr.sel[x.key];}).map(function(x){return x.key;})).map(function(k){return R.filter(function(y){return y.key===k;})[0];}).filter(Boolean);
   if(!L.length){if(!quiet)alert("정리할 줄이 없습니다 — 세매에 등록된 줄 중 정리할 줄을 체크해 주세요.");return;}
   var cur=(saipReq||{}).drc;if(_saipReqActive(cur)){if(!quiet)alert("시트 정리가 이미 "+(cur.state==="처리중"?"진행 중":"요청돼 있습니다")+".");return;}
-  if(!quiet&&!confirm("반품리스트 「도매」 탭에서 선택한 "+L.length+"줄을 정리합니다.\n\n · 처리일 칸이 비어 있으면 오늘 날짜를 적고\n · 「도매(완료)」 맨 아래로 옮긴 뒤\n · 「도매」 탭에서 지웁니다.\n\n진행할까요?"))return;
+  if(!quiet&&!confirm("반품리스트 「도매」 탭에서 선택한 "+L.length+"줄에\n\n · 처리일 칸이 비어 있으면 오늘 날짜를 적고\n · 그 줄에 회색 음영을 넣습니다(옮기거나 지우지 않음).\n\n진행할까요?"))return;
   var md=function(d){return (+d.slice(5,7))+"/"+(+d.slice(8,10));};
   _saipReqSet("drc",{id:Date.now().toString(36)+"drc",by:_saipMe(),at:new Date().toISOString(),state:"요청",items:L.map(function(x){return {key:x.key,md:md(x.inD),prod:x.prod,orderNo:x.ord||""};})});
   drRender(true);
@@ -13033,11 +13037,11 @@ function drRender(force){
   if(_dr.rows){
     if(!R.length){s2=hid.length?"":"ok";b2=hid.length?'<span style="color:#b45309">해체일이 적힌 줄이 없습니다 — 해체일 없는 '+hid.length+'줄은 숨겼습니다. 「도매」 탭에 해체일을 적고 [🔄 다시 읽기]를 누르면 보입니다</span>':"「도매」 탭에 (백) 매장 줄 없음";}
     else{var nb=0,tq=0,ta=0,grp={},red='background:#fef2f2;border-color:#fca5a5;';
-      var rowsH=R.map(function(x){var V=_drVal(x),X=V.X,L=drRetLog[x.key],S=DR_STORE[x.store],sel=!!_dr.sel[x.key],lock=!!L,ed=_dr.ed[x.key]||{},can=_drSelectable(x);
+      var rowsH=R.filter(function(x){var L=drRetLog[x.key];return !(L&&L.sheet);}).map(function(x){var V=_drVal(x),X=V.X,L=drRetLog[x.key],S=DR_STORE[x.store],sel=!!_dr.sel[x.key],lock=!!L,ed=_dr.ed[x.key]||{},can=_drSelectable(x);
         if(sel&&!L){if(X.why||!V.ok)nb++;else{tq+=X.qty;ta+=V.amt;var gk=X.inD+"|"+x.store;grp[gk]=(grp[gk]||0)+V.amt;}}
         var inp=function(fld,val,w,type,miss,al){return '<input'+(type?' type="'+type+'"':'')+' value="'+e(val==null||(typeof val==="number"&&!isFinite(val))?"":String(val))+'" '+(lock?'disabled ':'')
           +'onchange="drEd(\''+x.key+'\',\''+fld+'\',this.value)" style="width:'+w+'px;font-size:12px;padding:1px 4px;border:1px solid #cbd5e1;border-radius:4px;'+(al?'text-align:right;':'')+(ed[fld]!=null&&_drDirty(x)[fld]!=null?'background:#fef9c3;border-color:#eab308;':miss&&!lock?red:'')+'">';};
-        var st=L?(L.sheet?'<span style="color:#047857">✅ 정리됨</span>':'<span style="color:#047857">✅ 세매 등록됨</span>'):X.why?'<span style="color:#b45309">⏸ '+e(X.why)+'</span>':!V.ok?'<span style="color:#b91c1c">코드·결제가 확인</span>':'<span style="color:#047857">등록 가능</span>';
+        var st=L?(L.sheet?'<span style="color:#047857">✅ 음영 처리됨</span>':'<span style="color:#047857">✅ 세매 등록됨</span>'):X.why?'<span style="color:#b45309">⏸ '+e(X.why)+'</span>':!V.ok?'<span style="color:#b91c1c">코드·결제가 확인</span>':'<span style="color:#047857">등록 가능</span>';
         return '<tr style="'+(sel?'background:#eff6ff':'')+'"><td style="'+td+'"><input type="checkbox" '+(sel?'checked ':'')+(can?'':'disabled ')+'onchange="drSel(\''+x.key+'\',this.checked)"></td>'
           +'<td style="'+td+';white-space:nowrap">'+st+'</td>'
           +'<td style="'+td+';white-space:nowrap" title="'+e(S?S.n:"DR_STORE에 없는 매장 — 세매 매장코드를 알려 주세요")+'"><b>'+e(x.store)+'</b> '+(S?'<span style="color:#5b6675">'+e(S.c)+'</span>':'<span style="color:#b91c1c">코드 모름</span>')+'</td>'
@@ -13070,17 +13074,17 @@ function drRender(force){
   var canUp=selTodo.length&&selTodo.every(function(x){return !_drX(x).why&&_drVal(x).ok;});
   var C3=(saipReq||{}).drw,act3=_saipReqActive(C3),W=drWsStatus,s3="",b3="";
   var wsRes=W&&W.at?((W.status==="done"?'<span style="color:#047857">세매 등록 '+(W.up||[]).length+'줄'+((W.already||[]).length?' · 이미 있음 '+W.already.length+'줄':'')+(W.msg?' — '+e(W.msg):'')+'</span>':W.status==="check"?'대조만: 올릴 것 '+(W.up||[]).length+' · 이미 있음 '+(W.already||[]).length:'<span style="color:#b91c1c">'+e(W.error||W.status||"")+'</span>')+' <span style="color:#5b6675">· '+e(_saipFmtAt(W.end||W.at))+' · '+e(W.by||"")+'</span>'):'';
-  if(act3){s3="run";b3="⏳ "+e(C3.state)+" · "+e(C3.by||"")+" · "+(C3.n||0)+"줄"+(C3.progress?" — "+e(String(C3.progress).slice(0,90)):"");}
-  else if(ready.length||selTodo.length){s3=W&&W.at&&(W.status==="error"||W.status==="partial")?"bad":canUp?"wait":"";b3=(s3==="bad"?wsRes+'<br>':'')+'<button class="a2-btn'+(canUp?' whs-blink':'')+'" '+(canUp?'':'disabled style="opacity:.55" ')+'onclick="drWsGo()">📤 선택한 줄 세매에 등록 ('+selTodo.length+'줄)</button> <span style="color:#5b6675">'+(selTodo.length&&!canUp?'선택한 줄에 대기·빨간 칸이 있음 · ':'')+'세매에 이미 있는 반품은 빼고 올림 · 판매일자 = 입고일</span>';}
-  else{s3=_dr.rows&&reg.length?"ok":"";b3=wsRes||(_dr.rows?(reg.length?'<span style="color:#047857">세매 등록 '+reg.length+'줄</span>':'등록할 줄 없음'):'');}
-  /* ④ 시트 정리 — 선택한 줄만 */
+  if(act3){s3="run";b3="⏳ "+e(C3.state)+" · "+e(C3.by||"")+" · "+(C3.n||0)+"줄"+(C3.progress?" — "+e(String(C3.progress).slice(0,90)):"")+_drSelHtml(selTodo);}
+  else if(ready.length||selTodo.length){s3=W&&W.at&&(W.status==="error"||W.status==="partial")?"bad":canUp?"wait":"";b3=(s3==="bad"?wsRes+'<br>':'')+'<button class="a2-btn'+(canUp?' whs-blink':'')+'" '+(canUp?'':'disabled style="opacity:.55" ')+'onclick="drWsGo()">📤 선택한 줄 세매에 등록 ('+selTodo.length+'줄)</button> <span style="color:#5b6675">'+(selTodo.length&&!canUp?'선택한 줄에 대기·빨간 칸이 있음 · ':'')+'세매에 이미 있는 반품은 빼고 올림 · 판매일자 = 입고일</span>'+_drSelHtml(selTodo);}
+  else{s3=_dr.rows&&reg.length?"ok":"";b3=(wsRes||(_dr.rows?(reg.length?'<span style="color:#047857">세매 등록 '+reg.length+'줄</span>':'등록할 줄 없음'):''))+_drLastHtml(true);}
+  /* ④ 시트 정리 — 선택한 줄만 · 2026-12-01부터 「도매」 탭 안에서 처리일·회색 음영만(옮기기·지우기 없음) */
   var C5=(saipReq||{}).drc,act5=_saipReqActive(C5),CS=drCleanStatus,s5="",b5="";
   if(act5){s5="run";b5="⏳ "+e(C5.state)+" · "+e(C5.by||"")+" · "+(C5.items||[]).length+"줄"+(C5.progress?" — "+e(String(C5.progress).slice(0,80)):"");}
-  else if(ct.length){s5=CS&&(CS.status==="error"||CS.status==="old"||CS.status==="off"||CS.status==="partial")?"bad":"wait";b5=(s5==="bad"?'<span style="color:#b91c1c">'+e(CS.error||CS.status)+'</span><br>':'')+'세매에 등록한 '+ct.length+'줄이 아직 「도매」 탭에 있습니다 <button class="a2-btn" '+(selCt.length?'':'disabled style="opacity:.55" ')+'onclick="drClean()">🧹 선택한 줄 시트 정리 ('+selCt.length+'줄)</button> <button class="a2-btn" onclick="drSheetGo()" title="「도매」 탭에서 정리할 상품 줄 열기(선택한 줄 먼저)">📄 시트에서 상품 보기</button> <button class="a2-btn" onclick="drCleanCheck()" title="시트를 직접 정리한 뒤 — 「도매」 탭을 다시 읽어 없어졌는지 확인(시트는 건드리지 않음)">🔍 시트 정리 확인</button>'+(selCt.length?'':' <span style="color:#5b6675">정리할 줄(✅ 세매 등록됨)을 체크하세요</span>')+_drChkNote()+'<div style="margin-top:4px;font-size:12px">'+ct.map(function(x){return '<div>'+e(x.inD.slice(5))+' · '+e(x.store)+' · <b>'+e(x.prod)+'</b> → <a href="'+_drSheetUrl(DR_GID,x.row)+'" target="_blank" rel="noopener" style="color:#1d4ed8;font-weight:700;text-decoration:none">📄 도매 '+x.row+'행</a></div>';}).join('')+'</div>';}
+  else if(ct.length){s5=CS&&(CS.status==="error"||CS.status==="old"||CS.status==="off"||CS.status==="partial")?"bad":"wait";b5=(s5==="bad"?'<span style="color:#b91c1c">'+e(CS.error||CS.status)+'</span><br>':'')+'세매에 등록한 '+ct.length+'줄에 아직 음영이 없습니다 <button class="a2-btn" '+(selCt.length?'':'disabled style="opacity:.55" ')+'onclick="drClean()">🎨 선택한 줄 음영 넣기 ('+selCt.length+'줄)</button> <button class="a2-btn" onclick="drSheetGo()" title="「도매」 탭에서 그 상품 줄 열기(선택한 줄 먼저)">📄 시트에서 상품 보기</button>'+(selCt.length?'':' <span style="color:#5b6675">음영 넣을 줄(✅ 세매 등록됨)을 체크하세요</span>')+_drChkNote()+'<div style="margin-top:4px;font-size:12px">'+ct.map(function(x){return '<div>'+e(x.inD.slice(5))+' · '+e(x.store)+' · <b>'+e(x.prod)+'</b> → <a href="'+_drSheetUrl(DR_GID,x.row)+'" target="_blank" rel="noopener" style="color:#1d4ed8;font-weight:700;text-decoration:none">📄 도매 '+x.row+'행</a></div>';}).join('')+'</div>';}
   else if(_drManualN().n&&(!CS||!CS.at||_drManualN().at>(CS.end||CS.at))){var MN=_drManualN();s5="ok";b5='<span style="color:#047857">「도매」 탭 직접 정리 확인 '+MN.n+'줄</span> <span style="color:#5b6675">· '+e(_saipFmtAt(MN.at))+' · '+e(MN.by||"")+'</span> <button class="a2-btn" onclick="drCleanCheck()">🔍 다시 확인</button>'+_drChkNote();}
-  else if(CS&&CS.at){s5=CS.status==="done"?"ok":CS.status==="dry"?"":"bad";b5=(CS.status==="done"?'<span style="color:#047857">도매 → 도매(완료) '+(CS.moved||0)+'줄 · 삭제 '+(CS.deleted||0)+' · 처리일 '+(CS.proc||0)+'줄 적음</span>':'<span style="color:#b91c1c">'+e(CS.error||CS.status)+'</span>')+(CS.notFound&&CS.notFound.length?' · 못 찾음 '+e(CS.notFound.join(" / ")):'')+' <span style="color:#5b6675">· '+e(_saipFmtAt(CS.end||CS.at))+' · '+e(CS.by||"")+'</span> <button class="a2-btn sub" style="font-size:12px;padding:3px 9px" onclick="drSheetGo()" title="반품리스트 시트에서 마지막으로 세매 등록한 상품 줄 열기(도매(완료) → 없으면 도매)">📄 시트에서 상품 보기</button>'+_drLastHtml();}
-  else b5='세매 등록이 끝나면 그 줄만 처리일(오늘)을 적고 「도매(완료)」로 옮긴 뒤 「도매」에서 지웁니다';
-  box.innerHTML=_a2rRow("①","반품리스트 읽기(도매 탭 · (백) 매장 전부)",s1,b1)+_a2rRow("②","목록 · 고치기(시트에도 저장) · 선택",s2,b2)+_a2rRow("③","선택한 줄 세매에 등록",s3,b3)+_a2rRow("④","시트 정리 — 처리일 · 도매(완료)로 이동 · 도매에서 삭제",s5,b5)+_drEcRow();
+  else if(CS&&CS.at){s5=CS.status==="done"?"ok":CS.status==="dry"?"":"bad";b5=(CS.status==="done"?'<span style="color:#047857">'+(CS.shaded!=null&&!CS.moved?'「도매」 탭 회색 음영 '+(CS.shaded||0)+'줄 · 처리일 '+(CS.proc||0)+'줄 적음':'도매 → 도매(완료) '+(CS.moved||0)+'줄 · 삭제 '+(CS.deleted||0)+' · 처리일 '+(CS.proc||0)+'줄 적음')+'</span>':'<span style="color:#b91c1c">'+e(CS.error||CS.status)+'</span>')+(CS.notFound&&CS.notFound.length?' · 못 찾음 '+e(CS.notFound.join(" / ")):'')+' <span style="color:#5b6675">· '+e(_saipFmtAt(CS.end||CS.at))+' · '+e(CS.by||"")+'</span> <button class="a2-btn sub" style="font-size:12px;padding:3px 9px" onclick="drSheetGo()" title="반품리스트 시트에서 마지막으로 세매 등록한 상품 줄 열기(도매 → 없으면 도매(완료))">📄 시트에서 상품 보기</button>'+_drLastHtml();}
+  else b5='세매 등록이 끝나면 「도매」 탭의 그 줄만 처리일(오늘)을 적고 회색 음영을 넣습니다(옮기거나 지우지 않음)'+_drLastHtml();
+  box.innerHTML=_a2rRow("①","반품리스트 읽기(도매 탭 · (백) 매장 전부)",s1,b1)+_a2rRow("②","목록 · 고치기(시트에도 저장) · 선택",s2,b2)+_a2rRow("③","선택한 줄 세매에 등록",s3,b3)+_a2rRow("④","시트 정리 — 「도매」 탭 처리일 · 회색 음영(옮기지 않음)",s5,b5)+_drEcRow();
 }
 function a2rRender(){
   var box=document.getElementById("auto2Reg");if(!box)return;
