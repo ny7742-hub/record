@@ -66,6 +66,7 @@
 
 ## 뺀 탭
 - **🧮 이카운트·📋 전략회의·🔄 재고이관·💡 코스트코 제안상품 탭은 2026-11-25 탭 줄에서 뺐다** — 버튼은 숨은 `#tabRemoved`에 두어 `switchTab`이 그대로 동작, 화면 코드는 남김(`docs/ecount.md` 맨 위).
+- **🚚 사입출고등록 탭도 2026-12-02 같은 방식으로 뺐다**(`#tabRemoved` — AUTO 탭이 그 화면의 날짜 칸·등록 단추·`saipAutoGo`를 쓰므로 화면은 남김). 🏷️ 홈쇼핑 코드매칭표(`#hsCodeMatch*`)는 AUTO 탭 🛍 홈쇼핑 판매등록 밑으로 옮겼다.
 - **🎨 힉스필드·📄 PDF 탭도 2026-11-30 같은 방식으로 뺐다**(`#tabRemoved`, 3D 집기 실사 저장은 그대로, `docs/higgsfield.md`·`docs/pdf.md` 맨 위).
 - **🧊 3D 집기1·2는 `🧊 3D 집기 ▾` 드롭다운 하나로 묶었다**(2026-11-25, `#tabDropFloor`, `docs/floorplan.md` 맨 위).
 
