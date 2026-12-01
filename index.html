@@ -18986,7 +18986,7 @@ function _dsAutoPlaymd(){
    **포탈 값이 정본**이라 덮어쓴다(영업2팀 선택: 평일 아침 당월 1일~어제를 매번 다시).
    그날 포탈에 없는(매출 0) 매장은 칸을 비운다. 일별매출에 없는 매장코드는 건너뛰고 skipped로 돌려준다. */
 function dsApplyEdi(src,days,codes,dry){
-  var changed=0,filled=0,cleared=0,skipped={},diffs=[];
+  var changed=0,filled=0,cleared=0,skipped={},diffs=[],held=0;
   Object.keys(days||{}).forEach(function(ymd){
     var mk=ymd.slice(0,7),day=String(+ymd.slice(8,10));
     var byCode={};
@@ -19000,6 +19000,8 @@ function dsApplyEdi(src,days,codes,dry){
       var cur=((dailySalesDB.data[mk]||{})[day]||{})[nm]||{};
       /* [칸, 수량칸, 금액 키, 수량 키] */
       [["dept","deptQ","dept","qDept"],["online","onlineQ","online","qOnline"],["edi","ediQ","amt","qty"]].forEach(function(f){
+        /* 손으로 고친 칸(_hand)은 EDI가 덮지 않는다 — 2026-12-01 영업2팀 */
+        if(cur._hand&&cur._hand[f[0]]){held++;return;}
         var a=Math.round(Number(v[f[2]])||0),q=Math.round(Number(v[f[3]])||0);
         var nv=(a||q)?String(a):"",nq=(a||q)?String(q):"";
         var ov=cur[f[0]]==null?"":String(cur[f[0]]),oq=cur[f[1]]==null?"":String(cur[f[1]]);
@@ -19015,14 +19017,14 @@ function dsApplyEdi(src,days,codes,dry){
       });
     });
   });
-  if(dry)return {changed:changed,filled:filled,cleared:cleared,skipped:skipped,diffs:diffs};
+  if(dry)return {changed:changed,filled:filled,cleared:cleared,skipped:skipped,diffs:diffs,held:held};
   var ks=Object.keys(days||{}).sort();
   if(!dailySalesDB.ediAuto)dailySalesDB.ediAuto={};
-  dailySalesDB.ediAuto[src]={at:new Date().toISOString(),from:ks[0]||"",to:ks[ks.length-1]||"",changed:changed};
+  dailySalesDB.ediAuto[src]={at:new Date().toISOString(),from:ks[0]||"",to:ks[ks.length-1]||"",changed:changed,held:held};
   saveDaily();
   try{var pg=document.getElementById("page-daily");if(pg&&pg.style.display!=="none")renderDaily();else _dsEdiInfo();}catch(e){}
   try{renderHomeAll(new Date());}catch(e){}
-  return {changed:changed,filled:filled,cleared:cleared,skipped:skipped,diffs:diffs};
+  return {changed:changed,filled:filled,cleared:cleared,skipped:skipped,diffs:diffs,held:held};
 }
 /* [📥 일별매출 등록] (2026-09-29 영업2팀) — 이 PC의 automation `run-edi-now.cmd`(edi-daily.mjs)를 `playmdedi:` 주소로 연다.
    누르면 먼저 EDI(롯데 파트너포탈) 접속 여부를 묻는다. 로그인된 포탈 창(자동화 전용 크롬)이 있으면 그대로 쓰고,
@@ -19416,6 +19418,29 @@ function dsStores(mk){
 }
 /* EDI가 아직 없는 칸(오늘처럼 다음 날 아침에 들어온다)은 PLAY MD와 비교하지 않는다 — 빨강 안 칠함(2026-10-21 영업2팀) */
 function _dsHasEdi(c){return !!c&&c.edi!=null&&String(c.edi).trim()!=="";}
+/* ── 손으로 고친 칸 보호 + 수기작성 코멘트 (2026-12-01 영업2팀 "일별매출에 수기로 고쳤으면 이카운트·EDI 업데이트 때 안 바뀌게, 수기작성 코멘트 남기기")
+   cell._hand[묶음] = {by,at} — 묶음은 백화점(dept)·온라인(online)·EDI(edi) 세 쌍 + playmd(= 예전 pmHand와 같이 둔다).
+   dsApplyEdi(EDI)·jarvis-rest applyEdi(자동화)는 _hand가 있는 쌍을 건너뛴다. 이카운트·PlayMD 자동 칸은 예전처럼 pmHand로 막는다.
+   칸을 비우면 표시가 풀려 다시 자동으로 들어온다. 수기 코멘트는 그 칸 메모(_notes[칸])의 첫 줄에 `✍ 수기 입력 · 누가 · M/D HH:MM`으로 적는다(우클릭 메모에서 보임). */
+var _DS_HAND_KEY={dept:"dept",deptQ:"dept",online:"online",onlineQ:"online",edi:"edi",ediQ:"edi",playmd:"playmd"};
+function _dsHandStamp(){
+  var d=new Date(),p=function(n){return String(n).padStart(2,"0");};
+  return (d.getMonth()+1)+"/"+d.getDate()+" "+p(d.getHours())+":"+p(d.getMinutes());
+}
+function _dsHandNote(cell,field,on){
+  var keep=String(((cell._notes||{})[field])||"").split("\n").filter(function(l){return l.indexOf("✍ 수기 입력")!==0;});
+  var tag="✍ 수기 입력 · "+_saipMe()+" · "+_dsHandStamp();
+  if(!cell._notes)cell._notes={};
+  var txt=(on?[tag]:[]).concat(keep).join("\n").trim();
+  if(txt)cell._notes[field]=txt;else delete cell._notes[field];
+}
+function _dsHandSet(cell,field,key,on){
+  if(!cell._hand)cell._hand={};
+  if(on)cell._hand[key]={by:_saipMe(),at:new Date().toISOString()};
+  else delete cell._hand[key];
+  if(!Object.keys(cell._hand).length)delete cell._hand;
+  if(field)_dsHandNote(cell,field,on);
+}
 function dsEdit(day,si,field,val){
   var s=dsStores()[si];if(!s)return "";
   var mk=dsKey(),num=_dsN(val),v=(String(val).trim()===""?"":String(num));
@@ -19426,10 +19451,18 @@ function dsEdit(day,si,field,val){
   cell[field]=v;
   /* PLAY MD를 손으로 고치면 자동 채우기가 덮지 않는다(2026-10-21) — 비우면 다시 자동으로 */
   if(field==="playmd"){if(v!=="")cell.pmHand=true;else delete cell.pmHand;}
+  /* 손으로 고친 칸 표시 + 수기 코멘트(EDI 자동 입력이 덮지 않게) — 값을 지우면 풀린다 */
+  if(_DS_HAND_KEY[field]){
+    if(v!=="")_dsHandSet(cell,field,_DS_HAND_KEY[field],true);
+    else{_dsHandSet(cell,field,_DS_HAND_KEY[field],false);}
+  }
   /* 백화점수량 + 온라인수량 → EDI수량 자동 합산 */
   if(field==="deptQ"||field==="onlineQ"){
     var eq=_dsN(cell.deptQ)+_dsN(cell.onlineQ);
     cell.ediQ=eq?String(eq):"";
+    /* 수량을 손으로 고치면 EDI 쌍(합계)도 손으로 본다 — 자동 합산이 EDI 업데이트에 덮이지 않게 */
+    if(v!==""||String(cell.deptQ||cell.onlineQ||"").trim()!=="")_dsHandSet(cell,"",  "edi",true);
+    else _dsHandSet(cell,"","edi",false);
     var inp=document.getElementById("dsIn_"+day+"_"+si+"_ediQ");
     if(inp)inp.value=_dsFmt(eq);
   }
