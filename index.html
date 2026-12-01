@@ -42366,7 +42366,8 @@ function hsIn(a,b){
   return homeshoppingDB.filter(function(r){var d=String(r&&r.date||"");return /^\d{4}-\d{2}-\d{2}$/.test(d)&&d>=a&&d<=b&&r.stage!=="탈락"&&!/제안|검토/.test(r.stage||"");})
     .sort(function(x,y){return x.date<y.date?-1:1;})
     .map(function(r){var nm=String(r.name||"").trim().split(/\s+/).pop(),num=function(v){return Number(String(v==null?"":v).replace(/[^0-9.-]/g,""))||0;},q=num(r.sold),a=q*num(r.price);
-      return md(r.date)+" "+String(r.company||"").replace(/쇼핑$/,"").trim()+" "+nm+(q?" "+q.toLocaleString()+"개":"")+(a?" "+man(a)+"원":"");});   /* 금액 = 판매가 × 판매수량(2026-11-03 영업2팀) */
+      /* 홈사 · 날짜 · 상품 · 매출(판매가 × 판매수량, 2026-11-03) — 2026-12-01 영업2팀: 수량 뺌, 방송 전부 적음 */
+      return md(r.date)+" "+String(r.company||"").replace(/쇼핑$/,"").trim()+" "+nm+(a?" "+man(a)+"원":"");});
 }
 
 /* ── 증감 사유 자동 작성 ── */
@@ -42386,7 +42387,10 @@ function reasons(P,C,evs){
   TYPES.map(function(t){return {t:t,c:cur.type[t]||0,p:prev.type[t]||0};}).filter(function(x){return (x.c||x.p)&&miss.indexOf(x.t)<0;})
     .sort(function(x,y){return Math.abs(y.c-y.p)-Math.abs(x.c-x.p);}).forEach(function(x){
     var parts=chParts(P,C,x.t,evs),dd=x.c-x.p;
-    L.push(x.t+" "+sgn(dd)+man(Math.abs(dd))+"("+pctTxt(x.c,x.p)+")"+(parts.length?": "+parts.join(", "):""));
+    var head=x.t+" "+sgn(dd)+man(Math.abs(dd))+"("+pctTxt(x.c,x.p)+")";
+    /* 백화점(잠실·청량리·팝업)·홈쇼핑(방송별)은 한 줄씩 따로 적는다(2026-12-01) */
+    if(x.t==="백화점"||x.t==="홈쇼핑"){L.push(head);parts.forEach(function(p){L.push("· "+p);});}
+    else L.push(head+(parts.length?": "+parts.join(", "):""));
   });
   var tp2=topProds(cur,prev,null,3);
   if(tp2.length)L.push("베스트: "+tp2.map(function(p){return p.n+" "+man(p.c);}).join("  "));
@@ -42404,10 +42408,26 @@ function chParts(P,C,t,evs){
   var neu=st.filter(function(s){return s.c>0&&!s.p;}).sort(function(a,b){return b.c-a.c;}).slice(0,2);
   var big=st.filter(function(s){return s.c&&s.p&&Math.abs(s.c-s.p)>=Math.max(100000,Math.abs(dd)*0.15);}).sort(function(a,b){return Math.abs(b.c-b.p)-Math.abs(a.c-a.p);})[0];
   function sum(a,f){return a.reduce(function(v,s){return v+s[f];},0);}
-  if(gone.length)parts.push(gone.map(function(s){return nick(s.k);}).join("·")+" 미운영 -"+man(sum(gone,"p")));
-  if(neu.length)parts.push(neu.map(function(s){return nick(s.k);}).join("·")+" 신규 +"+man(sum(neu,"c")));
-  if(big)parts.push(nick(big.k)+" "+(big.c>=big.p?"+":"-")+man(Math.abs(big.c-big.p)));
-  if(x.t==="홈쇼핑"){var hs=hsIn(P.a,P.b);if(hs.length)parts.push(hs.slice(0,2).join(", "));}
+  if(x.t==="백화점"){
+    /* 2026-12-01 영업2팀: 정규 잠실점·청량리점을 따로, 그 밖(팝업)을 따로 각각 적는다 */
+    var grp=function(label,arr){
+      if(!arr.length)return null;
+      var gc=sum(arr,"c"),gp=sum(arr,"p");if(!gc&&!gp)return null;
+      var gg=arr.filter(function(s){return !s.c&&s.p>0;}),gn=arr.filter(function(s){return s.c>0&&!s.p;}),gb=arr.filter(function(s){return s.c&&s.p;}).sort(function(a,b){return Math.abs(b.c-b.p)-Math.abs(a.c-a.p);})[0];
+      var t=label+" "+sgn(gc-gp)+man(Math.abs(gc-gp))+"("+pctTxt(gc,gp)+")";
+      if(gg.length)t+=" · "+gg.map(function(s){return nick(s.k);}).join("·")+" 미운영 -"+man(sum(gg,"p"));
+      if(gn.length)t+=" · "+gn.map(function(s){return nick(s.k);}).join("·")+" 신규 +"+man(sum(gn,"c"));
+      if(gb&&Math.abs(gb.c-gb.p)>=100000)t+=" · "+nick(gb.k)+" "+(gb.c>=gb.p?"+":"-")+man(Math.abs(gb.c-gb.p));
+      return t;
+    };
+    var isJ=function(s){return storeKey(storeName(s.k))==="잠실";},isC=function(s){return storeKey(storeName(s.k))==="청량리";};
+    [grp("정규 잠실점",st.filter(isJ)),grp("정규 청량리점",st.filter(isC)),grp("팝업(잠실·청량리 제외)",st.filter(function(s){return !isJ(s)&&!isC(s);}))].forEach(function(g){if(g)parts.push(g);});
+  }else{
+    if(gone.length)parts.push(gone.map(function(s){return nick(s.k);}).join("·")+" 미운영 -"+man(sum(gone,"p")));
+    if(neu.length)parts.push(neu.map(function(s){return nick(s.k);}).join("·")+" 신규 +"+man(sum(neu,"c")));
+    if(big)parts.push(nick(big.k)+" "+(big.c>=big.p?"+":"-")+man(Math.abs(big.c-big.p)));
+  }
+  if(x.t==="홈쇼핑"){var hs=hsIn(P.a,P.b);if(hs.length)parts.push.apply(parts,hs);}
   else{
     var keys={};st.forEach(function(s){var k=storeKey(storeName(s.k));if(k)keys[k]=1;});
     /* 팩토리·아난티·트래블메이트는 일정에 채널 이름이 있어야 한다 — 매장 이름(김포공항·고양)이 백화점 일정과 겹친다(2026-11-03) */
@@ -42660,15 +42680,6 @@ function render(){
     h+=card("📊 지난달 · 올해 누계 매출",kpis(M,CM,"지난달 ("+M.label+")","전년 동월")+kpis(Yr,CY,"올해 누계","전년 동기간")
       +'<div style="font-size:12.5px;color:#5b6675;margin:-4px 0 10px">전년 연간 합계 '+man(pf.tot)+'원 · 올해 진도율 '+(pf.tot?(CY.cur.tot/pf.tot*100).toFixed(1):"-")+'%</div>'
       +chRows([{C:CM,P:M,evs:evM,label:"지난달",plabel:"전년 동월"},{C:CY,P:Yr,evs:[],label:"올해 누계",plabel:"전년 동기"}]));
-    /* 월별 추이 */
-    var y=new Date().getFullYear(),mt='<tr><th '+TH.replace("right","left")+'>월</th><th '+TH+'>'+y+'</th><th '+TH+'>'+(y-1)+'</th><th '+TH+'>증감</th><th '+TH+'>증감률</th><th '+TH+'>누계 '+y+'</th><th '+TH+'>누계 '+(y-1)+'</th></tr>',ac=0,ap=0;
-    for(var m=1;m<=12;m++){
-      var a=y+"-"+p2(m)+"-01",b=ymd(new Date(y,m,0)),yd=ymd(addD(new Date(),-1)),part=a<=yd&&b>yd;if(part)b=yd;   /* 이번 달은 어제까지 · 전년도 같은 날까지 */
-      var c0=a>yd?0:agg(a,b).tot,p0=agg((y-1)+a.slice(4),(y-1)+b.slice(4)).tot,dm=c0-p0;
-      ac+=c0;ap+=p0;
-      mt+='<tr>'+td(m+"월"+(part?" (~"+md(b)+")":""),"text-align:left;font-weight:700")+td(c0?won(c0):"-")+td(won(p0),"color:#5b6675")+td(c0?sgn(dm)+won(Math.abs(dm)):"","color:"+diffCol(dm))+td(c0?pctTxt(c0,p0):"","color:"+diffCol(dm))+td(c0?won(ac):"-")+td(won(ap),"color:#5b6675")+'</tr>';
-    }
-    h+=card("📈 월별 추이 <span style=\"font-size:12px;font-weight:600;color:#5b6675\">세일즈 매니지먼트 기준</span>",'<div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%;min-width:520px">'+mt+'</table></div>');
     h+=card("💬 지난달 증감 사유 <span style=\"font-size:12px;font-weight:600;color:#5b6675\">자동 작성</span>",reasonBox(LM));
     h+=card("💬 올해 누계 증감 <span style=\"font-size:12px;font-weight:600;color:#5b6675\">채널별</span>",reasonBox(LY));
     var td2=(S.cal&&S.cal.todo[M.a.slice(0,7)])||[],NM=nextMonth(M);
