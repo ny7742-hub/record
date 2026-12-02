@@ -15,6 +15,8 @@
 > **2026-12-02 — 위 두 칸의 PlayMD 분기를 코드에서 지웠다**(영업2팀 "플레이엠디 관련 내용은 코드에서 삭제"). `A2_NO_PM?…:…` 삼항의 PlayMD 쪽, ③ `line("pm")`·`cb/st("pm")`, ② `pmC`,
 > `whsRegGo`·`wdsRegGo`의 `saipCfSave`·`_w?sChainSet` 분기, `whsGo`·`wdsGo`의 "PlayMD 사입출고가 아직 저장되지 않았습니다" 확인창을 뺐다 — `A2_NO_PM=false`로 되돌려도 이 두 칸은 다시 PlayMD를 쓰지 않는다.
 > 안내 문구 "(PlayMD 등록은 2026-12-01부터 안 함)", 세 곳 등록 확인 줄의 `PlayMD 판매일보 받기`, 창고간이동 ⑤ "(PlayMD와 따로)", 코스트코 진행 "PlayMD 등록 다음"(→ "앞 단계 진행 중") 문구도 뺐다.
+> **① 파일 받기는 PlayMD 없이 돈다**(2026-12-02) — PlayMD를 끄면서(`PM_OFF`) hs·ds 미리보기도 막혀 있던 것을 풀었다: `_saipReqSet`과 saip-watch가 hs·ds `mode:"preview"`는 보내고 받는다.
+> `playmd-hs-saip.mjs`는 `playmd-off.flag`(또는 `--no-pm`)면 OneDrive 원본 → 자비스 변환(코드·금액)까지만 하고 PlayMD 중복 조회·불러오기를 건너뛰며(`it.noPm`), 등록 이력(PlayMD 저장 기록)도 보지 않는다 — 중복은 ②(이카운트·세매)가 본다. 저장(`--save`)은 거절.
 > `r.had` 줄 설명은 "이미 등록됨"으로 바꿨다. `_whsSys`·`_wdsSys`의 `pm` 값과 `_saip*` 함수는 다른 화면이 써서 남겼다.
 
 - **방송관리 표 칸 순서**(2026-12-01 영업2팀, `HS_COLS`): # · 이미지 · 상품명 · 구분 · 홈쇼핑사 · 방송일 · 시간 · 판매가 · 컬러 · PGM · 라이브 유무 · 목표수량 · 판매수량 · 효율 · 반품률 · 비고. 자료는 key로 저장돼 순서만 바뀐다(엑셀에서 붙여넣기·엑셀로 받기도 이 순서).
