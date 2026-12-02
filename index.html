@@ -12151,13 +12151,13 @@ function a2rXPick(k,d){
   var el=document.getElementById("a2rDate_"+k);if(el)el.value=d;_a2rTouched[k]=true;a2rRender();
 }
 /* [🔄 세 곳 다시 확인] — 판매조회 최신화(a2r)를 4칸 날짜 범위로 */
-function a2rXRefresh(){
+function a2rXRefresh(ret){   /* ret = AUTO 홈쇼핑 반품 [🔍 모든 날짜 검사] — 반품 칸 날짜만, 세매는 반품 줄만(2026-12-02 영업2팀) */
   var cur=(saipReq||{}).a2r;
   if(_saipReqActive(cur)){alert("세 곳 확인(판매조회 최신화)이 이미 "+(cur.state==="처리중"?"진행 중":"요청돼 있습니다")+" ("+(cur.by||"?")+" · "+cur.from+" ~ "+cur.to+").");return;}
-  var all=[];A2R_SAIP.forEach(function(k){all=all.concat(_a2rMvDays(k));});A2R_RET.forEach(function(k){all=all.concat(_a2rRetDays(k));});
+  var all=[];if(!ret)A2R_SAIP.forEach(function(k){all=all.concat(_a2rMvDays(k));});A2R_RET.forEach(function(k){if(!ret||k==="hr")all=all.concat(_a2rRetDays(k));});
   var t=_a2rToday(),f=all.sort()[0]||_a2rAgo(14),min=_a2rAgo(60);if(f<min)f=min;if(f>t)f=t;
-  if(!confirm("["+f+" ~ "+t+"] 세매·이카운트 등록 여부를 다시 확인합니다.\n\n자동화 PC가 차례로 읽습니다(저장 안 함 · 3~6분):\n ① 세매 판매·반품 내역\n ② 이카운트 판매조회\n ③ 이카운트 창고이동조회(45일)\n(PlayMD는 2026-12-02부터 안 씀)\n\n홈 판매조회 최신화와 같은 작업입니다."))return;
-  var R={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),by:_saipMe(),at:new Date().toISOString(),state:"요청",from:f,to:t};
+  if(!confirm("["+f+" ~ "+t+"] "+(ret?"반품 ":"")+"세매·이카운트 등록 여부를 다시 확인합니다.\n\n자동화 PC가 차례로 읽습니다(저장 안 함 · 3~6분):\n ① 세매 "+(ret?"반품 내역":"판매·반품 내역")+"\n ② 이카운트 판매조회\n ③ 이카운트 창고이동조회(45일)"))return;
+  var R={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),by:_saipMe(),at:new Date().toISOString(),state:"요청",from:f,to:t};if(ret)R.ret=1;
   _saipReqSet("a2r",R);try{a2sRefRender();}catch(e){}a2rRender();
   if(!_saipWatchOk())alert("요청을 남겼습니다.\n\n다만 자동화 PC 신호가 없습니다. 켜지면 이어서 확인합니다.");
 }
@@ -12364,7 +12364,7 @@ function a2rHrSelGo(){
 function _a2rHrBtns(){
   var td=_a2rHrTodoDays(),sel=td.filter(function(d){return _a2rHrSel[d];}),R=(saipReq||{}).hrw,act=_saipReqActive(R),xa=_saipReqActive((saipReq||{}).a2r);
   var st=R&&R.a2r==="hr"&&R.days?(act?'<span style="font-size:12px;color:#1d4ed8;font-weight:700">⏳ 세매 등록 '+_escX(String(R.progress||R.state||"").replace(/^▷\s*/,"").slice(0,60))+'</span>':R.state==="실패"?'<span style="font-size:12px;color:#b91c1c;font-weight:700">세매 등록 실패 — '+_escX(String(R.error||R.progress||"").replace(/^✖\s*/,"").slice(0,120))+(/timeout/i.test(String(R.progress||R.error||""))?' <span style="color:#5b6675;font-weight:600">(세매 서버가 바빠 저장이 통째로 취소됨 — 들어간 줄 없음, 다시 누르면 됩니다)</span>':'')+'</span>':''):'';
-  return '<button class="a2-btn sub" '+(xa?'disabled style="opacity:.55" ':'')+'onclick="a2rXRefresh()" title="표의 모든 날짜를 세매·이카운트·PlayMD 판매일보에서 다시 읽어 중복 검사합니다(저장 안 함)">'+(xa?'⏳ 검사 중…':'🔍 모든 날짜 검사')+'</button>'
+  return '<button class="a2-btn sub" '+(xa?'disabled style="opacity:.55" ':'')+'onclick="a2rXRefresh(1)" title="표의 모든 날짜를 세매 반품 내역·이카운트 판매조회·창고이동조회에서 다시 읽어 중복 검사합니다(저장 안 함)">'+(xa?'⏳ 검사 중…':'🔍 모든 날짜 검사')+'</button>'
     +(td.length?'<button class="a2-btn'+(sel.length&&!act?' whs-blink':'')+'" '+(!sel.length||act?'disabled style="opacity:.55" ':'')+'onclick="a2rHrSelGo()" title="체크한 미완료 날 — 세매에 이미 있는 날·줄은 빼고 세매에 등록합니다">📤 체크한 날 세매 등록'+(sel.length?' ('+sel.map(_a2rMd).join(", ")+')':' — 표에서 미완료 날 체크')+'</button>'
       :'<span style="font-size:12px;color:#047857;font-weight:700">✅ 이카운트 미완료 없음</span>')+st+_a2rHrCleanLine();
 }
@@ -15907,7 +15907,7 @@ function a2sRefGo(){
   if(f>today){alert("아직 오지 않은 날짜입니다.");return;}
   var nd=Math.round((new Date(t+"T00:00:00")-new Date(f+"T00:00:00"))/864e5)+1;
   if(nd>62){alert("한 번에 62일까지만 최신화합니다(지금 "+nd+"일) — 기간을 줄여 주세요.");return;}
-  if(!confirm("["+f+" ~ "+t+"] 판매조회를 최신화합니다.\n\n자동화 PC가 차례로 확인합니다(읽기만, 저장 안 함 · 3~6분):\n ① 세일즈 매니지먼트 판매 내역 → 세매 칸\n ② 이카운트 판매조회 전표 → 이카운트 칸\n(PlayMD는 2026-12-02부터 안 씀 — PlayMD 칸은 마지막 자료 그대로)\n\n세매는 오늘은 하루가 안 끝나 어제까지 봅니다."))return;
+  if(!confirm("["+f+" ~ "+t+"] 판매조회를 최신화합니다.\n\n자동화 PC가 차례로 확인합니다(읽기만, 저장 안 함 · 3~6분):\n ① 세일즈 매니지먼트 판매 내역 → 세매 칸\n ② 이카운트 판매조회 전표 → 이카운트 칸\n\n세매는 오늘은 하루가 안 끝나 어제까지 봅니다."))return;
   var R={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),by:_saipMe(),at:new Date().toISOString(),state:"요청",from:f,to:t};
   _saipReqSet("a2r",R);_a2sRefMine=R.id;a2sRefRender();
   if(!_saipWatchOk())alert("요청을 남겼습니다.\n\n다만 자동화 PC 신호가 없습니다. 켜지면 이어서 확인합니다.");
