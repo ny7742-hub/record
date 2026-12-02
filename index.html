@@ -4185,6 +4185,10 @@ function fbListen(){
     function(d){var was=drEditStatus?drEditStatus.end:undefined;if(d&&typeof d==="object")drEditStatus=d;if(d&&d.end&&d.end!==was&&was!==undefined)try{_drEditDone(d);}catch(e){}},
     function(){try{drRender();}catch(e){}}
   );
+  apply("ws/hrCleanStatus","hrCleanStatus",   /* 홈쇼핑 반품 홈쇼핑 → 온라인(완료) 정리 결과(ret-sheet-clean.mjs, 2026-12-02) — 끝나면 반품리스트를 다시 읽는다 */
+    function(d){var was=hrCleanStatus&&hrCleanStatus.end;if(d&&typeof d==="object")hrCleanStatus=d;if(d&&d.end&&d.end!==was&&was!==undefined&&d.status==="done")setTimeout(function(){try{_retScan(true);}catch(e){}},800);},
+    function(){try{a2rRender();}catch(e){}}
+  );
   apply("ws/drCleanStatus","drCleanStatus",   /* 백화점몰 반품 도매 탭 정리 결과(dr-sheet-clean.mjs, 2026-11-26) — 끝나면 시트를 다시 읽는다 */
     function(d){var was=drCleanStatus&&drCleanStatus.end;if(d&&typeof d==="object")drCleanStatus=d;if(d&&d.end&&d.end!==was&&was!==undefined&&d.status==="done")setTimeout(function(){try{drLoad();}catch(e){}},500);},
     function(){try{drRender();}catch(e){}}
@@ -12286,6 +12290,29 @@ function a2rWsRetGo(k,day){
 var A2R_WS_FIRST={cr:1,hr:1},retWsLog={},retWsStatus=null;
 /* AUTO 탭 안에서 끝내기(2026-11-30 영업2팀 "열기 누르면 홈쇼핑반품등록으로 가는데 오토탭에서 독립적으로") — ↗ 열기·미리보기 표 보기(다른 탭 이동) 뺌, 모든 날짜 검사, 끝난 날 숨김, 열 순서 세매→이카운트→PlayMD */
 var A2R_RET_SOLO={hr:1};
+/* 홈쇼핑 반품 시트 정리(2026-12-02 영업2팀 "홈쇼핑탭에 완료되면 온라인(완료)로 이동" · 1번 = 예전처럼 옮기고 지움) —
+   12/1부터 PlayMD에 저장하지 않아 playmd-return의 시트 정리가 안 돌았다. 이제 세매 등록(hrw)이 끝나면 자동화 dr-ws-upload가 ws/saipReq.hrc를 걸고
+   ret-sheet-clean.mjs가 시트 웹 앱(from 홈쇼핑)으로 처리일(오늘 M/D(요일)) 적고 「온라인(완료)」 맨 아래로 복사 → 「홈쇼핑」에서 삭제. 결과 ws/hrCleanStatus, 옮긴 줄 retWsLog.hr[key].sh.
+   그 전에 세매에 올라갔는데 시트에 남은 줄은 [🧹 세매 등록된 줄 시트 정리]로 */
+var hrCleanStatus=null;
+function _a2rRetSheetInfo(k,key){if(k!=="hr")return {};var P=_retPend[k],r=P&&P.rows?P.rows.find(function(y){return y.key===key;}):null;
+  if(!r||!/^\d{8}$/.test(r.ymd||"")||!r.prod)return {};return {md:(+r.ymd.slice(4,6))+"/"+(+r.ymd.slice(6,8)),sprod:r.prod,ord:r.orderNo||""};}
+function _a2rHrCleanTodo(){var P=_retPend.hr,WL=_a2rWsLogOf("hr");if(!P||!P.rows)return [];return P.rows.filter(function(r){var e=WL[r.key];return !!(e&&!e.sh);});}
+function a2rHrCleanGo(){
+  var L=_a2rHrCleanTodo();if(!L.length){alert("세매에 등록됐는데 홈쇼핑 탭에 남은 줄이 없습니다.");return;}
+  var cur=(saipReq||{}).hrc;if(_saipReqActive(cur)){alert("홈쇼핑 반품 시트 정리가 이미 "+(cur.state==="처리중"?"진행 중":"요청돼 있습니다")+" ("+(cur.by||"?")+").");return;}
+  if(!confirm("세매에 등록된 홈쇼핑 반품 "+L.length+"줄을 반품리스트 「홈쇼핑」 탭에서 「온라인(완료)」로 옮깁니다.\n\n · 처리일 칸이 비어 있으면 오늘 날짜를 적습니다\n · 「온라인(완료)」 맨 아래로 복사한 뒤 「홈쇼핑」에서 지웁니다(되돌리기 어려움)\n\n"+L.slice(0,8).map(function(r){return " · "+_retMd(r.ymd)+" "+String(r.prod).slice(0,30);}).join("\n")+(L.length>8?"\n … 외 "+(L.length-8)+"줄":"")+"\n\n옮길까요?"))return;
+  var items=L.map(function(r){var I=_a2rRetSheetInfo("hr",r.key);return {key:r.key,md:I.md,prod:I.sprod,orderNo:I.ord||""};}).filter(function(x){return x.md&&x.prod;});
+  _saipReqSet("hrc",{id:Date.now().toString(36)+"hrc",by:_saipMe(),at:new Date().toISOString(),state:"요청",items:items});a2rRender();
+  if(!_saipWatchOk())alert("요청을 남겼습니다.\n\n다만 자동화 PC 신호가 없습니다. 켜지면 이어서 정리합니다.");
+}
+function _a2rHrCleanLine(){
+  var R=(saipReq||{}).hrc,act=_saipReqActive(R),C=hrCleanStatus,L=_a2rHrCleanTodo(),out="";
+  if(act)out='<span style="font-size:12px;color:#1d4ed8;font-weight:700">⏳ 시트 정리(홈쇼핑 → 온라인(완료)) '+_escX(String(R.progress||R.state||"").replace(/^▷\s*/,"").slice(0,60))+'</span>';
+  else if(C&&C.end&&Date.now()-new Date(C.end).getTime()<12*3600*1000)out='<span style="font-size:12px;color:'+(C.status==="done"?'#047857':'#b91c1c')+';font-weight:700">'+(C.status==="done"?'✅ 시트 정리 '+_escX(_saipFmtAt(C.end))+' — 온라인(완료) '+C.moved+'줄 · 처리일 '+C.proc+'줄':'⚠ 시트 정리 '+_escX(C.status||"")+' — '+_escX(String(C.error||"").slice(0,80)))+(C.notFound&&C.notFound.length?' · 못 찾음 '+C.notFound.length+'줄':'')+'</span>';
+  if(!act&&L.length)out+='<button class="a2-btn sub" onclick="a2rHrCleanGo()" title="세매에 등록됐는데 반품리스트 「홈쇼핑」 탭에 남은 줄을 처리일 적고 「온라인(완료)」로 옮깁니다">🧹 세매 등록된 줄 시트 정리 ('+L.length+'줄)</button>';
+  return out;
+}
 var A2R_HR_FROM="2026-11-11";   /* 홈쇼핑 반품 표·등록은 11/11부터(2026-12-01 영업2팀 "10/2~11/5 일까지 안보이게" · "11/6~11/10도 숨겨주세요") — 그 전 날은 표·📤 세매 등록·📥 이카운트 미등록 모두 등록에서 뺌 */
 /* 홈쇼핑 반품 이카운트 완료/미완료 + 체크한 날 세매 등록(2026-11-30 영업2팀 "모든날짜 검사, 이카운트 판매등록 완료·미완료 표시, 미완료는 날짜 체크하고 등록버튼 세매에 등록, 중복검사는 필수")
    완료 = 이카운트에 그 날 반품 있음(X.ec ok) · 회색 날 ➖ · 그 밖 미완료 + 체크칸(_a2rHrSel, 이 브라우저에만).
@@ -12330,7 +12357,7 @@ function a2rHrSelGo(){
     +"\n\n · 중복 검사: 자동화 PC가 올리기 직전 세매를 다시 읽어 같은 반품(날짜·매장·상품·칼라·금액)이 있는 줄은 빼고 올립니다\n · 이카운트는 따로입니다(세매에서 이카운트로 송신하지 마세요 — 두 번 들어갑니다)\n\n등록할까요?"))return;
   var now=new Date(),p2=function(x){return (x<10?"0":"")+x;},stamp=now.getFullYear()+"-"+p2(now.getMonth()+1)+"-"+p2(now.getDate())+" "+p2(now.getHours())+":"+p2(now.getMinutes())+":"+p2(now.getSeconds()),by=_saipMe()||"";
   var id=RK+Date.now().toString(36),rows=[];
-  P.go.forEach(function(g){g.rows.forEach(function(x){rows.push({key:x.key,prod:x.prod,ord:"",cells:_a2rWsCells(x,g.day,by,stamp)});});});
+  P.go.forEach(function(g){g.rows.forEach(function(x){rows.push(Object.assign({key:x.key,prod:x.prod,ord:"",cells:_a2rWsCells(x,g.day,by,stamp)},_a2rRetSheetInfo("hr",x.key)));});});
   var days=P.go.map(function(g){return g.day;});
   fbDB.ref("ws/drWsJob/"+id).set(JSON.stringify({id:id,by:by,at:now.toISOString(),src:"hr",label:"홈쇼핑 반품",day:days[0],days:days,rows:rows})).then(function(){
     _saipReqSet(RK,{id:id,by:by,at:new Date().toISOString(),state:"요청",n:rows.length,a2r:"hr",day:days[0],days:days});
@@ -12343,7 +12370,7 @@ function _a2rHrBtns(){
   var st=R&&R.a2r==="hr"&&R.days?(act?'<span style="font-size:12px;color:#1d4ed8;font-weight:700">⏳ 세매 등록 '+_escX(String(R.progress||R.state||"").replace(/^▷\s*/,"").slice(0,60))+'</span>':R.state==="실패"?'<span style="font-size:12px;color:#b91c1c;font-weight:700">세매 등록 실패 — '+_escX(String(R.error||"").slice(0,80))+'</span>':''):'';
   return '<button class="a2-btn sub" '+(xa?'disabled style="opacity:.55" ':'')+'onclick="a2rXRefresh()" title="표의 모든 날짜를 세매·이카운트·PlayMD 판매일보에서 다시 읽어 중복 검사합니다(저장 안 함)">'+(xa?'⏳ 검사 중…':'🔍 모든 날짜 검사')+'</button>'
     +(td.length?'<button class="a2-btn'+(sel.length&&!act?' whs-blink':'')+'" '+(!sel.length||act?'disabled style="opacity:.55" ':'')+'onclick="a2rHrSelGo()" title="체크한 미완료 날 — 세매에 이미 있는 날·줄은 빼고 세매에 등록합니다">📤 체크한 날 세매 등록'+(sel.length?' ('+sel.map(_a2rMd).join(", ")+')':' — 표에서 미완료 날 체크')+'</button>'
-      :'<span style="font-size:12px;color:#047857;font-weight:700">✅ 이카운트 미완료 없음</span>')+st;
+      :'<span style="font-size:12px;color:#047857;font-weight:700">✅ 이카운트 미완료 없음</span>')+st+_a2rHrCleanLine();
 }
 /* 홈쇼핑 반품 끝난 날 = 100%이고 이카운트도 확인됨(세매는 됐는데 이카운트 ❌면 아직 보임) · 관련 없는 회색 날 · 할 것 없는 날(세매 없음 100%) */
 function _a2rRetSoloDone(k,d){var X=_a2rX(k,d);if(X.gray!=null)return true;if(X.ws.st==="ok")return true;   /* 세매에 등록된 날은 끝 — 표엔 세매에 안 올라간 날만(2026-12-01 영업2팀 "세매에 등록 안된거만 날짜별로 보이게") */
@@ -12387,7 +12414,7 @@ function a2rWsFirstGo(k,day){
   if(!confirm("["+day+" "+A2R_RET_CH[k].ws+"] "+LB+" "+L.length+"줄("+q+"개 · -"+a.toLocaleString()+"원)을 세매에 등록합니다.\n\n · 세매에 이미 같은 반품(상품·칼라·금액)이 있는 줄은 빼고 올립니다\n · PlayMD 저장은 따로(선택)입니다\n\n등록할까요?"))return;
   var now=new Date(),p2=function(n){return (n<10?"0":"")+n;},stamp=now.getFullYear()+"-"+p2(now.getMonth()+1)+"-"+p2(now.getDate())+" "+p2(now.getHours())+":"+p2(now.getMinutes())+":"+p2(now.getSeconds()),by=_saipMe()||"";
   var id=RK+Date.now().toString(36);
-  var rows=L.map(function(x){return {key:x.key,prod:x.prod,ord:"",cells:_a2rWsCells(x,day,by,stamp)};});
+  var rows=L.map(function(x){return Object.assign({key:x.key,prod:x.prod,ord:"",cells:_a2rWsCells(x,day,by,stamp)},_a2rRetSheetInfo(k,x.key));});
   fbDB.ref("ws/drWsJob/"+id).set(JSON.stringify({id:id,by:by,at:now.toISOString(),src:k,label:LB,day:day,rows:rows})).then(function(){
     _saipReqSet(RK,{id:id,by:by,at:new Date().toISOString(),state:"요청",n:rows.length,a2r:k,day:day});a2rRender();
     if(!_saipWatchOk())alert("요청을 남겼습니다.\n\n다만 자동화 PC 신호가 없습니다. 켜지면 이어서 등록합니다.");
