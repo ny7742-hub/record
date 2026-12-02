@@ -157,6 +157,7 @@
     PlayMD를 같이 골랐으면 저장 뒤 판매일보 수량이 saipLog 수량과 같아질 때 보낸다 — 없으면 그 달 판매일보 받기(`saipReq.pms`{whs})를 한 번 걸고 기다림(`_whsRunTick`, 이 창이 열려 있어야 이어진다). 1분 뒤에도 안 맞으면 ⚠ + `🔄 판매일보 다시 받기`.
   **백화점온라인몰 칸도 3단계(2026-11-19 영업2팀 "백화점온라인몰 판매등록도 홈쇼핑판매등록처럼 간단하게 — 진행하면서 밑으로 칸을 내릴 수는 있는데 완료되면 간단하게")**: 위 홈쇼핑 3단계를 그대로 본뜬 `wds*`(`wdsRender`·`wdsMainGo`·`wdsRegGo`·`_wdsSys`·`_wdsRunTick`, localStorage `wdsRun`). 다른 점 —
   ① OneDrive만(메일·미출고 없음, 매칭표 시트 단추 없음 · 빈 코드·금액은 `✏️ 미리보기에서 고치기`) · 이카운트 전표 = 판매일보에서 세 매장(`SAIP_XS.ds.codes` LTOA·HDOC·LGY) 줄만, 💰 매출 등록처럼 `_a2sSplitOn`(온라인 나눔·`gb`) · 적요 `백화점몰 매출(자비스 AUTO)` · `wdsGo`도 `step:false`.
+  **등록 뒤 세매 금액(2026-12-02 영업2팀)** — 세매 금액(`wssalesDayChk`·`wssalesDays`)을 등록(`wssalesDs[mmdd].steps.reg.at`) 전에 읽었으면 `_wdsDone().wsStale` → 요약에 `0원` 대신 `505,700원 등록 · 세매 금액 다시 읽는 중`(등록 금액 = `steps.wss.sale.amt`, 없으면 `fill.amount`), `wdsRender`가 10분에 한 번 `_wsChkReq(날짜,true)`로 다시 읽는다(`_wdsReChk`). 다시 읽은 뒤엔 실제 세매 금액.
   **⛔ 2026-11-23 영업2팀 "이카운트는 등록여부 확인만 되게"** — 백화점몰 ③에서 이카운트 체크칸을 뺐다(`WDS_EC_CHECK_ONLY=true`): `_wdsPickOf`의 ec는 늘 false, ③ 표에는 `이카운트 · 상태 · 등록 여부 확인만 — 넣지 않습니다`,
   `_wdsRunTick`은 예전 진행 기록(`wdsRun.ec`)이 남아 있어도 이카운트 전표를 보내지 않고, 끝남·완료 판단에서 이카운트를 뺀다. 홈쇼핑 칸(`whs*`)도 같은 날 같이 바꿨다(`WHS_EC_CHECK_ONLY=true`, 영업2팀 "홈쇼핑도 바꿔줘") — 다시 켜려면 각각 false.
   예전 1.(①~④)·2.(⑤~⑧) 단계 칸·⑥ 표에서 고치기는 이 칸에서 안 보인다(함수는 남김). **홈쇼핑 쪽을 고치면 여기도 같이.**

@@ -10873,8 +10873,13 @@ function _wdsDone(mmdd,date){
   var W=date?(_wsChkOf(date,SAIP_XS.ds.ws)||(typeof wssalesDays==="object"&&wssalesDays?wssalesDays[date+"|"+SAIP_XS.ds.ws]:null)):null,wd=null;
   if(W){var a0=0;SAIP_XS.ds.wsn.forEach(function(n){a0+=+((W.st||{})[n])||0;});wd={d:a0,s:a0>0?"in":"miss"};}
   var inWs=!!(wd&&Number(wd.d)>0);
+  /* 등록 뒤 세매 금액(2026-12-02 영업2팀 "등록 후 세매 금액 고쳐주세요") — 세매 금액을 등록 전에 읽었으면 그 값(0원)은 낡았다 → 등록한 금액을 보이고 다시 읽는다 */
+  var regAt=mine?new Date(S.reg.at||H.endAt||0).getTime():0,regAmt=mine?(+String(((S.wss||{}).sale||{}).amt||"").replace(/[^\d-]/g,"")||+((S.fill||{}).amount)||0):0;
+  var _rd=function(o){return o&&o.at?new Date(o.at).getTime():0;},rk=date+"|"+SAIP_XS.ds.ws;
+  var lastAt=Math.max(_rd(W),_rd((typeof wssalesDayChk==="object"&&wssalesDayChk||{})[rk]),_rd((typeof wssalesDays==="object"&&wssalesDays||{})[rk]));
+  var wsStale=!!(mine&&regAt&&lastAt<regAt);
   var L=date&&typeof _saipLogOf==="function"?_saipLogOf("ds",date):null;
-  return {H:H,mine:mine,wd:wd,inWs:inWs,ws:mine||inWs,wsFull:mine||inWs,L:L};
+  return {H:H,mine:mine,wd:wd,inWs:inWs,ws:mine||inWs,wsFull:mine||inWs,L:L,wsStale:wsStale,regAmt:regAmt};
 }
 function wdsSaipGo(){var v=_wdsDate();if(!v){alert("날짜를 골라 주세요.");return;}saipAutoGo("ds",{date:v});}
 function wdsGo(opt){
@@ -11036,7 +11041,7 @@ function _wdsSys(v){
   var pm=L?{done:true,txt:"등록완료",sub:f(L.qty)+"개 · "+f(L.amt)+"원"}:(it&&it.status==="already")||X.pm>0?{done:true,txt:"등록완료",sub:X.pm>0?f(X.pm)+"원(판매일보)":"플레이엠디에 이미 있음"}:{done:false,txt:"등록안됨"};
   /* 추가분(2026-11-23 영업2팀 "2건 맞나요?" — 11/20 홈쇼핑: 4건은 11/20 등록, 11/23 원본에 현대홈쇼핑 2건이 더 붙음) — 앞 기록·판매일보가 있어도 새로 붙은 줄이 남았으면 등록완료가 아니다(체크 켜짐) */
   if(it&&it.moreOf&&it.status==="preview"&&(it.rows||[]).length)pm={done:false,more:true,txt:"추가분 등록안됨",sub:"새로 붙은 "+it.rows.length+"줄 · "+f(it.amt)+"원"+(L||X.pm>0?" · 앞서 "+(L?f(L.qty)+"개 "+f(L.amt):f(X.pm))+"원 등록됨":"")};
-  var ws=D.wsFull||(X.ws>0&&!D.wd)?{done:true,txt:"등록완료",sub:X.ws>0?f(X.ws)+"원":D.wd?f(D.wd.d)+"원":""}:(D.inWs||X.ws>0)?{done:false,part:true,txt:"일부만",sub:f(X.ws||(D.wd&&D.wd.d))+"원"}:{done:false,txt:X.ws==null?"확인 못 함":"등록안됨"};
+  var ws=D.wsFull||(X.ws>0&&!D.wd)?{done:true,txt:"등록완료",sub:D.wsStale&&D.regAmt?f(D.regAmt)+"원 등록 · 세매 금액 다시 읽는 중":X.ws>0?f(X.ws)+"원":D.wd?f(D.wd.d)+"원":""}:(D.inWs||X.ws>0)?{done:false,part:true,txt:"일부만",sub:f(X.ws||(D.wd&&D.wd.d))+"원"}:{done:false,txt:X.ws==null?"확인 못 함":"등록안됨"};
   var S=_wdsEcSlips(v),lg=S.filter(function(s){return s.log;});
   var ec=S.length&&lg.length===S.length?{done:true,txt:"등록완료",sub:f(lg.reduce(function(a,s){return a+(+s.log.amt||0);},0))+"원"}
     :X.ec>0?{done:true,txt:"등록완료",sub:f(X.ec)+"원(이카운트 조회)"}
@@ -11053,6 +11058,7 @@ function _wdsMiss(it){
 }
 /* 2026-11-23 영업2팀 "이카운트는 등록여부 확인만 되게" — 백화점몰 ③에서 이카운트 체크칸을 빼고 등록 여부만 보인다(넣지 않음). 다시 켜려면 false */
 var WDS_EC_CHECK_ONLY=true;
+var _wdsReChk={};
 function _wdsPickOf(v,Y){
   var U=_wdsPick[v]||{},P={};   /* U = 사람이 바꾼 체크만 — 나머지는 그때 상태로(확인 못 함 → 확인되면 켜짐) */
   ["pm","ws","ec"].forEach(function(k){P[k]=Y[k].done?false:U[k]!==undefined?U[k]:!Y[k].part&&Y[k].txt!=="확인 못 함";});
@@ -11210,6 +11216,8 @@ function wdsRender(){
   var R=(saipReq||{}).wds,busy=_saipReqActive(R),H=(wssalesDs||{})[mmdd]||null;
   if(busy&&H&&R.id&&H.id!==R.id)H=null;
   var Y=_wdsSys(v),it=Y.it,P=_a2rSaip("ds",v),pmBusy=!!(P&&P.act),Z=_x0State("ds",v),ms=_wdsMiss(it);
+  /* 등록 전에 읽은 세매 금액이면 다시 읽기(10분에 한 번) */
+  if(Y.D.wsStale&&!busy&&Date.now()-(_wdsReChk[v]||0)>10*60000){_wdsReChk[v]=Date.now();_wsChkReq(v,true);}
   /* 세매 이어 달리기(PlayMD 저장 뒤) */
   var ch=_wdsChainGet();
   if(ch&&ch===v&&(Y.D.wsFull||(Y.L&&!busy))){_wdsChainSet("");if(!Y.D.wsFull)setTimeout(function(){wdsGo({auto:true});},0);}
