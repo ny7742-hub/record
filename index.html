@@ -11353,15 +11353,18 @@ function a2rSaipGo(k,d){
 /* 🔍 모든 날짜 중복 검사(2026-11-24 영업2팀 "일자별로 중복 검사를 모든 날짜를 한번에") — '등록할 건' 날짜 전부(+고른 날짜)를
    한 요청(dates:[…], merge)으로. 자동화 PC saip-watch runPreviewDates가 날짜마다 미리보기를 돌려 결과 카드에 날짜별로 끼운다(다른 날짜 결과는 그대로).
    저장은 하지 않는다 — 승인은 지금처럼 날짜마다 */
+/* 창고간이동 미완료 날 = 표의 날 중 이카운트 확인(✅) 안 된 날(영업2팀 관련 없는 날 빼고) */
+function _a2rMvTodoDays(){return _a2rMvDays("mv").filter(function(d){var X=_a2rX("mv",d);return !(X&&X.ec&&X.ec.st==="ok")&&!(X&&X.gray!=null&&!X.grayCol);});}
 function a2rSaipAllGo(k,only,noAsk){
   var K=SAIP_KINDS[k]||{label:k},v=_a2rDate(k);
   var dates=_saipReadyOf(k).map(function(x){return x.date;});
   if(v&&dates.indexOf(v)<0)dates.push(v);
   /* 매장출고는 이카운트 기준 — 표의 미완료 날 전부(PlayMD에 저장한 날도 이카운트가 없으면 검사, 2026-11-30) */
   if(k==="so")dates=only&&only.length?only.slice():_a2rSoTodoDays();
+  else if(k==="mv")dates=only&&only.length?only.slice():_a2rMvTodoDays();   /* 창고간이동도 이카운트 기준 — 표의 미완료 날 전부(2026-12-02 영업2팀 "모든날짜 검사로") */
   else dates=dates.filter(function(d){return d&&!_saipLogOf(k,d)&&!((k==="hs"||k==="ds")&&d<=SAIP_BASELINE);});
   dates=dates.filter(Boolean).sort();
-  if(!dates.length){alert(k==="so"?"검사할 날짜가 없습니다 — 표의 날짜는 모두 이카운트 완료입니다.":"검사할 날짜가 없습니다 — 모두 등록됐습니다.");return;}
+  if(!dates.length){alert(k==="so"||k==="mv"?"검사할 날짜가 없습니다 — 표의 날짜는 모두 이카운트 완료입니다.":"검사할 날짜가 없습니다 — 모두 등록됐습니다.");return;}
   if(_saipReqBusy((saipReq||{})[k])){alert((K.label||k)+" 요청이 이미 진행 중입니다. 끝난 뒤 다시 눌러 주세요.");return;}
   var md=dates.map(function(d){return (+d.slice(5,7))+"/"+(+d.slice(8,10));}).join(", ");
   if(!noAsk&&!confirm("["+(K.label||k)+"] "+dates.length+"개 날짜("+md+")를 한 번에 중복 검사합니다.\n\n저장은 하지 않습니다 — 결과를 보고 날짜마다 승인하세요."))return;
@@ -12606,19 +12609,20 @@ function _a2rSaip(k,dv,pct){   /* pct = 날짜별 % 계산용(_a2rDayPct) — �
   var need=!L&&!act&&!canReg&&(isReady||(!it&&false)||(it&&it.status==="preview"&&(stale||!fresh)));
   var lab=L?"✅ "+md+" 등록 완료":ack&&!act?"✅ "+md+" 확인함(이미 있음)":act?"⏳ 진행 중…":canReg?"🔍 다시 검사":need?"🚨 등록요망":"🔍 중복 검사";
   if(soX){need=!act&&!soEcOk&&!it&&!!isReady;lab=act?"⏳ 진행 중…":soEcOk?"✅ "+md+" 이카운트 등록 확인":it?"🔍 다시 검사":need?"🚨 등록요망":"🔍 중복 검사";}
-  var btns='<input type="date" id="a2rDate_'+k+'" value="'+e(v)+'" onchange="a2rDateSet(\''+k+'\')" onclick="try{if(this.showPicker)this.showPicker();}catch(e){}" style="cursor:pointer;padding:5px 8px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px">'
-    +'<button class="a2-btn'+(need?' whs-blink':'')+'" '+(act?'disabled ':'')+'style="'+(L||act?'opacity:.55':'')+'" onclick="a2rSaipGo(\''+k+'\',\''+v+'\')">'+lab+'</button>'
+  var mvAll=k==="mv"&&!dv;   /* 창고간이동: 날짜 고르기·한 날 단추 대신 [🔍 모든 날짜 검사](2026-12-02 영업2팀) — 아래 ①②③은 표에서 누른 날 */
+  var btns=(mvAll?(function(){var td=_a2rMvTodoDays();return '<button class="a2-btn'+(td.length&&!act?' whs-blink':'')+'" '+(act||!td.length?'disabled style="opacity:.55" ':'')+'onclick="a2rSaipAllGo(\'mv\')" title="표의 이카운트 미완료 날짜를 한 번에 원본 다시 받기 + 중복 검사(저장 안 함)">'+(act?'⏳ 검사 중…':'🔍 모든 날짜 검사'+(td.length?' ('+td.length+'일)':''))+'</button>';})():'<input type="date" id="a2rDate_'+k+'" value="'+e(v)+'" onchange="a2rDateSet(\''+k+'\')" onclick="try{if(this.showPicker)this.showPicker();}catch(e){}" style="cursor:pointer;padding:5px 8px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px">')
+    +(mvAll?'':'<button class="a2-btn'+(need?' whs-blink':'')+'" '+(act?'disabled ':'')+'style="'+(L||act?'opacity:.55':'')+'" onclick="a2rSaipGo(\''+k+'\',\''+v+'\')">'+lab+'</button>'
     +(it?'<button class="a2-btn sub" onclick="a2rSaipView(\''+k+'\',\''+v+'\')">🔍 미리보기</button>':'')
-    +(it&&!L&&!act?'<button class="a2-btn sub" title="원본을 다시 받아 중복 검사를 다시 합니다(코드 매칭·매장코드를 고친 뒤)" onclick="a2rSaipRecheck(\''+k+'\',\''+v+'\')">🔄 재확인</button>':'')
+    +(it&&!L&&!act?'<button class="a2-btn sub" title="원본을 다시 받아 중복 검사를 다시 합니다(코드 매칭·매장코드를 고친 뒤)" onclick="a2rSaipRecheck(\''+k+'\',\''+v+'\')">🔄 재확인</button>':''))
     +(k==="so"&&!dv?(function(){var td=_a2rSoTodoDays(),sel=td.filter(function(d){return _a2rSoSel[d];}),emAct=_saipReqActive((saipReq||{}).em);
       return '<button class="a2-btn sub" '+(act||!td.length?'disabled style="opacity:.55" ':'')+'onclick="a2rSaipAllGo(\'so\')" title="이카운트 미완료 날짜를 한 번에 중복 검사합니다(저장 안 함)">🔍 모든 날짜 검사'+(td.length?' ('+td.length+'일)':'')+'</button>'
         +(td.length?'<button class="a2-btn'+(sel.length&&!emAct&&!act?' whs-blink':'')+'" '+(!sel.length||emAct||act?'disabled style="opacity:.55" ':'')+'onclick="a2rSoSelGo()" title="표에서 체크한 미완료 날 — 중복 검사가 끝난 날만 이카운트 창고이동에 넣습니다(이미 있는 품목은 빼고)">📥 체크한 날 이카운트 등록'+(sel.length?' ('+sel.map(function(d){return (+d.slice(5,7))+'/'+(+d.slice(8,10));}).join(", ")+')':' — 표에서 미완료 날 체크')+'</button>'
           :'<span style="font-size:12px;color:#047857;font-weight:700">✅ 이카운트 미완료 없음</span>');})()
-      :(ready.filter(function(d){return d!==v;}).length?'<button class="a2-btn sub" '+(act?'disabled style="opacity:.55" ':'')+'onclick="a2rSaipAllGo(\''+k+'\')" title="등록할 건 날짜를 한 번에 중복 검사합니다(저장 안 함)">🔍 모든 날짜 검사</button>':''))
+      :(!mvAll&&ready.filter(function(d){return d!==v;}).length?'<button class="a2-btn sub" '+(act?'disabled style="opacity:.55" ':'')+'onclick="a2rSaipAllGo(\''+k+'\')" title="등록할 건 날짜를 한 번에 중복 검사합니다(저장 안 함)">🔍 모든 날짜 검사</button>':''))
     +(k==="mv"&&!dv?(function(){var nd=[],sk=[];_a2rMvDays(k).forEach(function(d){var N=_a2rEcNeed(k,d);if(N.routes)nd.push(d);else if(N.skip&&!/영업2팀 관련 없음/.test(N.skip))sk.push((+d.slice(5,7))+'/'+(+d.slice(8,10))+' '+N.skip);});var emAct=_saipReqActive((saipReq||{}).em);
       if(!nd.length)return '<span style="font-size:12px;color:#047857;font-weight:700">✅ 이카운트 미등록 없음</span>'+(sk.length?'<span style="font-size:12px;color:#b45309"> · 못 넣는 날: '+e(sk.join(" · "))+'</span>':'');
       return nd.length?'<button class="a2-btn'+(emAct?'':' whs-blink')+'" '+(emAct?'disabled style="opacity:.55" ':'')+'onclick="a2rEcBulkGo(\''+k+'\')" title="표의 날짜마다 이카운트에 없는 품목만 모아 이카운트 창고이동으로 넣습니다(저장 직전 중복 검사)">📥 이카운트 미등록 모두 등록 ('+nd.map(function(d){return (+d.slice(5,7))+'/'+(+d.slice(8,10));}).join(", ")+')</button>':'';})():'')
-    +(ready.length?'<span style="font-size:12px;color:#5b6675">등록할 건: '+ready.map(function(d){return (+d.slice(5,7))+'/'+(+d.slice(8,10));}).join(", ")+'</span>':'');
+    +(ready.length&&!mvAll?'<span style="font-size:12px;color:#5b6675">등록할 건: '+ready.map(function(d){return (+d.slice(5,7))+'/'+(+d.slice(8,10));}).join(", ")+'</span>':'');
   var x3=full&&A2R_SAIP.indexOf(k)>=0&&!!v;   /* 창고간이동·매장출고: 세 곳 중복 검사 후 따로따로 등록(2026-11-23) */
   /* 창고간이동 단계 % 바로잡기(2026-11-30 영업2팀 "각 단계의 %로") — PlayMD에 저장한 날은 원본·중복 검사도 끝난 것(검사 기록이 지나 지워져도),
      PlayMD에 이미 있는 날은 ② 확인 끝 · ③④ 할 것 없음(➖). 예전엔 이미 있음을 ❌ 멈춤으로 쳐서 다 끝난 날도 40%였다 */
