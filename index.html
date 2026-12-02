@@ -12388,7 +12388,7 @@ function _a2rWsRows(k,day){
     out.push({key:key,code:code,qty:Math.abs(Math.round(+qty||0))||1,price:p,prod:prod||"",src:src,bad:!!bad,store:k==="cr"?"COSO":(String(f.store||"").trim().toUpperCase()||String(store||"").trim().toUpperCase()||SM[code]||"")});};
   Object.keys(L).forEach(function(key){var e=L[key];if(e&&e.d===d8&&(e.s==="saved"||e.s==="savecheck"||e.s==="found"))add(key,e.c,e.q,e.p,"","pm",e.b,e.st);});
   var fresh=!!(S&&S.at&&Date.now()-new Date(S.at).getTime()<2*3600*1000);
-  if(S&&fresh&&S.mode==="preview"&&(!S.day||S.day===d8))(S.rows||[]).forEach(function(r){if(!r.ymd||r.ymd===d8)add(r.key,r.code,r.qty,r.price,r.prod,"pv",r.bad,r.store);});
+  if(S&&fresh&&S.mode==="preview"&&(!S.day||S.day===d8))(S.rows||[]).forEach(function(r){if((!r.ymd||r.ymd===d8)&&!_retIsDeptRow(k,r))add(r.key,r.code,r.qty,r.price,r.prod,"pv",r.bad,r.store);});
   (_retPendingOf(k)||[]).forEach(function(r){if(r.ymd===d8&&!_retIsHold(k,r))add(r.key,r.code,r.qty,r.price,r.prod,"list",r.bad,r.store);});
   return out;
 }
@@ -12664,8 +12664,11 @@ var A2R_EC_CHECKONLY={cr:1,hr:1};
 /* 홈쇼핑 반품 이카운트 등록 보류(2026-11-23 영업2팀 "보류 해주세요") — 등록 단추를 빼고 확인만. 다시 하려면 hr를 두 곳에서 지운다 */
 var A2R_EC_HOLD={hr:1};
 /* ② 미리보기 표(2026-11-23 영업2팀 "미리보기에서 홈쇼핑사, 상품, 금액 보이게") — 자동화 PC 미리보기 결과 줄(rows) + 처리보류 줄(holdRows) */
+/* 홈쇼핑 반품에 섞인 백화점몰 줄(2026-12-02 영업2팀 "홈쇼핑이 아닙니다" · "아직도 나옵니다") — 12/2 10:14 자동화 미리보기 결과(ws/hrRetStatus)에 (백)롯데고양 LGY 줄이 남아
+   2시간 동안 ② 표·세매 줄에 보였다. 시트에서 읽을 때는 _hsrSheetKeep이 빼지만, 이미 저장된 미리보기 결과도 화면에서 뺀다 */
+function _retIsDeptRow(k,r){if(k!=="hr"||!r)return false;var c=String(r.store||"").toUpperCase();if(c==="LGY"||c==="LTOA"||c==="HDOC")return true;return /^\(백\)/.test(String(_retStoreNm(c)||"").replace(/\s/g,""));}
 function _retPrevTable(k,S){
-  var e=_escX,f=_a2rF,all=((S&&S.rows)||[]).map(function(r){return [r,0];}).concat(((S&&S.holdRows)||[]).map(function(r){return [r,1];}));
+  var e=_escX,f=_a2rF,all=((S&&S.rows)||[]).filter(function(r){return !_retIsDeptRow(k,r);}).map(function(r){return [r,0];}).concat(((S&&S.holdRows)||[]).filter(function(r){return !_retIsDeptRow(k,r);}).map(function(r){return [r,1];}));
   if(!all.length)return "";
   all.sort(function(a,b){return a[0].ymd<b[0].ymd?-1:a[0].ymd>b[0].ymd?1:String(a[0].store).localeCompare(String(b[0].store));});
   var td='padding:2px 6px;border-top:1px solid #e2e8f0',tq=0,ta=0;
@@ -12845,7 +12848,7 @@ function _a2rRet(k){
     if(!pmOk&&wsOk)c4='<span style="color:#5b6675">선택 — 세매 등록은 끝났습니다. PlayMD에도 넣으려면 ② 미리보기 뒤 승인</span>'+(c4?'<div>'+c4+'</div>':'');
     else if(!pmOk&&!c4)c4='<span style="color:#5b6675">선택 — 필요하면 ② 미리보기 뒤 승인하면 PlayMD에 사입반품으로 저장합니다</span>';
     var w2=s2;if(wsOk&&(!w2||w2==="warn"))w2="skip";
-    if(noPm&&!wsOk&&WT.length&&!RLw){w2=WB.length?"warn":"ok";b2=md+' 세매에 올릴 '+WT.length+'줄 — '+(WB.length?'빈 칸·모르는 코드 '+WB.length+'줄':'모두 올릴 수 있음')+_a2rWsEditTable(k,dsel,WT);}   /* 2026-12-02 "미리보기에서 수정할수있게" */
+    if(noPm&&!wsOk&&WT.length&&!(RLw&&RLw.st==="run")){w2=WB.length?"warn":"ok";b2=md+' 세매에 올릴 '+WT.length+'줄 — '+(WB.length?'빈 칸·모르는 코드 '+WB.length+'줄':'모두 올릴 수 있음')+_a2rWsEditTable(k,dsel,WT);}   /* 2026-12-02 "미리보기에서 수정할수있게" */
     if(noneDay){var nd='<span style="color:#5b6675">'+md+' 등록할 반품이 없어 할 것 없음</span>';w2="skip";b2=nd;w3="skip";w4="skip";c4=nd+(last?'<div style="color:#5b6675">마지막 저장(전체) '+e(_saipFmtAt(last.at))+' · '+e(_saipWho(last.by))+' · '+last.n+'건</div>':'');}
     var w5=wsOk||noneDay?(wsOk?"ok":"skip"):"",c5=noneDay?'<span style="color:#5b6675">'+md+' 등록할 반품 없음 — 확인할 것 없음 · 지금 이카운트: '+e(X.ec.txt)+'</span>':md+' 세매'+(wsOk?' ✅':' ❔')+' · PlayMD'+(pmOk?' ✅':' (선택)')+' — 세매가 등록되면 끝(이카운트는 넣지 않음) <span style="color:#5b6675">· 지금 이카운트: '+e(X.ec.txt)+'</span>';
     inner=_a2rXTable(k,days,dsel)+(act?_saipProgBar(k,R):'')
