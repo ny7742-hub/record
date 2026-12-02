@@ -28676,9 +28676,14 @@ var HSR_PRICE_FALLBACK={
   "WLM45Z0Z":79000,   /* 26SS 라피아 투톤 로프 버킷햇 엘라니 */
   "GLA81Z9Z":0        /* 26SS 웨이브 숏 스트랩 레브르 — 증정상품이라 공급가 0원 */
 };
-function _hsrPriceByCode(code){
+function _hsrPriceByCode(code,shop){
   code=String(code||"").trim();
   if(!code)return "";
+  /* 같은 쇼핑몰 값 먼저 — 같은 컬러코드라도 쇼핑몰마다 값이 다르다(2026-12-03 영업2팀 "홈앤쇼핑 드보라는 39,900원" — 현대 22,743원이 잡히면 안 됨) */
+  var ch=shop&&typeof _hsCodeNormChannel==="function"?_hsCodeNormChannel(shop):"";
+  if(ch&&typeof hsCodeMatchDB!=="undefined"){
+    for(var j=0;j<hsCodeMatchDB.length;j++){var e=hsCodeMatchDB[j];if(e.colorCode===code&&e.price&&e.normChannel===ch)return e.price;}
+  }
   if(typeof hsCodeMatchDB!=="undefined"){
     for(var i=0;i<hsCodeMatchDB.length;i++){
       if(hsCodeMatchDB[i].colorCode===code&&hsCodeMatchDB[i].price)return hsCodeMatchDB[i].price;
@@ -28754,7 +28759,7 @@ function _hsrMapRows(rows){
     }
     /* 사입출고등록과 같은 매칭 경로 — 바코드=상품컬러코드, 공급가=매칭가(현재가) */
     var hm=(typeof _hsFindMatch==="function")?_hsFindMatch(rec.shop,rec.prod):null;
-    if(hm&&hm.colorCode){rec.colorCode=hm.colorCode;rec.matched=true;rec.price=hm.price||_hsrPriceByCode(hm.colorCode);
+    if(hm&&hm.colorCode){rec.colorCode=hm.colorCode;rec.matched=true;rec.price=hm.price||_hsrPriceByCode(hm.colorCode,rec.shop);
       if(!rec.price){var sp=_hsrPriceSameProd(hm.colorCode,rec.shop);if(sp){rec.price=sp;rec.priceFrom="같은 상품 다른 색";}}}
     out.push(rec);added++;
   }
@@ -28772,7 +28777,7 @@ function _hsrReapplyMatches(){
       if(hm&&hm.colorCode){r.colorCode=hm.colorCode;r.matched=true;changed=true;}
     }
     if(r.price===""&&r.colorCode){
-      var pr=_hsrPriceByCode(r.colorCode);
+      var pr=_hsrPriceByCode(r.colorCode,r.shop);
       if(pr!==""){r.price=pr;changed=true;}       /* 0원도 반영 */
     }
   });
@@ -28917,7 +28922,7 @@ function hsrEditColorCode(el){
   var i=+el.dataset.i;if(!hsrRows[i])return;
   hsrRows[i].colorCode=el.value.trim();
   hsrRows[i].matched=!!hsrRows[i].colorCode;
-  if(hsrRows[i].price==="")hsrRows[i].price=_hsrPriceByCode(hsrRows[i].colorCode);
+  if(hsrRows[i].price==="")hsrRows[i].price=_hsrPriceByCode(hsrRows[i].colorCode,hsrRows[i].shop);
   renderHsrTable();
 }
 function hsrEditPrice(el){var i=+el.dataset.i;if(!hsrRows[i])return;hsrRows[i].price=el.value.replace(/[^0-9]/g,"");renderHsrTable();}
