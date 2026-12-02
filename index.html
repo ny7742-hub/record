@@ -11763,6 +11763,8 @@ function _a2rMvDays(k){
   var L=Object.keys(o).filter(function(d){return /^\d{4}-\d{2}-\d{2}$/.test(d);}).sort();
   /* 매장출고는 원드라이브 매장출고등록 파일이 있는 날만(2026-12-01 영업2팀 "매장출고등록건만 보이게") — 파일 없는 날·영업2팀 매장 없는 날은 표에서 뺀다(PlayMD 저장 기록이 있는 날은 남김) */
   if(k==="so")L=L.filter(function(d){var it=_saipItemOf(k,d);if(_saipLogOf(k,d))return true;return !(it&&(it.status==="nofile"||_a2rMvTeamless(k,d)));});
+  /* 창고간이동은 원드라이브 창고이동 폴더에 시트가 올라온 날만(2026-12-02 영업2팀 "시트내용만 가져오세요") — 파일 없는 날은 뺀다(PlayMD 저장 기록이 있는 날은 남김) */
+  if(k==="mv")L=L.filter(function(d){var it=_saipItemOf(k,d);if(_saipLogOf(k,d))return true;return !!(it&&it.status!=="nofile");});
   return L.slice(-12);
 }
 /* 반품 — 날짜 = 반품리스트 미등록 줄 + 40일 안 등록 기록 */
@@ -12052,6 +12054,9 @@ function _a2rMvEcList(k,day,it){
     cmp.push('<tr><td style="'+td+'">'+e(fl)+' → '+e(tl)+'</td><td style="'+td+';text-align:right">'+f(x.qty)+'</td><td style="'+td+';text-align:right">'+f(q)+' <span style="color:#5b6675">('+n+'장)</span></td><td style="'+td+';text-align:right;font-weight:800;color:'+(df===0?'#047857':'#b45309')+'">'+(df===0?'✅ 같음':(df>0?'+':'')+f(df))+'</td></tr>');});
   var cmpT=cmp.length?'<div style="font-weight:800;color:#0f172a;margin:6px 0 3px">⚖️ 경로별 수량 비교</div><div style="border:1px solid #e2e8f0;border-radius:6px;background:#fff;overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px">'
     +'<tr style="background:#f1f5f9;text-align:left"><th style="padding:2px 6px">경로</th><th style="padding:2px 6px;text-align:right">원본(PlayMD)</th><th style="padding:2px 6px;text-align:right">이카운트</th><th style="padding:2px 6px;text-align:right">차이</th></tr>'+cmp.join("")+'</table></div>':'';
+  /* 창고간이동: 이카운트 전표 목록은 보이지 않고 중복 확인 결과만(2026-12-02 영업2팀 "이카운트 창고이동 전표는 보이지 않게 하고 중복만 확인") */
+  if(k==="mv"){var Xm=_a2rX(k,day),em=(Xm&&Xm.ec)||{},okm=em.st==="ok";
+    return cmpT+'<div style="margin-top:6px;padding:5px 8px;border:1px solid '+(okm?'#bbf7d0':'#fde68a')+';border-radius:6px;background:'+(okm?'#f0fdf4':'#fffbeb')+';font-size:12.5px;font-weight:700;color:'+(okm?'#047857':'#92400e')+'">🔍 이카운트 중복 확인: '+_escX(em.txt||"확인 전")+'</div>';}
   if(!DL.length)return cmpT+'<div style="margin-top:6px;font-size:12px;color:#5b6675">🧮 이카운트: '+_a2rMd(day)+' 창고이동 전표 없음'+(nOut?' (영업2팀 매장 아닌 전표 '+nOut+'장 뺌)':'')+'</div>';
   /* 전표 아래 품목 줄(2026-11-26 영업2팀 "상품 내역이 보여줬으면") — ecount-move-view.mjs가 전표를 열어 읽은 V.it{전표번호:{L:[[코드,수량]]}} · V.nm{코드:이름} */
   var IT=V.it||{},NM=V.nm||{},hasIt=false;
@@ -12649,7 +12654,7 @@ function _a2rSaip(k,dv,pct){   /* pct = 날짜별 % 계산용(_a2rDayPct) — �
       if(ec.st==="ok"){c2="ok";d2='<b style="color:#047857">✅ 이카운트에 이미 있음 — 확인 완료(넣을 것 없음)</b> · '+e(ec.txt);}
       else if(ec.st==="bad"&&!it){c2="";d2='이카운트에 그 날 전표 없음 — 원본을 받아야 등록할 게 있는지 압니다 · '+e(ec.txt);}   /* 원본 검사 전엔 확인 끝으로 치지 않는다(2026-11-30 "왜 50%") */
       else if(ec.st==="bad"){c2="ok";d2='<b style="color:#b91c1c">❌ 이카운트에 없음 — ③에서 등록</b> · '+e(ec.txt);}
-      else if(ec.st==="warn"){c2="warn";d2='<b style="color:#b45309">⚠ '+e(ec.txt)+'</b> — 위 표의 날짜 줄을 눌러 전표를 보고 겹치는지 확인';}
+      else if(ec.st==="warn"){c2="warn";d2='<b style="color:#b45309">⚠ '+e(ec.txt)+'</b>'+(k==="mv"?' — 위 표의 날짜 줄을 눌러 [파일 다시 받기]로 원본을 다시 받으면 자동으로 중복 확인':' — 위 표의 날짜 줄을 눌러 전표를 보고 겹치는지 확인');}
       else if(ec.st==="na"){c2="skip";d2="원본 없음 — 확인할 것 없음";}
       else d2='이카운트 확인 못 함 — '+e(ec.txt)+' · [🔄 세 곳 다시 확인]';
       /* PlayMD는 안 넣는다(2026-12-01 영업2팀 "이카운트만 등록하면 됩니다") — ④ PlayMD 줄·표의 PlayMD 칸·저장 단추를 뺐다 */
