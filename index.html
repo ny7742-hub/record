@@ -12103,7 +12103,9 @@ function _a2rRetListWs(k,day,X){
   else if(WT.length&&WT.every(_a2rWsOk))bt='<button class="a2-btn whs-blink" onclick="event.stopPropagation();a2rWsFirstGo(\''+k+'\',\''+day+'\')">📤 '+md+' 세매 반품 등록 ('+WT.length+'줄)</button>';
   else if(WT.length)bt='<span style="color:#b45309;font-weight:700">빨간 줄을 고치면 세매에 올릴 수 있습니다</span>';
   if(RLw&&RLw.st==="bad")bt+=' <span style="color:#b91c1c;font-size:12px">'+RLw.txt+'</span>';
-  if(X.ws.st!=="ok"&&WT.length)tbl=_a2rWsEditTable(k,day,WT);
+  /* 표는 ② 칸에만(2026-12-02 영업2팀 "내역이 미리보기와 두개나 보이는데 하나만") — 여기선 요약 */
+  if(X.ws.st!=="ok"&&WT.length){var q0=0,a0=0;WT.forEach(function(x){q0+=x.qty;if(x.price>0)a0+=x.price*x.qty;});var nb0=WT.filter(function(x){return !_a2rWsOk(x);}).length;
+    tbl='<div style="font-size:12.5px">'+md+' 세매에 올릴 '+WT.length+'줄 · '+q0+'개 · -'+f(a0)+'원'+(nb0?' · <b style="color:#b91c1c">고칠 줄 '+nb0+'개</b>':'')+' <span style="color:#5b6675">— 고치기·빼기는 아래 ② 칸에서</span></div>';}
   else if(X.ws.st!=="ok")tbl='<div style="color:#5b6675">'+md+' 세매에 올릴 반품 줄이 없습니다</div>';
   var W=X.W,ws=W?(W.r<0?'<b style="color:#047857">반품 '+f(W.r)+'원 있음</b>':'<b style="color:#b91c1c">반품 없음</b>'):'❔ 최신화 전';
   return (bt?'<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:5px">'+bt+'</div>':'')+tbl
@@ -12397,13 +12399,14 @@ function _a2rRetSoloDone(k,d){var X=_a2rX(k,d);if(X.gray!=null)return true;if(X.
 var A2R_WS_STORE={COSO:["코스트코","코스트코 온라인"],IMALL:["홈쇼핑","롯데 홈쇼핑"],HHOME:["홈쇼핑","현대 홈쇼핑"],GSH:["홈쇼핑","GS 홈쇼핑"],HNSH:["홈쇼핑","홈앤쇼핑"]};
 function _a2rWsLogOf(k){return (retWsLog||{})[k]||{};}
 function _a2rWsRows(k,day){
-  var d8=day.replace(/-/g,""),FX=(retFix||{})[k]||{},out=[],seen={},L=_retLogOf(k),S=_retStatusOf(k),SM=k==="hr"?_a2rRetStoreMap(k,day):{};
+  var d8=day.replace(/-/g,""),FX=(retFix||{})[k]||{},out=[],skipped=[],seen={},L=_retLogOf(k),S=_retStatusOf(k),SM=k==="hr"?_a2rRetStoreMap(k,day):{};
+  out.skipped=skipped;   /* ② 표에서 🗑로 뺀 줄(2026-12-02 영업2팀 "등록건이 아니면 상품별 삭제 — 구글시트 삭제는 아님") — 세매에 안 올림, 되돌리기 가능 */
   var num=function(v){return v===""||v==null||isNaN(Number(v))?NaN:Math.round(Number(v));};
   var add=function(key,code,qty,price,prod,src,bad,store){if(!key||seen[key])return;seen[key]=1;
     var f=FX[key]||{};   /* 2026-12-02: PlayMD 기록 줄도 ② 표에서 고친 값(코드·공급가·홈쇼핑사)이 먼저 */
     code=String(f.code!=null&&f.code!==""?f.code:code||"").trim().toUpperCase();
     var p=num(f.price!=null&&f.price!==""?f.price:price);
-    out.push({key:key,code:code,qty:Math.abs(Math.round(+qty||0))||1,price:p,prod:prod||"",src:src,bad:!!bad,store:k==="cr"?"COSO":(String(f.store||"").trim().toUpperCase()||String(store||"").trim().toUpperCase()||SM[code]||"")});};
+    (f.skip?skipped:out).push({key:key,code:code,qty:Math.abs(Math.round(+qty||0))||1,price:p,prod:prod||"",src:src,bad:!!bad,store:k==="cr"?"COSO":(String(f.store||"").trim().toUpperCase()||String(store||"").trim().toUpperCase()||SM[code]||"")});};
   Object.keys(L).forEach(function(key){var e=L[key];if(e&&e.d===d8&&(e.s==="saved"||e.s==="savecheck"||e.s==="found"))add(key,e.c,e.q,e.p,"","pm",e.b,e.st);});
   var fresh=!!(S&&S.at&&Date.now()-new Date(S.at).getTime()<2*3600*1000);
   if(!A2_NO_PM&&S&&fresh&&S.mode==="preview"&&(!S.day||S.day===d8))(S.rows||[]).forEach(function(r){if((!r.ymd||r.ymd===d8)&&!_retIsDeptRow(k,r))add(r.key,r.code,r.qty,r.price,r.prod,"pv",r.bad,r.store);});
@@ -12706,6 +12709,16 @@ function _retPrevTable(k,S){
    [등록요망]·승인은 그 날 줄만(retPreviewGo(k,day) · retAutoGo day). 불량 창고간이동·시트 정리 대기는 날짜와 상관없어 [🔍 전체 미리보기]로 */
 function a2rRetDateSet(k){var el=document.getElementById("a2rDate_"+k);if(el&&el.value){_a2rRetDay[k]=el.value;_a2rRetTouched[k]=true;}a2rRender();}
 var _a2rRetTouched={};
+function _a2rWsSkipHtml(k,day){var e=_escX,SK=(_a2rWsRows(k,day).skipped)||[];if(!SK.length)return "";
+  return '<div style="margin-top:4px;font-size:12px;color:#5b6675">🗑 세매 등록에서 뺀 줄 '+SK.length+'개: '+SK.map(function(x){var raw=x.code&&typeof _wdsRawOf==="function"?_wdsRawOf(x.code):null;return e((raw?String(raw[2]||"")+" "+String(raw[4]||""):(x.prod||x.code||"?")).slice(0,40))+' <a href="javascript:void(0)" style="color:#1d4ed8" onclick="a2rWsSkip(\''+k+'\',\''+e(x.key)+'\',false)">되돌리기</a>';}).join(" · ")+'</div>';}
+function a2rWsSkip(k,key,on){
+  if(on&&!confirm("이 줄을 세매 등록에서 뺍니다(구글 시트에서는 지우지 않음 · 아래 [되돌리기]로 다시 넣을 수 있음).\n\n뺄까요?"))return;
+  if(!retFix||typeof retFix!=="object")retFix={};
+  var K=retFix[k]=retFix[k]||{},cur=Object.assign({},K[key]||{});
+  if(on){cur.skip=1;cur.by=_saipMe();cur.at=new Date().toISOString();}else delete cur.skip;
+  if(!cur.code&&!cur.store&&(cur.price===""||cur.price==null)&&!cur.skip)delete K[key];else K[key]=cur;
+  wsSetItem("retFix",JSON.stringify(retFix));a2rRender();
+}
 /* ② 미리보기에서 고치기(2026-12-02 영업2팀 "미리보기에서 수정할수있게") — 그 날 세매에 올릴 줄(_a2rWsTodo)을 표로: 홈쇼핑사·코드·공급가를 고치면
    팀 공유 ws/retFix{종류:{줄열쇠:{code,price,store,by,at}}}에 저장(retFixSet) → 다시 그리면 ③ 세매 등록·📤 체크한 날 세매 등록이 고친 값으로 올린다.
    빈 칸·상품데이터에 없는 코드는 빨간 줄(세매에 못 올림). 고친 줄은 노란 칸 */
@@ -12723,11 +12736,14 @@ function _a2rWsEditTable(k,day,L){
       +'<td style="'+td+';text-align:right">'+x.qty+'</td>'
       +'<td style="'+td+';text-align:right"><input data-retfix="price" '+at+' value="'+(x.price>0?x.price:"")+'" placeholder="공급가" inputmode="numeric" '+inp.replace('"box-sizing','"width:78px;text-align:right;box-sizing').replace('background:#fffdf5','background:'+(x.price>0?(fx.price!=null&&fx.price!==""?'#fef9c3':'#fffdf5'):'#fee2e2'))+'></td>'
       +'<td style="'+td+';text-align:right;font-weight:700">'+(x.price>0?'-'+(x.price*x.qty).toLocaleString():'–')+'</td>'
-      +'<td style="'+td+';white-space:nowrap;font-size:11.5px;color:'+(ok?'#047857':'#b91c1c')+'">'+(ok?'✅ 올림':'❌ '+e(_a2rWsWhy(x).replace(/^ · /,"").replace(x.prod||x.code||x.key,"").trim()||"확인"))+'</td></tr>';}).join("");
+      +'<td style="'+td+';white-space:nowrap;font-size:11.5px;color:'+(ok?'#047857':'#b91c1c')+'">'+(ok?'✅ 올림':'❌ '+e(_a2rWsWhy(x).replace(/^ · /,"").replace(x.prod||x.code||x.key,"").trim()||"확인"))+'</td>'
+      +'<td style="'+td+';text-align:center"><button title="세매 등록에서 빼기(구글 시트는 그대로)" onclick="event.stopPropagation();a2rWsSkip(\''+k+'\',\''+e(x.key)+'\',true)" style="border:1px solid #fecaca;background:#fff;color:#b91c1c;border-radius:5px;padding:0 6px;cursor:pointer;font-size:12px">🗑</button></td></tr>';}).join("");
+
   return '<div style="margin:4px 0 2px;font-size:12px;color:#5b6675">칸을 고치면 팀 공유로 저장되고 ③ 세매 등록이 고친 값으로 올립니다'+(nb?' · <b style="color:#b91c1c">빨간 줄 '+nb+'개는 고쳐야 올라갑니다</b>':'')+'</div>'
     +'<div style="max-height:300px;overflow:auto;border:1px solid #e2e8f0;border-radius:6px;background:#fff"><table style="width:100%;border-collapse:collapse;font-size:12px">'
-    +'<tr style="background:#f1f5f9;text-align:left;position:sticky;top:0"><th style="padding:2px 5px">홈쇼핑사</th><th style="padding:2px 5px">상품</th><th style="padding:2px 5px">코드</th><th style="padding:2px 5px;text-align:right">수량</th><th style="padding:2px 5px;text-align:right">공급가</th><th style="padding:2px 5px;text-align:right">금액</th><th style="padding:2px 5px">상태</th></tr>'
-    +rows+'<tr style="font-weight:800;background:#f8fafc"><td style="'+td+'" colspan="3">합계 '+L.length+'줄</td><td style="'+td+';text-align:right">'+tq+'</td><td style="'+td+'"></td><td style="'+td+';text-align:right">-'+ta.toLocaleString()+'</td><td style="'+td+'"></td></tr></table></div>';
+    +'<tr style="background:#f1f5f9;text-align:left;position:sticky;top:0"><th style="padding:2px 5px">홈쇼핑사</th><th style="padding:2px 5px">상품</th><th style="padding:2px 5px">코드</th><th style="padding:2px 5px;text-align:right">수량</th><th style="padding:2px 5px;text-align:right">공급가</th><th style="padding:2px 5px;text-align:right">금액</th><th style="padding:2px 5px">상태</th><th style="padding:2px 5px">빼기</th></tr>'
+    +rows+'<tr style="font-weight:800;background:#f8fafc"><td style="'+td+'" colspan="3">합계 '+L.length+'줄</td><td style="'+td+';text-align:right">'+tq+'</td><td style="'+td+'"></td><td style="'+td+';text-align:right">-'+ta.toLocaleString()+'</td><td style="'+td+'" colspan="2"></td></tr></table></div>'
+    +_a2rWsSkipHtml(k,day);
 }
 function _a2rRet(k){
   var e=_escX,f=function(n){return (Number(n)||0).toLocaleString();},K=RET_KINDS[k];
@@ -12873,7 +12889,7 @@ function _a2rRet(k){
       if(RLw&&RLw.st==="run"){w2="run";b2=md+' 세매 등록 중 — 끝나면 다시 확인합니다';}
       else if(wsOk){w2="skip";b2=md+' 세매 등록됨 — 확인할 것 없음';}
       else if(WT.length){w2=WB.length?"warn":"ok";b2=md+' 세매에 올릴 '+WT.length+'줄 — '+(WB.length?'빈 칸·모르는 코드 '+WB.length+'줄':'모두 올릴 수 있음')+_a2rWsEditTable(k,dsel,WT);}
-      else{w2="skip";b2=md+' 세매에 올릴 줄 없음';}
+      else{w2="skip";b2=md+' 세매에 올릴 줄 없음'+_a2rWsSkipHtml(k,dsel);}
     }   /* 2026-12-02 "미리보기에서 수정할수있게" */
     if(noneDay){var nd='<span style="color:#5b6675">'+md+' 등록할 반품이 없어 할 것 없음</span>';w2="skip";b2=nd;w3="skip";w4="skip";c4=nd+(last?'<div style="color:#5b6675">마지막 저장(전체) '+e(_saipFmtAt(last.at))+' · '+e(_saipWho(last.by))+' · '+last.n+'건</div>':'');}
     var w5=wsOk||noneDay?(wsOk?"ok":"skip"):"",c5=noneDay?'<span style="color:#5b6675">'+md+' 등록할 반품 없음 — 확인할 것 없음 · 지금 이카운트: '+e(X.ec.txt)+'</span>':md+' 세매'+(wsOk?' ✅':' ❔')+' · PlayMD'+(pmOk?' ✅':' (선택)')+' — 세매가 등록되면 끝(이카운트는 넣지 않음) <span style="color:#5b6675">· 지금 이카운트: '+e(X.ec.txt)+'</span>';
@@ -29151,7 +29167,7 @@ function retFixSet(el){
   else if(f==="store")cur.store=v.toUpperCase();
   else cur.price=v===""?"":Number(v.replace(/[^0-9.]/g,""))||0;
   cur.by=_saipMe();cur.at=new Date().toISOString();
-  if(!cur.code&&!cur.store&&(cur.price===""||cur.price==null))delete K[key];else K[key]=cur;
+  if(!cur.code&&!cur.store&&!cur.skip&&(cur.price===""||cur.price==null))delete K[key];else K[key]=cur;
   wsSetItem("retFix",JSON.stringify(retFix));
   var n=document.getElementById("retFixNote_"+kind);if(n)n.style.display="";
 }
