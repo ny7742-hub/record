@@ -4,6 +4,8 @@
 
 > **2026-12-02 — 📄 코스트코 발주 탭 버튼과 🤖 자동화 탭의 코스트코 자동 발주 카드는 뺐다**(영업2팀 "사용하지 않습니다"). 화면 코드(`#page-ccpdforder`)는 숨긴 채 남겨 둔다 — `ccAutoRender`가 그 안의 `#ccAutoStatus`에 쓰고, ⚡ AUTO 탭의 🛒 코스트코 자동발주 카드가 그걸 복사해 보여 주기 때문. ⚡ AUTO 탭 카드는 그대로 쓴다.
 
+> **2026-12-02 — ② 발주하기는 「🔍 발주서 미리보기」 → 「✅ 이대로 발주」 두 단계**(영업2팀 "발주하기 때 발주서 미리보기"): 미리보기 = `saipReq.co` mode `check` → `costco-order.mjs --check`(DSS 읽기만, 출력·메일 없음) → `ws/ccOrderStatus`(mode check)`.items`(주문번호·아이디·상품·품번·수량·금액 — 받는 분·연락처·주소는 넣지 않음, `ccOrderBuildFromDss`가 만듦) → ② 아래 📄 표(`_ccCheckTable`). [✅ 이대로 발주] = mode `save` + `expect`(미리보기 주문번호) → `--expect`: 지금 DSS 새 주문과 다르면 출력·메일 전에 멈춘다. 백업 `_backup-costco-order-1202-check.mjs`·`_backup-saip-watch-1202-cccheck.mjs`.
+
 > **2026-12-02 — ⑤는 「DSS 송장입력」(판매현황 줄 뺌, 완료 = DSS 송장만). ▶ 송장 · 판매현황 실행 단추는 DSS 송장 → 판매현황에 더해 세매(코코 온라인) 올리기 요청(`saipReq.wsu`, mode upload, only 코코 온라인)도 남긴다 — 자동화 PC가 그 요청을 처리하는지는 자동화 쪽에서 확인 필요. 세매 데이터관리 링크는 `?tab=data`(#data는 대시보드로 감)**, **⑥은 세매 등록 여부 확인만**(세매에 있으면 금액 표시, 없으면 「세매 데이터관리」 링크 — 「↗ 매출등록 카드」 단추는 뺌). 건수 확인 줄은 팀별 두 줄(스포츠용팀·베이직팀).
 
 > **2026-12-01 — 코스트코 자동발주 ⑥은 세매(코코 온라인)만**(영업2팀 "오토탭의 플레이엠디 등록건은 안해도 됩니다"): `_ccPickOf`가 12/1부터 pm을 끄고(⓪ PlayMD 체크칸·⑥ 📒 PlayMD 줄 안 보임), 승인 기록 `ccApprove.pm=false` → 자동화 PC는 mode `dss` + `wsOnly`(회신 줄로 세매).

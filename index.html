@@ -29951,11 +29951,11 @@ function ccAutoGo(mode){
      자동화 PC가 그날 만든 도매발주서를 **누른 사람 서명**으로 보낸다(costco-order.mjs --send). 임시보관함 초안을 먼저 보냈으면 두 번 안 보낸다 */
   if(mode==="save"&&L&&L.state==="draft")mode="send";
   /* 기록은 없는데 오늘 날짜 물류 회신이 와 있으면 = 자비스 밖에서 이미 발주한 것(2026-11-20 영업2팀 "수기로 진행 · 중복 발주 안 되게") */
-  if(mode==="save"&&!L&&_saipReadyOf("cc").some(function(x){return x.date===today;})){
+  if((mode==="save"||mode==="check")&&!L&&_saipReadyOf("cc").some(function(x){return x.date===today;})){
     if(confirm("오늘 날짜 물류 회신(운송장) 메일이 이미 와 있습니다 — 오늘 발주는 자비스 밖에서 이미 나간 것으로 보입니다.\n\n두 번 발주하면 물류가 두 번 출고합니다. 발주하지 않습니다.\n\n수기로 하셨으면 [확인] — 수기 발주로 기록합니다(그 뒤 ⑤ 승인으로 이어짐)."))_ccManualRecord(today);
     return;
   }
-  if(mode==="save"&&L){alert("오늘 이미 발주했습니다.\n\n"+_saipFmtAt(L.sentAt||L.at)+" · "+(L.sentBy||L.by||"?")+" · "+(L.orders||0)+"건\n\n같은 날 두 번 보내면 물류가 두 번 출고합니다. 추가 주문은 내일 발주에 들어갑니다.");return;}
+  if((mode==="save"||mode==="check")&&L){alert("오늘 이미 발주했습니다.\n\n"+_saipFmtAt(L.sentAt||L.at)+" · "+(L.sentBy||L.by||"?")+" · "+(L.orders||0)+"건\n\n같은 날 두 번 보내면 물류가 두 번 출고합니다. 추가 주문은 내일 발주에 들어갑니다.");return;}
   if(mode==="send"&&!(L&&L.state==="draft")){alert(L?"오늘 발주 메일은 이미 보냈습니다("+(L.sentBy||L.by||"?")+").":"오늘 만든 발주서가 없습니다 — 먼저 [발주하기]를 눌러 주세요.");return;}
   if(mode==="send"){
     if(!confirm("오늘 코스트코 발주 메일을 보냅니다.\n\n받는 사람: 김구남 센터장(gnkim72@daum.net) · 참조 영업2팀·CX팀\n첨부: 오늘 만든 도매발주서 "+(L.orders||0)+"건 "+(L.qty||0)+"개 ("+_saipFmtAt(L.at)+" · "+(L.by||"?")+")\n서명: "+_saipMe()
@@ -29971,15 +29971,45 @@ function ccAutoGo(mode){
   if(mode==="save"&&!qOk&&!confirm("새 주문 건수를 최근 30분 안에 확인하지 않았습니다"+(Q&&Q.at?" (마지막 확인 "+_saipFmtAt(Q.at)+")":"")+".\n\n[취소]를 누르고 🔢 건수 확인을 먼저 하는 것을 권합니다.\n그래도 바로 발주할까요?"))return;
   if(mode==="save"&&qOk&&!(+Q.total)&&!confirm("방금 확인한 새 주문이 0건입니다 ("+_saipFmtAt(Q.at)+").\n\n그래도 발주를 진행할까요?"))return;
   var cntLine=qOk?"발주할 새 주문: "+(Q.accounts||[]).map(function(a){return a.who+" "+a.orders+"건";}).join(" · ")+" → 합계 "+(+Q.total||0)+"건 ("+_saipFmtAt(Q.at)+" 확인)\n\n":"";
-  var msg=mode==="save"
-    ?cntLine+"코스트코 발주를 진행합니다.\n\n① DSS 두 아이디 [인쇄] 화면을 열어 새 주문을 확인 처리하고\n② 도매발주서를 만든 뒤\n③ 그 주문들을 DSS [출력](출력완료, 20건씩 페이지를 넘겨 가며) 하고\n④ 김구남 님(gnkim72@daum.net, 참조 영업2팀·CX팀)께 '화이트샌즈("+today.slice(5,7)+today.slice(8,10)+") - 영업2팀' 메일을 바로 보냅니다.\n\n그 뒤 슬랙 CX팀 글은 자동, 물류 회신(운송장)이 오면 ⑤에서 미출고를 확인하고 [✅ 승인]을 누르면 DSS 송장(미출고 빼고) → 판매현황 → 세매 → PlayMD 사입출고까지 이어집니다.\n\n서명: "+_saipMe()+"\nDSS 출력은 되돌리기 어렵습니다. 진행할까요?"
+  /* 발주서 미리보기(check) — DSS 읽기만, 출력·메일 없음. 표를 보고 [✅ 이대로 발주]를 눌러야 save(2026-12-02 영업2팀) */
+  var CK0=ccOrderStatus,ckOk=mode==="save"&&CK0&&CK0.mode==="check"&&CK0.date===today&&!CK0.running&&!(CK0.errors||[]).length;
+  var msg=mode==="check"
+    ?"📄 발주서 미리보기를 만듭니다.\n\nDSS는 읽기만 하고(주문 상태 안 바뀜) DSS 출력 · 메일은 하지 않습니다. 1~2분 뒤 ② 아래에 발주서 표가 나옵니다.\n\n표를 확인한 뒤 [✅ 이대로 발주]를 눌러야 실제로 발주됩니다.\n\n진행할까요?"
+    :mode==="save"
+    ?(ckOk?"📄 미리보기한 발주서 그대로 발주합니다: "+(CK0.orders||0)+"건 · "+(CK0.lines||0)+"줄 · "+(CK0.qty||0)+"개 ("+_saipFmtAt(CK0.at)+" 미리보기)\n그 사이 DSS 주문이 바뀌었으면 발주하지 않고 멈춥니다.\n\n":"")+cntLine+"코스트코 발주를 진행합니다.\n\n① DSS 두 아이디 [인쇄] 화면을 열어 새 주문을 확인 처리하고\n② 도매발주서를 만든 뒤\n③ 그 주문들을 DSS [출력](출력완료, 20건씩 페이지를 넘겨 가며) 하고\n④ 김구남 님(gnkim72@daum.net, 참조 영업2팀·CX팀)께 '화이트샌즈("+today.slice(5,7)+today.slice(8,10)+") - 영업2팀' 메일을 바로 보냅니다.\n\n그 뒤 슬랙 CX팀 글은 자동, 물류 회신(운송장)이 오면 ⑤에서 미출고를 확인하고 [✅ 승인]을 누르면 DSS 송장(미출고 빼고) → 판매현황 → 세매 → PlayMD 사입출고까지 이어집니다.\n\n서명: "+_saipMe()+"\nDSS 출력은 되돌리기 어렵습니다. 진행할까요?"
     :"코스트코 발주 미리보기를 합니다.\n\nDSS는 읽기만 하고, 도매발주서를 만들어 하이웍스 임시보관함에 메일 초안만 저장합니다(보내지 않음).\n\n진행할까요?";
   if(!confirm(msg))return;
   var R={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),mmdd:today.slice(5,7)+today.slice(8,10),date:today,by:_saipMe(),at:new Date().toISOString(),state:"요청",mode:mode};
+  /* 미리보기한 주문번호로 묶는다 — 자동화 PC(costco-order.mjs --expect)가 지금 DSS 주문과 다르면 발주하지 않는다 */
+  if(ckOk){var exp={};(CK0.accounts||[]).forEach(function(a){(a.orderNos||[]).forEach(function(n){if(n)exp[n]=1;});});var ex=Object.keys(exp);if(ex.length)R.expect=ex.join(",");}
   if(!saipReq||typeof saipReq!=="object")saipReq={};
   _saipReqSet("co",R);
   ccAutoRender();
   if(!_saipWatchOk())alert("요청을 남겼습니다.\n\n다만 자동화 PC 신호가 없습니다(꺼져 있거나 요청 받기 프로그램이 안 돌고 있음). 켜지면 이어서 처리됩니다.");
+}
+/* 📄 발주서 미리보기 표(2026-12-02 영업2팀) — ws/ccOrderStatus(mode check).items. 받는 분·연락처·주소는 없다 */
+function _ccCheckTable(S){
+  var e=_escX,f=function(n){return Number(n||0).toLocaleString();},td='padding:3px 8px;border-top:1px solid #e2e8f0';
+  var h='<div style="margin-top:8px;border:1px solid #cfe0e5;border-radius:10px;background:#fff;padding:8px 10px">'
+    +'<div style="font-weight:800;color:#0f4c5c;margin-bottom:4px">📄 발주서 미리보기 <span style="font-weight:400;color:#5b6675;font-size:12px">· '+e(_saipFmtAt(S.at))+' · '+e(S.by||"")+' · DSS 읽기만(출력·메일 안 함)</span></div>';
+  var errs=S.errors||[];
+  if(errs.length)return h+errs.map(function(x){return '<div style="color:#b91c1c;font-weight:700">❗ '+e(x)+'</div>';}).join('')
+    +'<div style="margin-top:6px"><button class="bs cc-step-b" onclick="ccAutoGo(\'check\')">🔄 다시 미리보기</button></div></div>';
+  if(!+S.orders)return h+'<div style="color:#5b6675">새 주문이 없습니다 — 발주할 것이 없습니다</div></div>';
+  var it=S.items||[];
+  h+='<div style="font-size:12.5px;margin-bottom:4px"><b>'+f(S.orders)+'건 · '+f(S.lines)+'줄 · '+f(S.qty)+'개 · '+f(S.amt)+'원</b> — '
+    +(S.accounts||[]).map(function(a){return e(_ccTeamNm(a.who))+' '+(a.orders||0)+'건';}).join(' · ')+'</div>';
+  if(!it.length)h+='<div style="color:#b45309;font-size:12.5px">줄별 표가 아직 오지 않았습니다 — 자동화 PC가 새 코드로 다시 뜬 뒤 [🔄 다시 미리보기]</div>';
+  else{
+    var tq=0,ta=0;
+    h+='<div style="max-height:360px;overflow:auto"><table style="border-collapse:collapse;font-size:12.5px;width:auto">'
+      +'<tr style="background:#f1f5f9;text-align:left;position:sticky;top:0"><th style="padding:3px 8px">팀</th><th style="padding:3px 8px">주문번호</th><th style="padding:3px 8px">상품</th><th style="padding:3px 8px">품번</th><th style="padding:3px 8px;text-align:right">수량</th><th style="padding:3px 8px;text-align:right">금액</th></tr>'
+      +it.map(function(r){tq+=+r.qty||0;ta+=+r.amt||0;var c=r.matched?'':';color:#b91c1c';
+        return '<tr><td style="'+td+'">'+e(_ccTeamNm(r.account))+'</td><td style="'+td+'">'+e(r.orderNo)+'</td><td style="'+td+c+'">'+e(r.prodName)+(r.matched?'':' (매칭 안 됨)')+'</td><td style="'+td+'">'+e(r.colorCode)+'</td><td style="'+td+';text-align:right">'+f(r.qty)+'</td><td style="'+td+';text-align:right">'+f(r.amt)+'</td></tr>';}).join('')
+      +'<tr style="font-weight:800;background:#f8fafc"><td style="'+td+'" colspan="4">합계 '+it.length+'줄</td><td style="'+td+';text-align:right">'+f(tq)+'</td><td style="'+td+';text-align:right">'+f(ta)+'</td></tr></table></div>';
+  }
+  return h+'<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap"><button class="bs cc-step-b cc-step-b-on" onclick="ccAutoGo(\'save\')" title="미리보기한 주문 그대로 DSS 출력 · 도매발주서 · 메일까지 — 그 사이 주문이 바뀌면 멈춥니다">✅ 이대로 발주</button>'
+    +'<button class="bs cc-step-b" onclick="ccAutoGo(\'check\')" title="DSS를 다시 읽어 미리보기를 새로 만듭니다">🔄 다시 미리보기</button></div></div>';
 }
 function _ccCopySlack(btn){
   var t=btn.getAttribute("data-t")||"";
@@ -30129,13 +30159,19 @@ function ccAutoRender(){
   var gsl=(+gd.slice(5,7))+"/"+(+gd.slice(8,10))+"("+"일월화수목금토".charAt(gdt.getDay())+") 코스트코 "+(gN||0)+"건 발주했습니다.";
   var OK='<span style="color:#047857;font-weight:700">',WAIT='<span style="color:#b45309;font-weight:700">',GRAY='<span style="color:#5b6675">';
   var busy=_saipReqActive(R)&&R.mode!=="preview";
+  /* 오늘 끝난 발주서 미리보기(check) — 발주 전이면 ②에 표·[✅ 이대로 발주](2026-12-02 영업2팀) */
+  var CK=!L&&S&&S.mode==="check"&&S.date===gd&&!S.running&&!(busy&&R.mode==="check")?S:null;
   var s1=_ccCountWaiting()?'<span style="color:#1d4ed8;font-weight:700">⏳ 확인 중…</span>'
     :fresh?(Q.total?'<span style="color:'+(L?'#5b6675':'#6d28d9')+';font-weight:700">'+(L?(L.state==="draft"?'아직 안 보낸 주문':'다음 발주 대기'):'새 주문')+'<br>'+(Q.accounts||[]).map(function(a){return '<div style="padding-left:12px">'+_escX(_ccTeamNm(a.who))+' '+a.orders+'건'+(a.printedUnsent?' <span style="color:#b91c1c">(DSS 출력은 됐는데 발주서 안 보냄 '+a.printedUnsent+')</span>':'')+'</div>';}).join('')+'</span>':OK.replace('✅ ','')+'새 주문 0건</span>')+' '+GRAY+'('+_escX(_saipFmtAt(Q.at))+')</span>'
     :GRAY+'눌러서 DSS 두 아이디의 새 주문 수를 먼저 보세요</span>';
   var s2=L&&L.manual?OK+'🖐 수기로 발주 · '+_escX(String(L.sentBy||L.by||"").replace(/\(수기\)$/,""))+' · '+(L.orders||0)+'건</span> '+GRAY+'('+_escX(_saipFmtAt(L.sentAt||L.at))+' 기록 — 오늘 [발주하기]는 막힘)</span>'
     :L?OK+_escX(_saipFmtAt(L.at))+' · '+_escX(L.by||"?")+' · '+(L.orders||0)+'건 '+(L.qty||0)+'개</span>'
     :busy&&R.mode==="save"?(function(g){return '<span style="color:#1d4ed8;font-weight:700">⏳ '+(g&&g.wait?'요청됨':'진행 중'+(g?' · '+_escX(g.cur)+' 중':''))+'</span>';})(_ccProg(R,S))   /* 단계 이름은 ② 칸 안에(2026-12-02 영업2팀 "진행상태바를 각 번호 위에") */
-    :gN===0?GRAY+'새 주문 0건이라 오늘은 없음</span>':WAIT+'아직</span> '+GRAY+'— DSS [출력] · 도매발주서 · 메일 <b>초안</b>(임시보관함)까지</span>';
+    :busy&&R.mode==="check"?(function(g){return '<span style="color:#1d4ed8;font-weight:700">🔍 '+(g&&g.wait?'미리보기 요청됨':'발주서 미리보기 만드는 중'+(g?' · '+_escX(g.cur)+' 중':''))+'</span>';})(_ccProg(R,S))
+    :CK?((CK.errors||[]).length?'<span style="color:#b91c1c;font-weight:700">❗ 미리보기 멈춤</span> '+GRAY+'— 아래 내용 확인</span>'
+      :!+CK.orders?GRAY+'미리보기: 새 주문 0건</span>'
+      :OK+'📄 미리보기 끝 · '+(CK.orders||0)+'건 · '+(CK.lines||0)+'줄 · '+(CK.qty||0)+'개</span> '+GRAY+'— 아래 표 확인 후 <b>✅ 이대로 발주</b></span>')
+    :gN===0?GRAY+'새 주문 0건이라 오늘은 없음</span>':WAIT+'아직</span> '+GRAY+'— <b>🔍 발주서 미리보기</b>로 표를 먼저 보고 발주</span>';
   var s3=L&&L.state==="sent"?OK+'보냄 · '+_escX(L.sentBy||L.by||"")+' · '+_escX(_saipFmtAt(L.sentAt||L.at))+'</span>'
     :busy&&R.mode==="send"?'<span style="color:#1d4ed8;font-weight:700">⏳ '+(R.state==="요청"&&R.chain?'자동으로 보낼 차례':'보내는 중')+'</span>'
     :L&&L.state==="draft"?WAIT+'아직 안 보냄</span> '+GRAY+'— 발주가 끝나면 자동으로 보냅니다. 멈췄으면 위 <b>✉️ 발주 메일 보내기</b>(누른 사람 서명)</span>'
@@ -30155,8 +30191,8 @@ function ccAutoRender(){
   var elT=function(s){return s>=60?Math.floor(s/60)+"분 "+(s%60)+"초":s+"초";};
   var est=function(iso,typ){var s=secOf(iso);return {p:Math.min(95,Math.max(5,Math.round(s/typ*100))),t:elT(s)+" 지남"};};
   var b1=d1&&!_ccCountWaiting()?{p:100,t:"완료"}:_ccCountWaiting()?est(CQ.at,60):{p:0,t:"대기"};
-  var g2=busy&&R.mode==="save"?_ccProg(R,S):null;
-  var b2=d2?{p:100,t:"완료"}:gN===0&&!g2?{p:100,t:"할 일 없음"}:g2?{p:g2.wait?3:Math.max(6,Math.round(g2.n/g2.total*100)),t:g2.wait?"요청됨":g2.n+"/"+g2.total+" · "+elT(g2.sec)}:{p:0,t:"대기"};
+  var g2=busy&&(R.mode==="save"||R.mode==="check")?_ccProg(R,S):null;
+  var b2=d2?{p:100,t:"완료"}:gN===0&&!g2?{p:100,t:"할 일 없음"}:g2?{p:g2.wait?3:Math.max(6,Math.round(g2.n/g2.total*100)),t:g2.wait?"요청됨":g2.n+"/"+g2.total+" · "+elT(g2.sec)}:CK&&!(CK.errors||[]).length&&+CK.orders?{p:50,t:"미리보기 끝 · 승인 대기"}:{p:0,t:"대기"};
   var b3=d3?{p:100,t:"완료"}:gN===0?{p:100,t:"할 일 없음"}:busy&&R.mode==="send"?est(R.startedAt||R.at,40):{p:0,t:L&&L.state==="draft"?"보내기 대기":"대기"};
   var b4=d4?{p:100,t:"완료"}:{p:0,t:"대기"};
   /* ⑤ DSS 송장 · 판매현황 · ⑥ PlayMD 사입출고(2026-11-03 영업2팀 "5단계 DSS 송장 업로드·자비스 코스트코탭 매출등록, 6단계 플레이엠디 사입출고 완료") —
@@ -30271,7 +30307,10 @@ function ccAutoRender(){
   /* 단계마다 단추(2026-11-16 영업2팀 "단계별로 버튼") — 자동으로 이어지다 한 단계가 멈췄을 때 그 단계만 다시 누른다. 지금 할 단계는 주황, 끝난 단계는 흰 단추 */
   var sb=function(k,txt,fn,tip){return '<button class="bs cc-step-b'+(k==="on"?' cc-step-b-on':'')+'" onclick="'+fn+'" title="'+_escX(tip)+'">'+txt+'</button>';};
   var u1=sb(k1,'🔢 건수 확인','ccCountGo()','DSS 두 아이디의 새 주문 수를 다시 읽습니다');
-  var u2=sb(k2,'🚚 발주하기',"ccAutoGo('save')",'DSS 출력 · 도매발주서 · 메일까지 — 오늘 이미 발주했으면 막습니다');
+  /* ② 단추(2026-12-02 영업2팀 "발주하기 때 발주서 미리보기") — 먼저 🔍 미리보기(DSS 읽기만), 표를 본 뒤 ✅ 이대로 발주 */
+  var u2=d2?sb(k2,'🚚 발주하기',"ccAutoGo('save')",'오늘 이미 발주했으면 막습니다')
+    :CK&&!(CK.errors||[]).length&&+CK.orders?'<button class="bs cc-step-b cc-step-b-on" onclick="ccAutoGo(\'save\')" title="미리보기한 주문 그대로 DSS 출력 · 도매발주서 · 메일까지 — 그 사이 주문이 바뀌면 멈춥니다">✅ 이대로 발주</button> '+sb('todo','🔄 다시 미리보기',"ccAutoGo('check')",'DSS를 다시 읽어 미리보기를 새로 만듭니다')
+    :sb(k2,'🔍 발주서 미리보기',"ccAutoGo('check')",'DSS는 읽기만 하고 발주서 표를 먼저 보여 줍니다(출력·메일 없음) — 확인 후 [✅ 이대로 발주]');
   var u3=sb(k3,'✉️ 메일 보내기',"ccAutoGo('send')",'오늘 만든 도매발주서를 누른 사람 서명으로 보냅니다(초안만 있는 날)');
   /* 🖐 수기로 했음(2026-11-20 영업2팀) — ②③을 자비스 밖에서 한 날 기록만 남겨 ⑤ 승인 → ⑥으로 이어 가게, 같은 날 다시 발주 못 하게 */
   if(!d3&&!(busy&&R.mode!=="preview")){var um='<button class="bs cc-step-b" onclick="ccManualGo()" title="DSS 출력 · 도매발주서 · 메일을 직접 했으면 누르세요 — 오늘 발주로 기록해 [발주하기]를 막고, 물류 회신이 오면 ⑤ 승인으로 이어집니다">🖐 수기로 했음</button>';if(d2)u3+=' '+um;else u2+=' '+um;}
@@ -30284,6 +30323,7 @@ function ccAutoRender(){
   /* 0. 등록 여부 확인(2026-11-19 영업2팀 "코코도") — 오늘 발주 날짜의 코스트코 온라인(COSO)이 PlayMD·이카운트·세매에 이미 있는지. 확인 못 하면 ⑤ 승인 안 됨(ccApproveGo) */
   if(typeof _x0Html==="function")h+='<div style="margin-bottom:8px">'+_x0Html("cc",gd,"ccAutoRender","",apNeed?PKg:null)+'</div>';   /* PlayMD · 세매 체크 → 승인 뒤 체크한 곳만 등록, 이카운트는 확인만(2026-11-23) */
   h+='<div class="cc-steps">'+row('①','🔢 건수 확인',s1,k1,b1,u1)+row('②','🚚 발주하기',s2,k2,b2,u2)+row('③','✉️ 메일 보내기',s3,k3,b3,u3)+row('④','💬 슬랙 CX팀',s4,k4,b4,u4)+row('⑤','🚚 DSS 송장입력',s5,k5,b5,u5)+row('⑥','📊 세매(코코 온라인)',s6,k6,b6,u6)+'</div>';   /* ⑦ 이카운트 판매등록 카드는 2026-12-01 뺌 */
+  if(CK)h+=_ccCheckTable(CK);   /* 📄 발주서 미리보기 표 — 단계 칸 바로 아래(2026-12-02) */
   /* 지난 발주 날짜의 회신이 늦게 와 승인을 기다리는 것(최근 4일) */
   var apOld=_saipReadyOf("cc").filter(function(x){var o=(ccOrderLog||{})[x.date];return x.date!==gd&&!x.more&&_ccApproveNeed(x.date)&&o&&o.state==="sent"&&!((ccApprove||{})[x.date]||{}).by&&(new Date(gd)-new Date(x.date))<=4*864e5;});
   apOld.forEach(function(x){h+='<div style="color:#b45309;font-weight:700">⏳ '+(+x.date.slice(5,7))+'/'+(+x.date.slice(8,10))+' 발주 물류 회신 승인 대기 · '+_ccUnshipTxt(x.unship,1)+' <button class="bs cc-step-b cc-step-b-on" onclick="ccApproveGo(\''+x.date+'\')">✅ 승인</button></div>';});
@@ -30295,7 +30335,7 @@ function ccAutoRender(){
   }
   /* 지난 날짜 결과는 안 보인다(2026-10-23 영업2팀 "지난 내용은 삭제 · 자동발주를 안 쓰는 날도 있으니 최신화") — 오늘 결과·진행 중만 */
   var sToday=S&&S.at&&(S.running||_ccDayOf(S.at)===_ccToday());
-  if(sToday&&!S.running){   /* 도는 중엔 단계 칸이 보여 주므로 끝난 뒤 결과(오류·메일·매칭 안 됨)만 */
+  if(sToday&&!S.running&&S.mode!=="check"){   /* 미리보기 결과는 위 📄 표가 보여 준다 */   /* 도는 중엔 단계 칸이 보여 주므로 끝난 뒤 결과(오류·메일·매칭 안 됨)만 */
     var pv=S.mode!=="save",ok=!(S.errors||[]).length;
     h+='<div style="border-top:1px dashed #cfe0e5;margin-top:4px;padding-top:4px">'
       +'<b style="color:'+(S.running?'#1d4ed8':(ok?(pv?'#1d4ed8':'#047857'):'#b91c1c'))+'">'+(S.running?'⏳ '+(pv?'미리보기':'발주')+' 진행 중':(ok?(pv?'🔍 미리보기':'✅ 발주'):'❗ '+(pv?'미리보기':'발주')+' 멈춤'))+'</b> '
@@ -30321,8 +30361,8 @@ function ccAutoRender(){
    요청만 남은 때는 빈 막대 + '자동화 PC가 곧 시작'. 10초마다 지난 시간을 다시 그린다(_ccProgTick) */
 function _ccProg(R,S){
   if(!_saipReqActive(R))return null;
-  var pv=R.mode!=="save";
-  var list=CC_STEPS.filter(function(x){return !pv||!(x[0]==="print"||x[0]==="output"||x[0]==="ready");});
+  var pv=R.mode!=="save",ck=R.mode==="check";   /* check = 발주서 미리보기: 메일 초안도 없음 */
+  var list=CC_STEPS.filter(function(x){return (!pv||!(x[0]==="print"||x[0]==="output"||x[0]==="ready"))&&!(ck&&x[0]==="draft");});
   var mine=S&&S.running&&S.startedAt&&R.startedAt&&new Date(S.startedAt).getTime()>=new Date(R.startedAt).getTime()-60000;
   var done={};if(mine)(S.steps||[]).forEach(function(s){done[s.k]=1;});
   var n=list.filter(function(x){return done[x[0]];}).length;
@@ -30350,8 +30390,8 @@ function _ccProgTick(){
 var CC_STEPS=[["login","로그인"],["print","인쇄"],["orders","주문건"],["wholesale","도매발주서"],["output","출력"],["draft","메일 초안"],["ready","발송 준비 완료"]];
 function _ccStepsHtml(S){
   var done={};(S.steps||[]).forEach(function(s){done[s.k]=s;});
-  var pv=S.mode!=="save",err=(S.errors||[]).length,stopped=false;
-  var list=CC_STEPS.filter(function(x){return !pv||!(x[0]==="print"||x[0]==="output"||x[0]==="ready");});
+  var pv=S.mode!=="save",ck=S.mode==="check",err=(S.errors||[]).length,stopped=false;
+  var list=CC_STEPS.filter(function(x){return (!pv||!(x[0]==="print"||x[0]==="output"||x[0]==="ready"))&&!(ck&&x[0]==="draft");});
   return '<div style="display:flex;flex-wrap:wrap;gap:4px;margin:3px 0">'+list.map(function(x,i){
     var s=done[x[0]],c,bg,t=(i+1)+' '+x[1];
     if(s){c="#047857";bg="#ecfdf5";t="✅ "+t;}
@@ -32786,7 +32826,8 @@ function _ccPdfWholesaleAoa(list){
    돌려주는 것: {b64(xlsx), fileName, lines, qty, amt, unmatched:[{orderNo,sku,name}], perOrder:[{orderNo,account,lines,qty}]}
    받는 분·주소는 이 파일을 만드는 데만 쓰고 자비스에 저장하지 않는다. */
 function ccOrderBuildFromDss(orders){
-  var rows=[],unmatched=[],perOrder=[];
+  /* items = 발주서 미리보기 줄(2026-12-02 영업2팀 "발주하기 때 발주서 미리보기") — 받는 분·연락처·주소는 넣지 않는다(개인정보) */
+  var rows=[],unmatched=[],perOrder=[],items=[];
   (orders||[]).forEach(function(o){
     var n=0,q=0;
     (o.items||[]).forEach(function(it){
@@ -32795,6 +32836,7 @@ function ccOrderBuildFromDss(orders){
       var r=_ccPdfMakeRow(o,item);
       if(!r.matched)unmatched.push({orderNo:o.orderNo,sku:it.sku,name:it.name||""});
       rows.push(r);n++;q+=r.qty||0;
+      items.push({orderNo:o.orderNo,account:o.account||"",prodName:r.prodName||"",colorCode:r.colorCode||"",qty:+r.qty||0,amt:+r.amt||0,matched:!!r.matched});
     });
     perOrder.push({orderNo:o.orderNo,account:o.account||"",lines:n,qty:q});
   });
@@ -32802,7 +32844,7 @@ function ccOrderBuildFromDss(orders){
   return {
     b64:XLSX.write(wb,{type:"base64",bookType:"xlsx"}),fileName:_wholesaleFileName("코스트코"),
     lines:rows.length,qty:rows.reduce(function(a,r){return a+(+r.qty||0);},0),amt:rows.reduce(function(a,r){return a+(+r.amt||0);},0),
-    unmatched:unmatched,perOrder:perOrder
+    unmatched:unmatched,perOrder:perOrder,items:items
   };
 }
 
