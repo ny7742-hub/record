@@ -30131,7 +30131,7 @@ function ccAutoGo(mode){
     :mode==="save"
     ?"코스트코 발주를 진행합니다.\n\n"+(ckOk?"📄 미리보기 발주서: "+(CK0.orders||0)+"건 · "+(CK0.lines||0)+"줄 · "+(CK0.qty||0)+"개\n":"")+cntLine+"\nDSS 출력 → 도매발주서 → 김구남 센터장께 발주 메일까지 합니다."+(ckOk?"\n(그 사이 DSS 주문이 바뀌면 멈춥니다)":"")+"\n\n진행할까요?" /* 2026-12-03 영업2팀 "글이 많다" */
     :"코스트코 발주 미리보기를 합니다.\n\nDSS는 읽기만 하고, 도매발주서를 만들어 하이웍스 임시보관함에 메일 초안만 저장합니다(보내지 않음).\n\n진행할까요?";
-  if(!confirm(msg))return;
+  if(mode!=="check"&&!confirm(msg))return;   /* 미리보기는 읽기만이라 묻지 않고 바로(2026-12-03) */
   var R={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),mmdd:today.slice(5,7)+today.slice(8,10),date:today,by:_saipMe(),at:new Date().toISOString(),state:"요청",mode:mode};
   /* 미리보기한 주문번호로 묶는다 — 자동화 PC(costco-order.mjs --expect)가 지금 DSS 주문과 다르면 발주하지 않는다 */
   if(ckOk){var exp={};(CK0.accounts||[]).forEach(function(a){(a.orderNos||[]).forEach(function(n){if(n)exp[n]=1;});});var ex=Object.keys(exp);if(ex.length)R.expect=ex.join(",");}
@@ -30326,7 +30326,7 @@ function ccAutoRender(){
     :CK?((CK.errors||[]).length?'<span style="color:#b91c1c;font-weight:700">❗ 미리보기 멈춤</span> '+GRAY+'— 아래 내용 확인</span>'
       :!+CK.orders?GRAY+'미리보기: 새 주문 0건</span>'
       :OK+'📄 미리보기 끝 · '+(CK.orders||0)+'건 · '+(CK.lines||0)+'줄 · '+(CK.qty||0)+'개</span> '+GRAY+'— 아래 표 확인 후 <b>✅ 이대로 발주</b></span>')
-    :gN===0?GRAY+'새 주문 0건이라 오늘은 없음</span>':WAIT+'아직</span> '+GRAY+'— <b>🔍 발주서 미리보기</b>로 표를 먼저 보고 발주</span>';
+    :gN===0?GRAY+'새 주문 0건이라 오늘은 없음</span>':WAIT+'아직</span> '+GRAY+'— <b>🚚 발주하기</b> → 미리보기 표 확인 → <b>✅ 이대로 발주</b></span>';
   var s3=L&&L.state==="sent"?OK+'보냄 · '+_escX(L.sentBy||L.by||"")+' · '+_escX(_saipFmtAt(L.sentAt||L.at))+'</span>'
     :busy&&R.mode==="send"?'<span style="color:#1d4ed8;font-weight:700">⏳ '+(R.state==="요청"&&R.chain?'자동으로 보낼 차례':'보내는 중')+'</span>'
     :L&&L.state==="draft"?WAIT+'아직 안 보냄</span> '+GRAY+'— 발주가 끝나면 자동으로 보냅니다. 멈췄으면 위 <b>✉️ 발주 메일 보내기</b>(누른 사람 서명)</span>'
@@ -30465,7 +30465,7 @@ function ccAutoRender(){
   /* ② 단추(2026-12-02 영업2팀 "발주하기 때 발주서 미리보기") — 먼저 🔍 미리보기(DSS 읽기만), 표를 본 뒤 ✅ 이대로 발주 */
   var u2=d2?sb(k2,'🚚 발주하기',"ccAutoGo('save')",'오늘 이미 발주했으면 막습니다')
     :CK&&!(CK.errors||[]).length&&+CK.orders?'<button class="bs cc-step-b cc-step-b-on" onclick="ccAutoGo(\'save\')" title="미리보기한 주문 그대로 DSS 출력 · 도매발주서 · 메일까지 — 그 사이 주문이 바뀌면 멈춥니다">✅ 이대로 발주</button> '+sb('todo','🔄 다시 미리보기',"ccAutoGo('check')",'DSS를 다시 읽어 미리보기를 새로 만듭니다')
-    :sb(k2,'🔍 발주서 미리보기',"ccAutoGo('check')",'DSS는 읽기만 하고 발주서 표를 먼저 보여 줍니다(출력·메일 없음) — 확인 후 [✅ 이대로 발주]');
+    :sb(k2,'🚚 발주하기',"ccAutoGo('check')",'먼저 발주서 미리보기 표가 나옵니다(DSS 읽기만 · 출력·메일 없음) — 표를 보고 [✅ 이대로 발주]를 눌러야 발주됩니다');   /* 2026-12-03 영업2팀 "기존대로 2. 발주하기에서 미리보기" */
   var u3=sb(k3,'✉️ 메일 보내기',"ccAutoGo('send')",'오늘 만든 도매발주서를 누른 사람 서명으로 보냅니다(초안만 있는 날)');
   /* 🖐 수기로 했음(2026-11-20 영업2팀) — ②③을 자비스 밖에서 한 날 기록만 남겨 ⑤ 승인 → ⑥으로 이어 가게, 같은 날 다시 발주 못 하게 */
   if(!d3&&!(busy&&R.mode!=="preview")){var um='<button class="bs cc-step-b" onclick="ccManualGo()" title="DSS 출력 · 도매발주서 · 메일을 직접 했으면 누르세요 — 오늘 발주로 기록해 [발주하기]를 막고, 물류 회신이 오면 ⑤ 승인으로 이어집니다">🖐 수기로 했음</button>';if(d2)u3+=' '+um;else u2+=' '+um;}
