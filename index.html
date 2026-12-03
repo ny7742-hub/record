@@ -1722,7 +1722,7 @@ label{font-size:14px!important}
         <!-- 창고간이동(2026-10-07 영업2팀) — OneDrive 날짜 폴더의 'MMDD 창고간이동.xlsx'·'창고간이동(화이트샌즈/블랙샌즈).xlsx'
              → PlayMD [EX]창고입고반품이동등록 [M] 창고간이동(automation/playmd-move.mjs). 받는 곳 이름 → 창고코드는 automation/warehouse-codes.json -->
         <div style="display:flex;flex-direction:column;gap:4px;background:#fff;border:1px solid #cfe0e5;border-radius:8px;padding:7px 8px">
-          <button class="bs" id="saipAutoMv" onclick="saipAutoGo('mv')" title="OneDrive 판매자료 날짜 폴더의 창고간이동 파일(화이트샌즈·블랙샌즈) → PlayMD 창고간이동 (기본 전 영업일)" style="font-size:13px;font-weight:700;padding:7px 10px;background:#1b6e82;color:#fff;border-color:#1b6e82">🏭 창고간이동 등록</button>
+          <button class="bs" id="saipAutoMv" onclick="saipMvToAuto()" title="OneDrive 판매자료 날짜 폴더의 창고간이동 파일(화이트샌즈·블랙샌즈) → PlayMD 창고간이동 (기본 전 영업일)" style="font-size:13px;font-weight:700;padding:7px 10px;background:#1b6e82;color:#fff;border-color:#1b6e82">🏭 창고간이동 등록</button>
           <input type="date" id="saipDate_mv" onchange="_saipTouched.mv=true;renderSaipAuto()" aria-label="🏭 창고간이동 등록 날짜" style="width:100%;box-sizing:border-box;padding:4px 6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px">
           <span id="saipNote_mv" style="font-size:11.5px;color:#5b6675;line-height:1.4"></span>
         </div>
@@ -11775,7 +11775,7 @@ function _a2rMvDays(k){
   /* 매장출고는 원드라이브 매장출고등록 파일이 있는 날만(2026-12-01 영업2팀 "매장출고등록건만 보이게") — 파일 없는 날·영업2팀 매장 없는 날은 표에서 뺀다(PlayMD 저장 기록이 있는 날은 남김) */
   if(k==="so")L=L.filter(function(d){var it=_saipItemOf(k,d);if(_saipLogOf(k,d))return true;return !(it&&(it.status==="nofile"||_a2rMvTeamless(k,d)));});
   /* 창고간이동은 원드라이브 창고이동 폴더에 시트가 올라온 날만(2026-12-02 영업2팀 "시트내용만 가져오세요") — 파일 없는 날은 뺀다(PlayMD 저장 기록이 있는 날은 남김) */
-  if(k==="mv")L=L.filter(function(d){var it=_saipItemOf(k,d);if(_saipLogOf(k,d))return true;return !!(it&&it.status!=="nofile");});
+  if(k==="mv"){var rd={};_saipReadyOf(k).forEach(function(x){rd[x.date]=1;});L=L.filter(function(d){var it=_saipItemOf(k,d);if(_saipLogOf(k,d)||rd[d])return true;return !!(it&&it.status!=="nofile");});}   /* 폴더에 파일이 보인 날(등록할 건)은 검사 전이어도 남김(2026-12-03 — 12/2가 빠졌음) */
   return L.slice(-12);
 }
 /* 반품 — 날짜 = 반품리스트 미등록 줄 + 40일 안 등록 기록 */
@@ -12273,9 +12273,45 @@ function a2rSoSelGo(){
     a2rSaipAllGo(k,need,true);return;}
   a2rEcBulkGo(k,sel);
 }
-function a2rEcBulkGo(k,only){
+/* 창고간이동 미리보기 → 고른 품목만 이카운트 창고이동(2026-12-03 영업2팀 "사입출고등록에서 하지 말고 오토탭에서, 미리보기 해주고, 선택한 사항만 이카운트에서 창고이동") —
+   표의 날마다 _a2rEcNeed(원본 품목 − 이카운트 같은 경로에 이미 있는 품목)를 품목 줄로 보여 주고, 체크한 줄만 a2rEcBulkGo(…, pick)로 넣는다.
+   뺀 줄은 이 브라우저에만(_a2rMvOff). 자동화 PC가 저장 직전에 이카운트를 다시 읽어 한 번 더 뺀다(chk) */
+var _a2rMvPrev=false,_a2rMvOff={};
+function _a2rMvKey(d,x,c){return d+"|"+(x.from||"")+"|"+(x.to||"")+"|"+String(c||"").toUpperCase();}
+function _a2rMvNeedList(){var L=[];_a2rMvDays("mv").forEach(function(d){var N=_a2rEcNeed("mv",d);if(N.routes)L.push([d,N]);});return L;}
+function a2rMvPrevToggle(){_a2rMvPrev=!_a2rMvPrev;a2rRender();}
+function a2rMvSelSet(key,on){if(on)delete _a2rMvOff[key];else _a2rMvOff[key]=1;a2rRender();}
+function a2rMvSelAll(on){_a2rMvNeedList().forEach(function(t){t[1].routes.forEach(function(x){x.items.forEach(function(i){var key=_a2rMvKey(t[0],x,i.code);if(on)delete _a2rMvOff[key];else _a2rMvOff[key]=1;});});});a2rRender();}
+function _a2rMvPrevHtml(){
+  if(!_a2rMvPrev)return "";
+  var e=_escX,f=_a2rF,L=_a2rMvNeedList(),td='padding:2px 6px;border-top:1px solid #e2e8f0';
+  if(!L.length)return '<div style="margin-top:6px;padding:6px 8px;border:1px solid #bbf7d0;border-radius:8px;background:#f0fdf4;font-size:12.5px;color:#047857;font-weight:700">✅ 이카운트에 넣을 창고간이동이 없습니다</div>';
+  var rows=[],n=0,q=0,all=0;
+  L.forEach(function(t){var d=t[0];t[1].routes.forEach(function(x){
+    rows.push('<tr style="background:#f1f5f9"><td colspan="4" style="'+td+';font-weight:800">'+_a2rMd(d)+' · '+e(x.fn)+' → '+e(x.tn)+'</td></tr>');
+    x.items.forEach(function(i){var key=_a2rMvKey(d,x,i.code),on=!_a2rMvOff[key];all++;if(on){n++;q+=+i.qty||0;}
+      rows.push('<tr'+(on?'':' style="opacity:.5"')+'><td style="'+td+';width:24px"><input type="checkbox" style="margin:0;width:15px;height:15px;cursor:pointer"'+(on?' checked':'')+' onchange="a2rMvSelSet(\''+e(key).replace(/'/g,"\'")+'\',this.checked)"></td><td style="'+td+'">'+e(String(i.name||"").replace(/^\[화이트샌즈\]\s*/,""))+'</td><td style="'+td+';color:#5b6675">'+e(i.code||"")+'</td><td style="'+td+';text-align:right">'+f(i.qty)+'</td></tr>');});});});
+  var emAct=_saipReqActive((saipReq||{}).em);
+  return '<div style="margin-top:6px;border:1px solid #c4b5fd;border-radius:8px;background:#faf5ff;padding:6px 8px">'
+    +'<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px"><b style="color:#5b21b6">🔍 이카운트에 넣을 창고간이동 미리보기</b>'
+    +'<span style="font-size:12px;color:#5b6675">원드라이브 원본 − 이카운트에 이미 있는 품목 · 체크한 줄만 넣습니다</span>'
+    +'<a href="javascript:void(0)" style="font-size:12px" onclick="a2rMvSelAll(true)">모두 선택</a><a href="javascript:void(0)" style="font-size:12px" onclick="a2rMvSelAll(false)">모두 해제</a></div>'
+    +'<div style="max-height:320px;overflow:auto;border:1px solid #e2e8f0;border-radius:6px;background:#fff"><table style="width:100%;border-collapse:collapse;font-size:12px">'
+    +'<tr style="background:#ede9fe;text-align:left;position:sticky;top:0"><th style="padding:2px 6px"></th><th style="padding:2px 6px">상품</th><th style="padding:2px 6px">코드</th><th style="padding:2px 6px;text-align:right">수량</th></tr>'
+    +rows.join("")+'</table></div>'
+    +'<div style="margin-top:6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="a2-btn'+(n&&!emAct?' whs-blink':'')+'" '+(!n||emAct?'disabled style="opacity:.55" ':'')+'onclick="a2rMvSelGo()">📥 선택한 것만 이카운트 창고이동 ('+n+'/'+all+'품목 · '+f(q)+'개)</button>'
+    +(emAct?'<span style="font-size:12px;color:#1d4ed8;font-weight:700">⏳ 이카운트 창고이동 넣는 중…</span>':'')+'<button class="a2-btn sub" onclick="a2rMvPrevToggle()">닫기</button></div></div>';
+}
+function a2rMvSelGo(){
+  a2rEcBulkGo("mv",null,function(d,x,i){return !_a2rMvOff[_a2rMvKey(d,x,i.code)];},function(){_a2rMvOff={};_a2rMvPrev=false;});
+}
+/* 사입출고등록 탭의 🏭 창고간이동 단추 → AUTO 탭 창고간이동 칸으로(2026-12-03 영업2팀 "사입출고등록에서 하지 말고 오토탭에서") */
+function saipMvToAuto(){try{switchTab("auto2");}catch(e){}_a2rMvPrev=true;try{a2rRender();}catch(e){}
+  setTimeout(function(){var c=[].slice.call(document.querySelectorAll('#page-auto2 [data-a2k="mv"], #page-auto2 #a2rCard_mv'))[0];if(!c){var h=[].slice.call(document.querySelectorAll('#page-auto2 b')).filter(function(b){return /창고간이동/.test(b.textContent);})[0];c=h&&h.closest('div');}if(c)c.scrollIntoView({behavior:"smooth",block:"start"});},300);}
+function a2rEcBulkGo(k,only,pick,done){
   var lab=k==="so"?"매장출고":"창고간이동",days=only&&only.length?only:_a2rMvDays(k),todo=[],skip=[];
   days.forEach(function(d){var N=_a2rEcNeed(k,d);if(N.routes)todo.push([d,N]);else if(N.skip)skip.push((+d.slice(5,7))+"/"+(+d.slice(8,10))+" "+N.skip);});
+  if(pick)todo=todo.map(function(t){var d=t[0],rs=t[1].routes.map(function(x){var its=x.items.filter(function(i){return pick(d,x,i);}),q=0;its.forEach(function(i){q+=+i.qty||0;});return Object.assign({},x,{items:its,qty:q});}).filter(function(x){return x.items.length;});return [d,Object.assign({},t[1],{routes:rs})];}).filter(function(t){return t[1].routes.length;});   /* 미리보기에서 고른 품목만 */
   if(!todo.length){alert("이카운트에 넣을 "+lab+"이 없습니다 — 표의 날짜는 모두 이카운트에 있거나 넣을 수 없는 날입니다."+(skip.length?"\n\n넣지 못한 날:\n · "+skip.join("\n · "):""));return;}
   var cur=(saipReq||{}).em;
   if(_saipReqActive(cur)){alert("이카운트 창고이동 넣기가 이미 "+(cur.state==="처리중"?"진행 중":"요청돼 있습니다")+" ("+(cur.by||"?")+").");return;}
@@ -12288,6 +12324,7 @@ function a2rEcBulkGo(k,only){
   try{fbDB.ref("ws/ecMoveJob/"+id).set({id:id,by:by,at:new Date().toISOString(),kind:"a2r",k:k,date:todo[0][0],chk:true,slips:slips});}catch(e){alert("전표를 팀 공유에 올리지 못했습니다: "+e.message);return;}
   _saipReqSet("em",{id:id,by:by,at:new Date().toISOString(),state:"요청",mode:"save",n:slips.length,a2r:k,date:todo[0][0],bulk:todo.map(function(t){return t[0];})});
   if(k==="so")todo.forEach(function(t){delete _a2rSoSel[t[0]];});
+  if(done)try{done();}catch(e){}
   a2rRender();
   if(!_saipWatchOk())alert("요청을 남겼습니다.\n\n다만 자동화 PC 신호가 없습니다. 켜지면 이어서 넣습니다.");
 }
@@ -12621,7 +12658,7 @@ function _a2rSaip(k,dv,pct){   /* pct = 날짜별 % 계산용(_a2rDayPct) — �
       :(!mvAll&&ready.filter(function(d){return d!==v;}).length?'<button class="a2-btn sub" '+(act?'disabled style="opacity:.55" ':'')+'onclick="a2rSaipAllGo(\''+k+'\')" title="등록할 건 날짜를 한 번에 중복 검사합니다(저장 안 함)">🔍 모든 날짜 검사</button>':''))
     +(k==="mv"&&!dv?(function(){var nd=[],sk=[];_a2rMvDays(k).forEach(function(d){var N=_a2rEcNeed(k,d);if(N.routes)nd.push(d);else if(N.skip&&!/영업2팀 관련 없음/.test(N.skip))sk.push((+d.slice(5,7))+'/'+(+d.slice(8,10))+' '+N.skip);});var emAct=_saipReqActive((saipReq||{}).em);
       if(!nd.length)return '<span style="font-size:12px;color:#047857;font-weight:700">✅ 이카운트 미등록 없음</span>'+(sk.length?'<span style="font-size:12px;color:#b45309"> · 못 넣는 날: '+e(sk.join(" · "))+'</span>':'');
-      return nd.length?'<button class="a2-btn'+(emAct?'':' whs-blink')+'" '+(emAct?'disabled style="opacity:.55" ':'')+'onclick="a2rEcBulkGo(\''+k+'\')" title="표의 날짜마다 이카운트에 없는 품목만 모아 이카운트 창고이동으로 넣습니다(저장 직전 중복 검사)">📥 이카운트 미등록 모두 등록 ('+nd.map(function(d){return (+d.slice(5,7))+'/'+(+d.slice(8,10));}).join(", ")+')</button>':'';})():'')
+      return nd.length?'<button class="a2-btn'+(emAct?'':' whs-blink')+'" '+(emAct?'disabled style="opacity:.55" ':'')+'onclick="a2rMvPrevToggle()" title="이카운트에 없는 품목을 미리 보고, 고른 것만 이카운트 창고이동으로 넣습니다(저장 직전 중복 검사)">'+(_a2rMvPrev?'🔼 미리보기 닫기 (':'🔍 미리보기 · 선택 등록 (')+nd.map(function(d){return (+d.slice(5,7))+'/'+(+d.slice(8,10));}).join(", ")+')</button>':'';})():'')
     +(ready.length&&!mvAll?'<span style="font-size:12px;color:#5b6675">등록할 건: '+ready.map(function(d){return (+d.slice(5,7))+'/'+(+d.slice(8,10));}).join(", ")+'</span>':'');
   var x3=full&&A2R_SAIP.indexOf(k)>=0&&!!v;   /* 창고간이동·매장출고: 세 곳 중복 검사 후 따로따로 등록(2026-11-23) */
   /* 창고간이동 단계 % 바로잡기(2026-11-30 영업2팀 "각 단계의 %로") — PlayMD에 저장한 날은 원본·중복 검사도 끝난 것(검사 기록이 지나 지워져도),
@@ -12650,7 +12687,9 @@ function _a2rSaip(k,dv,pct){   /* pct = 날짜별 % 계산용(_a2rDayPct) — �
       b5='<b style="color:#b45309">⚠ 이카운트에 이미 있을 수 있습니다 — '+e(X.ec.txt)+'</b> · 겹치지 않는 게 확실할 때만 넣으세요'
         +'<div style="margin-top:5px"><button class="a2-btn sub" onclick="a2rEcMoveGo(\''+k+'\',\''+v+'\')">그래도 이카운트 창고이동 저장</button></div>';}
     else if(it&&(it.status==="preview"||it.status==="already")){s5="wait";   /* PlayMD와 따로(2026-11-23) — PlayMD 저장 전이어도 원본 줄로 넣는다 */
-      b5=e(X.ec.txt)+' — 원본 줄 그대로 이카운트 창고이동입력에 넣습니다(되돌리기 어려움)'
+      if(k==="mv"&&!dv)b5=e(X.ec.txt)+' — 위 [🔍 미리보기 · 선택 등록]에서 고른 품목만 이카운트 창고이동에 넣습니다'   /* 창고간이동은 미리보기에서 고른 것만(2026-12-03 영업2팀) */
+        +'<div style="margin-top:5px"><button class="a2-btn'+(X.ec.st==="bad"&&!_a2rMvPrev?' whs-blink':'')+'" onclick="_a2rMvPrev=true;a2rRender()">🔍 미리보기 · 선택 등록</button></div>';
+      else b5=e(X.ec.txt)+' — 원본 줄 그대로 이카운트 창고이동입력에 넣습니다(되돌리기 어려움)'
         +'<div style="margin-top:5px"><button class="a2-btn'+(X.ec.st==="bad"?' whs-blink':'')+'" onclick="a2rEcMoveGo(\''+k+'\',\''+v+'\')">✅ 승인 — 이카운트 창고이동 저장</button></div>';}
     else{b5=(it?"원본 검사가 끝나지 않았습니다(코드 매칭 등) — ":"[중복 검사] 뒤 — ")+"지금 이카운트: "+e(X.ec.txt);}
     if(ES&&ES.mode==="save"&&ES.slips&&ES.slips.some(function(x){return String(x.key||"").indexOf(k+"_"+v+"_")===0;})&&ES.state!=="끝"&&!RL){s5="bad";b5='<span style="color:#b91c1c">'+e(ES.state+" — "+(ES.msg||""))+'</span>';}
@@ -12676,7 +12715,7 @@ function _a2rSaip(k,dv,pct){   /* pct = 날짜별 % 계산용(_a2rDayPct) — �
       else if(canReg){c4="skip";d4='<span style="color:#475569">선택 — PlayMD에도 넣으려면 승인하세요.</span> '+b3;}
       else{c4="skip";d4='선택 — PlayMD에는 넣지 않아도 됩니다'+(b3&&!/중복이라/.test(b3)?' · '+b3:'');}
       if(c4==="skip"&&ec.st!=="ok"&&!(it&&it.already))c4="";   /* 선택 단계라도 이카운트 등록(③) 전엔 끝으로 치지 않는다 — 원본도 안 받은 날이 50%로 보였다(2026-11-30) */
-      inner=(act?_saipProgBar(k,R):'')+_a2rXTable(k,_a2rMvDays(k),v)+_a2rRow("①",k==="mv"?"창고간이동 원본 받기":"매장출고 원본 받기",s1,b1)+(k==="so"?_a2rSoBad(it):"")   /* 상품 · 어디서 → 어디로 칸은 뺐다(2026-12-02 영업2팀) — 못 읽은 줄 고치기 표만 */
+      inner=(act?_saipProgBar(k,R):'')+_a2rXTable(k,_a2rMvDays(k),v)+(k==="mv"&&!dv?_a2rMvPrevHtml():'')+_a2rRow("①",k==="mv"?"창고간이동 원본 받기":"매장출고 원본 받기",s1,b1)+(k==="so"?_a2rSoBad(it):"")   /* 상품 · 어디서 → 어디로 칸은 뺐다(2026-12-02 영업2팀) — 못 읽은 줄 고치기 표만 */
         +_a2rRow("②","이카운트 등록 여부 확인",c2,d2)+_a2rRow("③","이카운트 창고이동 등록",s5,b5);
     }
   }
