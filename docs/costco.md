@@ -2,6 +2,8 @@
 
 `CLAUDE.md`에서 분리한 상세 문서. 내용은 그대로이고 위치만 옮겼다.
 
+> **2026-12-03 — 발주 메일 제목은 `[도매] 코스트코 발주서 - 12/3(목)`**(costco-order.mjs `SUBJECT`). 그 전 메일은 `화이트샌즈(MMDD) - 영업2팀`. 회신 찾기는 제목의 '발주서'·'발주서 - M/D'로 검색하고 날짜·코스트코 여부는 첨부 이름 `화이트샌즈(MMDD) - 코스트코 도매발주서.xlsx`로 정해 그대로 동작한다(아래 옛 제목 설명은 12/2까지).
+
 > **2026-12-02 — 📄 코스트코 발주 탭 버튼과 🤖 자동화 탭의 코스트코 자동 발주 카드는 뺐다**(영업2팀 "사용하지 않습니다"). 화면 코드(`#page-ccpdforder`)는 숨긴 채 남겨 둔다 — `ccAutoRender`가 그 안의 `#ccAutoStatus`에 쓰고, ⚡ AUTO 탭의 🛒 코스트코 자동발주 카드가 그걸 복사해 보여 주기 때문. ⚡ AUTO 탭 카드는 그대로 쓴다.
 
 > **2026-12-02 — ② 발주하기는 「🔍 발주서 미리보기」 → 「✅ 이대로 발주」 두 단계**(영업2팀 "발주하기 때 발주서 미리보기"): 미리보기 = `saipReq.co` mode `check` → `costco-order.mjs --check`(DSS 읽기만, 출력·메일 없음) → `ws/ccOrderStatus`(mode check)`.items`(주문번호·아이디·상품·품번·수량·금액 — 받는 분·연락처·주소는 넣지 않음, `ccOrderBuildFromDss`가 만듦) → ② 아래 📄 표(`_ccCheckTable`). [✅ 이대로 발주] = mode `save` + `expect`(미리보기 주문번호) → `--expect`: 지금 DSS 새 주문과 다르면 출력·메일 전에 멈춘다. 백업 `_backup-costco-order-1202-check.mjs`·`_backup-saip-watch-1202-cccheck.mjs`.
