@@ -68,6 +68,7 @@
 - **PlayMD 사용 안 함(2026-12-02 영업2팀 "플레이엠디 관련 코드는 삭제 · 자료 받기도 끔")** — 자비스 `PM_OFF`·`PM_OFF_KINDS`(`_saipReqSet`이 PlayMD 요청을 막음), 자동화 PC `automation/playmd-off.flag`(saip-watch가 PlayMD 일을 받지 않음 · 매시 PlayMD 자료 받기 끔 · 창고간이동/매장출고 미리보기는 PlayMD 불러오기 건너뜀 · 세 곳 확인은 세매·이카운트만). 코스트코는 PlayMD 사입출고만 빠지고 세매·DSS 송장·판매현황은 그대로. 상품데이터·재고·판매일보 표는 마지막 PlayMD 자료에서 멈춘다. **🤖 자동화 탭도 이날 `#tabRemoved`로 뺐다**(남은 칸이 PlayMD 사입출고뿐).
 - **🧮 이카운트·📋 전략회의·🔄 재고이관·💡 코스트코 제안상품 탭은 2026-11-25 탭 줄에서 뺐다** — 버튼은 숨은 `#tabRemoved`에 두어 `switchTab`이 그대로 동작, 화면 코드는 남김(`docs/ecount.md` 맨 위).
 - **🚚 사입출고등록 탭도 2026-12-02 같은 방식으로 뺐다**(`#tabRemoved` — AUTO 탭이 그 화면의 날짜 칸·등록 단추·`saipAutoGo`를 쓰므로 화면은 남김). 🏷️ 홈쇼핑 코드매칭표(`#hsCodeMatch*`)는 AUTO 탭 🛍 홈쇼핑 판매등록 밑으로 옮겼다.
+- **📊 판매일보 탭도 2026-12-03 같은 방식으로 뺐다**(`#tabRemoved` — 상품데이터·판매 화면 코드는 다른 탭이 쓰므로 남김, `switchTab('sales')`는 그대로 동작).
 - **🎨 힉스필드·📄 PDF 탭도 2026-11-30 같은 방식으로 뺐다**(`#tabRemoved`, 3D 집기 실사 저장은 그대로, `docs/higgsfield.md`·`docs/pdf.md` 맨 위).
 - **🧊 3D 집기1·2는 `🧊 3D 집기 ▾` 드롭다운 하나로 묶었다**(2026-11-25, `#tabDropFloor`, `docs/floorplan.md` 맨 위).
 
