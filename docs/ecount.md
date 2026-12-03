@@ -23,6 +23,8 @@
   `_ecMoveSlips`(발주 NH→매장, 반품 매장→NH·불량→BAD 전표 나눔)를 `ws/ecMoveJob/{id}` {id,by,at,kind(ord|ret),date(오늘),slips:[{key,oid,sn,from,to,memo,items:[{code,name,qty}]}]}에 올리고 `_saipReqSet(em, {…, mode:save, oids})` →
   자동화 PC `saip-watch.mjs`(kind `em`) → **`automation/ecount-move.mjs --id --save`**: 로그인된 이카운트 탭에서 **창고이동입력**(`menuSeq=MENUTREE_000539&groupSeq=MENUTREE_000033&prgId=E040501`) → `웹자료올리기` → 첫 줄 `td[data-columnid="IO_DATE"]` 클릭 → TSV paste → 일자·순번·창고·품목코드·수량 대조 →
   `저장(F8)` → 주문을 PATCH로 `state:출고`·shipDate/By/At·**`ec {at,by,auto,job}`**(보라 `이카운트 등록` 표). 저장 직전 주문을 다시 읽어 `ec`가 있거나 승인 상태가 아니면 건너뛴다.
+  **칸 순서는 창의 머리글을 읽어 정한다**(2026-12-03, `readCols`·`colOf`) — 12/2부터 이카운트 양식에 `단가` 칸이 생겨 고정 순서로 넣던 적요가 단가에 들어가 `[전표묶음0]단가(형식), 단가(자릿수)`로 '실패'가 떴다(전표는 저장됨, 11/26·12/2).
+  이름을 모르는 칸(단가 등)은 비우고, 머리글을 못 읽으면 예전 순서. AUTO ③은 지난 요청이 '실패'여도 이카운트 대조가 ✅이면 ✅로 보인다.
   결과 `ws/ecMoveStatus` {id,at,by,mode,kind,state,rows,pasted,slips:[{key,oid,sn,from,to,n,qty,res,why}],msg}. 주문별 상태는 `_ecMoveOf(id)`(run · fail), 목록 위 `#ecMoveAutoBox`에 자동화 PC 켜짐 여부·마지막 결과.
   안 들어간 주문(이카운트 대기)에는 `🤖 이카운트 다시 등록`(`ecMoveRetry`) · `⬇ 엑셀`(`ecDlEcount(id)`, 웹자료올리기 열: 일자·순번·담당자·보내는창고·받는창고·품목코드·품목명·수량·적요·생산전표생성) · `손으로 올렸음`(`ecShip(id)` — 상태만 완료).
   **도매발주서(물류)**: 완료 목록에서 주문마다 `⬇ 도매발주서`(`ecDlWholesale(id)`) · 위 `⬇ 오늘 완료분 도매발주서`(`ecDlWholesale(today)`, shipDate = 오늘). 반품에는 없다.
