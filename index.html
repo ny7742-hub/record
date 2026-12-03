@@ -10259,7 +10259,7 @@ function whsGo(opt){
     return;
   }
   /* 세매 표에서 고친 값 — 따로 안 눌러도 등록 요청에 같이 싣는다(2026-11-24 "버튼 하나로 등록") */
-  if(!(opt&&opt.fix)){var F=_whsFixCollect();if(F&&F.errs.length){alert("세매 표에 아직 비어 있는 칸이 있습니다 — 채우거나 🗑 뺀 뒤 다시 눌러 주세요.\n\n"+F.errs.slice(0,10).join("\n"));whsRender();return;}if(F&&F.n)opt=Object.assign({},opt||{},{fix:F.fix});}
+  if(!(opt&&opt.fix)){_whsPullPm(mmdd,_whsFxLines());var F=_whsFixCollect();if(F&&F.errs.length){alert("세매 표에 아직 비어 있는 칸이 있습니다 — 채우거나 🗑 뺀 뒤 다시 눌러 주세요.\n\n"+F.errs.slice(0,10).join("\n"));whsRender();return;}if(F&&F.n)opt=Object.assign({},opt||{},{fix:F.fix});}
   if(D.inWs&&!confirm("세매에 홈쇼핑 "+md0+" 매출이 일부 들어가 있습니다.\n세매 "+f0(D.wd.d)+"원 / 원본 "+f0(D.wd.f)+"원\n\n빠진 줄만 더 올리려는 경우에만 진행하세요(같은 거래는 세매가 건너뜁니다). 진행할까요?"))return;
   if(typeof _saipWatchOk==="function"&&!_saipWatchOk()){alert("자동화 PC 신호가 없습니다 — 자동화 PC가 켜져 있고 요청 받기 프로그램이 돌아야 합니다.");return;}
   var md=(+mmdd.slice(0,2))+"/"+(+mmdd.slice(2,4));
@@ -10638,15 +10638,37 @@ function _whsRunTick(v,Y){
 var _x3Wait={};
 /* 세매에 올릴 줄 고치기(2026-11-23 영업2팀 "가격 수정되게 해주세요") — 3단계로 줄이며 빠졌던 표를 ③ 아래에 다시. 세매 자동화가 남긴 채운 줄(H.steps.fill.lines)을
    보이고, 빈 줄은 처음부터 입력칸·나머지는 코드·금액 칸을 누르면 입력칸(_whsFx*·_wdsFx* 그대로) → 💾 고친 값으로 다시 채우기(whsFixGo/wdsFixGo → 세매 다시 요청 + 매칭표 기억) */
+/* ① PlayMD 표(saipFix.hs)에서 고친 상품코드·판매가를 ③ 세매 줄 상태(_whsFx)로 옮긴다 — 같은 쇼핑몰·상품명, 수량이 같은 줄 우선.
+   ① 표에서 뺀 줄(skip)은 세매에서도 뺀다(2026-12-03 영업2팀 "한쪽으로만 보이게") */
+function _whsPullPm(mmdd,LN){
+  var X=window._whsFx;if(!X||X.mmdd!==mmdd||!LN||!LN.length)return;
+  var D=((saipFix||{}).hs||{})[mmdd]||{};
+  var nn=function(t){return String(t||"").replace(/s/g,"");};
+  LN.forEach(function(x){
+    var hit=null,any=null;
+    Object.keys(D).forEach(function(k){
+      var p=k.split("|");if(nn(p[1])!==nn(x.shop)||nn(p[2])!==nn(x.name))return;
+      if(String(p[3])===String(x.qty)){if(!hit)hit=D[k];}else if(!any)any=D[k];
+    });
+    var h=hit||any;if(!h)return;
+    var o=X.rows[x.r]||(X.rows[x.r]={});
+    if(h.skip){o.del=true;return;}
+    if(h.code){o.cc=String(h.code).toUpperCase();}
+    if(h.unit!=null){o.amt=Number(h.unit)*(Number(x.qty)||1);o.amtSet=true;}
+    o.pm=true;o.man=true;
+  });
+}
 function _x3FxDel(P,r){var X=window["_"+P+"Fx"];if(!X)return;var o=X.rows[r]||(X.rows[r]={});o.del=!o.del;if(P==="whs")_whsFxSave();window[P+"Render"]();}   /* 🗑 세매에 안 올릴 줄(2026-11-23 영업2팀 "삭제도 가능한가요" — 삽지·쿠폰 0원 줄) */
 function _x3FxTable(k,H,mmdd){
   var P=k==="hs"?"whs":"wds",fl=(((H||{}).steps||{}).fill)||{},LN=fl.lines||[];if(!LN.length)return "";
   var e=_escX,f=function(n){return (Number(n)||0).toLocaleString();};
   window["_"+P+"FxInit"](mmdd,LN);
+  if(P==="whs")_whsPullPm(mmdd,LN);   /* 고치는 곳은 ① 표 한 곳 — ① 표 값을 세매 줄에 옮긴다 (2026-12-03 영업2팀 "한쪽으로만 보이게") */
   var th='padding:3px 6px;background:#f1f5f9;border-bottom:1px solid #e2e8f0;font-size:12px;white-space:nowrap;position:sticky;top:0;z-index:1;',td='padding:3px 6px;border-bottom:1px solid #f1f5f9;font-size:12px;';
   var thL='style="'+th+'text-align:left"',thR='style="'+th+'text-align:right"',tdL='style="'+td+'"',tdN='style="'+td+'white-space:nowrap"',tdC='font-family:monospace;white-space:nowrap;',tdR='text-align:right;white-space:nowrap;';
   var FX0=window["_"+P+"Fx"]||{rows:{}},nDel=LN.filter(function(x){return (FX0.rows[x.r]||{}).del;}).length;
   var bad=LN.filter(function(x){return (!x.cc||!x.amt)&&!(FX0.rows[x.r]||{}).del;}).length;
+  if(P==="whs")return '<div style="margin-top:8px;font-size:12.5px;color:#5b6675"><b style="color:#92400e">✏️ 세매에 올릴 줄 '+f(LN.length)+'개</b>'+(bad?' · <b style="color:#b91c1c">코드·금액 빈 줄 '+bad+'개 — 위 ① 표에서 채워 주세요</b>':' · 고칠 곳은 위 ① 표(상품코드·판매가)입니다')+'</div>';
   return '<div style="margin-top:8px;font-size:12.5px"><b style="color:#92400e">✏️ 세매에 올릴 줄 '+f(LN.length)+'개</b>'+(bad?' · <b style="color:#b91c1c">코드·금액 빈 줄 '+bad+'개</b>':'')+' · <span style="color:#1b6e82;font-weight:700">상품컬러코드·결제금액 칸을 누르면 고칠 수 있습니다</span></div>'
     +'<div style="overflow:auto;max-height:420px;margin-top:4px;border:1px solid #e2e8f0;border-radius:6px"><table style="border-collapse:collapse;width:100%"><tr><th '+thR+'>행</th><th '+thL+'>쇼핑몰</th><th '+thL+'>주문번호</th><th '+thL+'>상품명(주문)</th><th '+thL+'>상품컬러코드</th><th '+thL+'>상품코드</th><th '+thR+'>수량</th><th '+thR+'>결제금액</th><th style="'+th+'text-align:center">빼기</th></tr>'
     +LN.map(function(x,i){return {x:x,i:i};}).sort(function(a,b){   /* 상품컬러코드·결제금액이 빈 줄을 맨 위로(2026-11-24 영업2팀) — 원본(자동화) 값 기준이라 고치는 동안 줄이 안 움직인다 */
