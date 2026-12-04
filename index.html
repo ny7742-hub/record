@@ -3320,7 +3320,7 @@ var FB_PATH={
   "ccrShare":"ws/ccrShare","hsrShare":"ws/hsrShare",
   "storeSalesDB":"ws/storeSales",   /* 달마다 ws/storeSales/YYYY-MM 에 따로 쓴다(_ssSave) — 여기엔 삭제 정리용으로만 둔다 */
   "popupNaverDismissed":"ws/popupNaverDismissed","quickCreds":"ws/quickCreds",
-  "hsCodeMatchDB":"ws/hsCodeMatch",
+  "hsCodeMatchDB":"ws/hsCodeMatch","dsCodeMatchDB":"ws/dsCodeMatch",   /* 백화점몰 매칭표는 따로(2026-12-04 영업2팀 "따로 저장") */
   "hsSaipStatus":"ws/hsSaipStatus","dsSaipStatus":"ws/dsSaipStatus","ccSaipStatus":"ws/ccSaipStatus","ccDssStatus":"ws/ccDssStatus","ccSalesStatus":"ws/ccSalesStatus","ccOrderStatus":"ws/ccOrderStatus","ccOrderLog":"ws/ccOrderLog","ccOrderReady":"ws/ccOrderReady","ccDssStock":"ws/ccDssStock","ccCountReq":"ws/ccCountReq","plCheckReq":"ws/plCheckReq","ecConfig":"ws/ecConfig","ecOrders":"ws/ecOrders","ecReturns":"ws/ecReturns","ecStock":"ws/ecStock","ecStockReq":"ws/ecStockReq","ccDssStockReq":"ws/ccDssStockReq","ccDssSetReq":"ws/ccDssSetReq","portalLogin":"ws/portalLogin","orderConvSrc":"ws/orderConvSrc","wmStatus":"ws/wmStatus","ecPo":"ws/ecPo","ecPoReq":"ws/ecPoReq","ecPoSent":"ws/ecPoSent","ordStoreInfo":"ws/ordStoreInfo","epStatus":"ws/epStatus","epDel":"ws/epDel","epHist":"ws/epHist","xcSaipStatus":"ws/xcSaipStatus","mvSaipStatus":"ws/mvSaipStatus","soSaipStatus":"ws/soSaipStatus","saipReady":"ws/saipReady",
   "saipLog":"ws/saipLog","saipFix":"ws/saipFix","saipAck":"ws/saipAck","saipSeen":"ws/saipSeen","saipReq":"ws/saipReq","saipWatch":"ws/saipWatch","whMinOrder":"ws/whMinOrder","prodFirstSeen":"ws/prodFirstSeen","unshipSrc":"ws/unshipSrc","usSaipStatus":"ws/usSaipStatus",
   "retLog":"ws/retLog","hrRetStatus":"ws/hrRetStatus","crRetStatus":"ws/crRetStatus","retFix":"ws/retFix","mvFix":"ws/mvFix","soFix":"ws/soFix",   /* retFix = 미리보기 표에서 고친 코드·공급가(2026-10-19) */   /* 자동 반품등록 — 줄별 등록 기록 · 결과 (2026-09-30) */   /* 등록 기록(언제·누가) · 등록 요청 · 자동화 PC 신호 (2026-09-30) */   /* 자동 매출등록 결과 — 자동화 PC가 쓴다 */
@@ -3933,6 +3933,8 @@ function fbListen(){
       if(typeof _hsrReapplyMatches==="function")_hsrReapplyMatches();
     }
   );
+  /* 백화점몰 코드매칭표(2026-12-04 — 백화점몰 판매등록 칸에서 고친 값, 홈쇼핑 매칭표와 따로) */
+  apply("ws/dsCodeMatch","dsCodeMatchDB",function(d){if(Array.isArray(d))dsCodeMatchDB=d;},function(){});
   /* 상품 데이터(상품리스트) — 팀 공유 */
   apply("ws/productData","ws_product_data",
     function(d){
@@ -11041,14 +11043,14 @@ function wdsFixGo(){
     learn.push({x:x,cc:o.cc,pc:pc,rr:rr,unit:Math.round(Number(o.amt)/(Number(x.qty)||1)),fixCc:!x.cc||o.cc!==x.cc,fixAmt:!x.amt||Number(o.amt)!==Number(x.amt)});
   });
   if(errs.length){alert("아직 비어 있는 칸이 있습니다.\n\n"+errs.slice(0,10).join("\n"));return;}
-  /* 비어 있던 줄은 자비스 매칭표에 배운다(쇼핑몰+주문 상품명 열쇠 — _hsCodeMatchProcessRows와 같은 합치기) */
-  if(learn.length&&typeof hsCodeMatchDB!=="undefined"){
+  /* 비어 있던 줄은 백화점몰 매칭표(dsCodeMatchDB, 2026-12-04 — 홈쇼핑 매칭표와 따로)에 배운다(쇼핑몰+주문 상품명 열쇠 — _hsCodeMatchProcessRows와 같은 합치기) */
+  if(learn.length&&typeof dsCodeMatchDB!=="undefined"){
     var k=function(q){return (q.normChannel||"")+"|"+(q.normName||"");},map={};
-    hsCodeMatchDB.forEach(function(q){map[k(q)]=q;});
+    dsCodeMatchDB.forEach(function(q){map[k(q)]=q;});
     learn.forEach(function(l){var rr=l.rr||[];var en={channel:l.x.shop,normChannel:_hsCodeNormChannel(l.x.shop),colorName:l.x.name,normName:_hsCodeNormName(l.x.name),colorCode:l.cc,prodCode:l.pc,prodName:String(rr[2]||""),price:l.unit,colorShort:String(rr[3]||""),colorKr:String(rr[4]||""),by:_saipMe(),at:new Date().toISOString(),fixed:true};
       var old=map[k(en)];en.fixCc=l.fixCc||!!(old&&old.fixed&&old.fixCc);en.fixAmt=l.fixAmt||!!(old&&old.fixed&&old.fixAmt);map[k(en)]=en;});
-    hsCodeMatchDB=Object.keys(map).map(function(q){return map[q];});
-    try{saveHsCodeMatchDB();}catch(e){}
+    dsCodeMatchDB=Object.keys(map).map(function(q){return map[q];});
+    try{saveDsCodeMatchDB();}catch(e){}
   }
   wdsGo(n?{fix:fix}:null);
 }
@@ -19177,25 +19179,47 @@ function _dsAutoPlaymd(){
    금액·수량이 둘 다 0인 칸은 비운다(예전부터 손으로 적을 때도 없는 날은 비워 뒀다).
    **포탈 값이 정본**이라 덮어쓴다(영업2팀 선택: 평일 아침 당월 1일~어제를 매번 다시).
    그날 포탈에 없는(매출 0) 매장은 칸을 비운다. 일별매출에 없는 매장코드는 건너뛰고 skipped로 돌려준다. */
+/* 온라인 칸이 있는 매장 — 온라인 매출이 없는 날은 비우지 않고 온라인·수량에 **0**을 적는다(2026-12-04 영업2팀). jarvis-rest onlineOk와 같게 */
+var DS_ONLINE_ONLY=["LTOA","LGY","HDOC"];
+function _dsOnlineOk(st,mk){
+  if(DS_ONLINE_ONLY.indexOf(_dsStoreCode(st))>=0||isForceOnlineStore(st.name))return true;
+  if(isNoOnlineStore(st.name)||st.period)return false;
+  var md=dailySalesDB.data[mk]||{};
+  return Object.keys(md).some(function(d){var c=md[d][st.name];return !!c&&!!(_dsN(c.online)||_dsN(c.onlineQ));});
+}
 function dsApplyEdi(src,days,codes,dry){
   var changed=0,filled=0,cleared=0,skipped={},diffs=[],held=0;
   Object.keys(days||{}).forEach(function(ymd){
     var mk=ymd.slice(0,7),day=String(+ymd.slice(8,10));
-    var byCode={};
-    (dsStores(mk)||[]).forEach(function(st){var c=_dsStoreCode(st);if(c)byCode[c]=st.name;});
+    var byCode={},stByCode={};
+    (dsStores(mk)||[]).forEach(function(st){var c=_dsStoreCode(st);if(c){byCode[c]=st.name;stByCode[c]=st;}});
     var got=days[ymd]||{};
     Object.keys(got).forEach(function(c){if(!byCode[c]&&(got[c].amt||got[c].qty))skipped[c]=(skipped[c]||0)+1;});
     (codes||[]).forEach(function(c){
       var nm=byCode[c];if(!nm)return;
-      if(!got[c])return;   /* 이번 조회에 안 온 매장은 건드리지 않는다 — 조회가 불완전해도(로그인 끊김·보이는 줄만 읽힘 등) 멀쩡한 EDI 값이 지워지지 않게(2026-11-02 영업2팀, jarvis-rest applyEdi와 같게) */
-      var v=got[c];
       var cur=((dailySalesDB.data[mk]||{})[day]||{})[nm]||{};
+      var onOk=_dsOnlineOk(stByCode[c],mk);
+      if(!got[c]){
+        /* 이번 조회에 안 온 매장은 값을 건드리지 않는다 — 조회가 불완전해도(로그인 끊김·보이는 줄만 읽힘 등) 멀쩡한 EDI 값이 지워지지 않게(2026-11-02 영업2팀, jarvis-rest applyEdi와 같게).
+           다만 그 날 다른 매장은 읽혔으면 **빈** 온라인·수량 칸은 0(매출 없음) — 2026-12-04 */
+        if(!Object.keys(got).length||!onOk||(cur._hand&&cur._hand.online)||String(cur.online||"")!==""||String(cur.onlineQ||"")!=="")return;
+        changed++;filled++;
+        if(diffs.length<300)diffs.push([ymd,nm+" online","","0","","0"]);
+        if(dry)return;
+        if(!dailySalesDB.data[mk])dailySalesDB.data[mk]={};
+        if(!dailySalesDB.data[mk][day])dailySalesDB.data[mk][day]={};
+        var z=dailySalesDB.data[mk][day][nm]||(dailySalesDB.data[mk][day][nm]={});
+        z.online="0";z.onlineQ="0";
+        return;
+      }
+      var v=got[c];
       /* [칸, 수량칸, 금액 키, 수량 키] */
       [["dept","deptQ","dept","qDept"],["online","onlineQ","online","qOnline"],["edi","ediQ","amt","qty"]].forEach(function(f){
         /* 손으로 고친 칸(_hand)은 EDI가 덮지 않는다 — 2026-12-01 영업2팀 */
         if(cur._hand&&cur._hand[f[0]]){held++;return;}
         var a=Math.round(Number(v[f[2]])||0),q=Math.round(Number(v[f[3]])||0);
-        var nv=(a||q)?String(a):"",nq=(a||q)?String(q):"";
+        var none=(f[0]==="online"&&onOk)?"0":"";
+        var nv=(a||q)?String(a):none,nq=(a||q)?String(q):none;
         var ov=cur[f[0]]==null?"":String(cur[f[0]]),oq=cur[f[1]]==null?"":String(cur[f[1]]);
         if(ov===nv&&oq===nq)return;
         if(nv==="")cleared++;else filled++;
@@ -19640,6 +19664,8 @@ function dsEdit(day,si,field,val){
   if(!dailySalesDB.data[mk][day])dailySalesDB.data[mk][day]={};
   if(!dailySalesDB.data[mk][day][s.name])dailySalesDB.data[mk][day][s.name]={};
   var cell=dailySalesDB.data[mk][day][s.name];
+  var shown=(v==="0"&&/^online/.test(field))?"0":_dsFmt(num);
+  if(String(cell[field]==null?"":cell[field])===v)return shown;   /* 값이 그대로면(칸을 눌렀다 나온 것) 손으로 고친 칸으로 치지 않는다(2026-12-04) */
   cell[field]=v;
   /* PLAY MD를 손으로 고치면 자동 채우기가 덮지 않는다(2026-10-21) — 비우면 다시 자동으로 */
   if(field==="playmd"){if(v!=="")cell.pmHand=true;else delete cell.pmHand;}
@@ -19667,7 +19693,7 @@ function dsEdit(day,si,field,val){
     if(ed&&ed.parentNode)ed.parentNode.style.background="";
   }
   saveDaily();dsRecalc();
-  return _dsFmt(num);
+  return shown;
 }
 function dsMeta(si,key,val){
   var s=dsStores()[si];if(!s)return "";
@@ -29464,6 +29490,10 @@ var hsCodeMatchDB=(function(){
   try{var d=JSON.parse(localStorage.getItem("hsCodeMatchDB")||"[]");return Array.isArray(d)?d:[];}catch(e){return [];}
 })();
 function saveHsCodeMatchDB(){wsSetItem("hsCodeMatchDB",JSON.stringify(hsCodeMatchDB));}
+/* 백화점몰 코드매칭표(2026-12-04 영업2팀 "홈쇼핑에 롯데아울렛 온라인 고양점 삭제 · 따로 저장") — 백화점몰 판매등록 칸(wdsFixGo)에서 고친 값만.
+   홈쇼핑 매칭표(hsCodeMatchDB)와 같은 모양. 자동화 wssales-hs.mjs --kind=ds가 이 표를 홈쇼핑 표보다 먼저 본다 */
+var dsCodeMatchDB=(function(){try{var d=JSON.parse(localStorage.getItem("dsCodeMatchDB")||"[]");return Array.isArray(d)?d:[];}catch(e){return [];}})();
+function saveDsCodeMatchDB(){wsSetItem("dsCodeMatchDB",JSON.stringify(dsCodeMatchDB));}
 function _hsCodeNormName(s){
   s=String(s||"");
   s=s.replace(/\[[^\]]*\]/g,"");
