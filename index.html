@@ -24318,7 +24318,9 @@ function clearExcelViewer(){
 /* ── 홈쇼핑 ── */
 var homeshoppingDB=(function(){try{return JSON.parse(localStorage.getItem("homeshoppingDB")||"[]");}catch(e){return [];}})();
 /* 상품명 옆 '구분' 선택지 — 확정/제안 상태를 한 칸에서 고른다 (검토중·탈락은 2026-09-30, Btv확정은 2026-10-08 영업2팀 추가) */
-var HS_STAGES=["라이브확정","녹화확정","Btv확정","현대제안","롯데제안","GS제안","홈앤제안","검토중","탈락"];
+/* 2026-12-04 영업2팀 "구분에 라이브, 송출로" — 라이브확정→라이브, 녹화확정→송출(옛 값은 _hsTidy가 바꿈, 붙여넣기도 HS_STAGE_OLD로) */
+var HS_STAGE_OLD={"라이브확정":"라이브","녹화확정":"송출","녹화":"송출","LIVE":"라이브","live":"라이브"};
+var HS_STAGES=["라이브","송출","Btv확정","현대제안","롯데제안","GS제안","홈앤제안","검토중","탈락"];
 var HS_COLS=[
   {key:"img",label:"이미지",w:64,type:"img"},
   {key:"name",label:"상품명",w:150},
@@ -24519,6 +24521,7 @@ function _hsxNorm(col,v){
     return _hsxP2(h)+":"+_hsxP2(mi);
   }
   if(col.type==="sel"){
+    if(col.key==="stage"&&HS_STAGE_OLD[s])return HS_STAGE_OLD[s];
     if(col.opts.indexOf(s)>=0)return s;
     var hit=col.opts.filter(function(o){return o.indexOf(s)===0;});if(hit.length===1)return hit[0];
     hit=col.opts.filter(function(o){return o.indexOf(s)>=0;});if(hit.length===1)return hit[0];
@@ -24532,11 +24535,26 @@ function _hsxShow(col,row){
   if(col.type==="date"&&/^\d{4}-\d{2}-\d{2}$/.test(v)){var d=new Date(v+"T00:00:00");if(!isNaN(d))return v+" ("+"일월화수목금토"[d.getDay()]+")";}
   return v;
 }
+/* 방송관리 표 정리(2026-12-04 영업2팀 "날짜순서로 정렬") — 그릴 때마다 방송일·시간 순(날짜 없는 줄은 맨 아래, 같으면 원래 순서),
+   옛 구분 값(라이브확정·녹화확정)을 라이브·송출로. 바뀐 게 있으면 저장하고, 고르던 줄은 따라간다 */
+function _hsTidy(){
+  var db=homeshoppingDB,ch=false;if(!Array.isArray(db)||!db.length)return;
+  db.forEach(function(r){if(r&&HS_STAGE_OLD[r.stage]){r.stage=HS_STAGE_OLD[r.stage];ch=true;}});
+  var key=function(r){var d=String(r&&r.date||"");return /^\d{4}-\d{2}-\d{2}$/.test(d)?d+" "+(String(r.time||"")||"99:99"):"9999";};
+  var sel=db[_hsx.r],sel2=db[_hsx.er];
+  var srt=db.map(function(r,i){return {r:r,i:i,k:key(r)};}).sort(function(a,b){return a.k<b.k?-1:a.k>b.k?1:a.i-b.i;});
+  if(srt.some(function(x,j){return x.i!==j;})){
+    srt.forEach(function(x,j){db[j]=x.r;});ch=true;
+    var a=db.indexOf(sel),b=db.indexOf(sel2);if(a>=0)_hsx.r=a;if(b>=0)_hsx.er=b;
+  }
+  if(ch)saveHomeshopping();
+}
 function renderHomeshopping(){
   var wrap=document.getElementById("hsTableWrap");if(!wrap)return;
   var S=_hsx;
   if(S.mode==="edit"){S.pending=true;return;}   /* 고치는 중에 팀 자료가 들어오면 끝난 뒤 그린다 */
   S.pending=false;hsSelImgIdx=null;
+  _hsTidy();
   var hadFocus=!!(S.ta&&document.activeElement===S.ta),sl=wrap.scrollLeft,st=wrap.scrollTop;
   var n=homeshoppingDB.length,C=HS_COLS.length;
   S.r=Math.max(0,Math.min(S.r,n-1));S.er=Math.max(0,Math.min(S.er,n-1));S.c=Math.min(S.c,C-1);S.ec=Math.min(S.ec,C-1);
@@ -24554,7 +24572,7 @@ function renderHomeshopping(){
     +'</style>';
   var th='position:sticky;top:0;z-index:2;background:#e3eeee;border:1px solid #e7dcc4;padding:7px 8px;color:#1b6e82;font-weight:700;';
   h+='<table style="border-collapse:collapse;font-size:13px;width:100%;white-space:nowrap"><thead><tr>';
-  h+='<th style="'+th+'width:30px" title="번호를 누르면 그 줄 전체 선택 · 끌면 순서 바꾸기">#</th>';
+  h+='<th style="'+th+'width:30px" title="번호를 누르면 그 줄 전체 선택 (표는 방송일 순으로 저절로 정렬)">#</th>';
   HS_COLS.forEach(function(col,c){h+='<th data-c="'+c+'" title="누르면 이 열 전체 선택" style="'+th+'min-width:'+col.w+'px">'+col.label+'</th>';});
   h+='<th style="'+th+'width:40px">삭제</th></tr></thead><tbody>';
   if(!n)h+='<tr><td colspan="'+(C+2)+'" style="padding:30px;text-align:center;color:#000;'+bd+'">＋ 행 추가로 방송 일정을 적거나, 엑셀에서 복사한 표를 여기서 <b>Ctrl+V</b> 하세요</td></tr>';
@@ -24574,7 +24592,7 @@ function renderHomeshopping(){
         h+='<td'+at+' title="목표수량·판매수량으로 자동 계산" style="text-align:center;font-weight:700;color:#1b6e82;background:#f1f5f9">'+_hsEff(row)+'</td>';
       }else{
         var sv=String(row[col.key]||""),sty="";
-        if(col.type==="sel")sty=/확정$/.test(sv)?"background:#ecfdf5;color:#047857;font-weight:700":(/제안$/.test(sv)?"background:#fff7ed;color:#9a3412;font-weight:700":"");
+        if(col.type==="sel")sty=/확정$|^라이브$|^송출$/.test(sv)?"background:#ecfdf5;color:#047857;font-weight:700":(/제안$/.test(sv)?"background:#fff7ed;color:#9a3412;font-weight:700":"");
         if(col.type==="num")sty+="text-align:right;";
         if(col.wrap)sty+="white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere;max-width:"+(col.w+120)+"px;";
         h+='<td'+at+(col.type==="sel"?' title="더블클릭·Alt+↓ = 목록에서 고르기"':'')+' style="'+sty+'">'+_escX(_hsxShow(col,row))+'</td>';
