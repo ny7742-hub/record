@@ -4280,6 +4280,11 @@ function fbListen(){
     function(d){if(d&&typeof d==="object")soSaipStatus=d;},
     function(){if(typeof renderSaipAuto==="function")renderSaipAuto();}
   );
+  /* 창고간이동·매장출고 날짜별 검사 기록(2026-12-04) — saip-watch saveItemHist가 쓴다. 결과 카드엔 마지막 검사 날짜만 남아 지난 날 대조가 '원본 기록 없음'이 되던 것 */
+  apply("ws/saipItemHist","saipItemHist",
+    function(d){if(d&&typeof d==="object")saipItemHist=d;},
+    function(){if(typeof renderSaipAuto==="function")renderSaipAuto();if(typeof a2rRender==="function")a2rRender();}
+  );
   /* 등록할 건 미리 살펴보기 — 자동화 PC(saip-watch)가 5분마다(2026-10-07, 예전 10분) OneDrive·하이웍스를 보고 남긴다 */
   apply("ws/saipReady","saipReady",
     function(d){if(d&&typeof d==="object")saipReady=d;},
@@ -31307,10 +31312,14 @@ function saipAutoGo(kind,opt){
    창에 진행 막대를 보이다가, 결과가 오면 미리보기로 바꾼다(창을 닫아도 결과가 오면 다시 열린다 — 누른 PC에서만) ③ [확정]이면 저장 요청.
    이미 등록된 날짜·기준일 이전·진행 중 요청·코스트코 송장만 다시는 예전처럼 saipAutoGo가 안내한다 */
 var SAIP_CF_FRESH=30*60*1000,_saipCfWait={};
+var saipItemHist=(function(){try{return JSON.parse(localStorage.getItem("saipItemHist")||"null")||{};}catch(e){return {};}})();
 function _saipItemOf(k,date){
-  var S=_saipStatusOf(k);if(!S||!date)return null;
-  var it=(S.items||[]).filter(function(x){return x&&x.date===date;})[0];
-  return it?Object.assign({},it,{mode:it.mode||S.mode,at:it.at||S.at}):null;
+  var S=_saipStatusOf(k);if(!date)return null;
+  var it=S&&(S.items||[]).filter(function(x){return x&&x.date===date;})[0];
+  if(it)return Object.assign({},it,{mode:it.mode||S.mode,at:it.at||S.at});
+  /* 결과 카드에 그 날짜가 없으면 날짜별 기록에서(창고간이동·매장출고만, 2026-12-04 영업2팀 "날짜별 검사 기록이 지워지지 않게") */
+  var H=(k==="mv"||k==="so")&&saipItemHist&&saipItemHist[k]&&saipItemHist[k][date];
+  return H?Object.assign({},H,{fromHist:true}):null;
 }
 function saipConfirmGo(kind,opt){
   var el=_saipDateEl(kind),v=el&&el.value;
