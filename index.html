@@ -11854,7 +11854,8 @@ var A2R_TEAM_CODES={OT:1,OTS:1,AVE:1,LDA:1,LJS:1,LPH:1,HYC:1,HDMD:1,HDMB:1,LSC:1
 function _a2rIsSoSlip(sl){return /주희물류/.test(String(sl[1]||""))&&!/^본사|창고|물류|공장|컴퍼니|협찬/.test(String(sl[2]||""))&&_a2rTeamWh(sl[2]);}
 function _a2rMvTeamWh(n){return _a2rTeamWh(n)||/신세계팩토리/.test(String(n||""));}
 function _a2rTeamEnd(c,nm){c=String(c||"").trim().toUpperCase();return !!A2R_TEAM_CODES[c]||_a2rMvTeamWh(nm)||(c?_a2rMvTeamWh(_a2rWhName(c)):false);}
-function _a2rMvRowTeam(r){if(r.fromName!=null||r.toName!=null)return _a2rTeamEnd(r.from,r.fromName)||_a2rTeamEnd(r.to,r.toName);
+var A2R_MV_ALL=true;   /* 창고간이동은 모든 경로(2026-12-04 영업2팀 "영업2팀만 하기로 했는데 전체로 해주세요") — false면 다시 영업2팀 관련 경로만. 자동화 playmd-move.mjs MV_ALL_TEAMS와 같이 바꿀 것 */
+function _a2rMvRowTeam(r){if(A2R_MV_ALL)return true;if(r.fromName!=null||r.toName!=null)return _a2rTeamEnd(r.from,r.fromName)||_a2rTeamEnd(r.to,r.toName);
   var p=String(r.store||"").split(/→|->/);return _a2rTeamEnd(p[0],"")||_a2rTeamEnd((p[1]||"").trim(),"");}
 /* 그 날 창고간이동이 영업2팀과 관련 없는 이동뿐인지 — 표·등록할 건에서 뺀다 */
 /* 매장출고(so)도 같은 회색 줄(2026-11-30 영업2팀 "매장출고도 회색으로") — 받는 매장이 영업2팀 매장이 아닌 줄뿐인 날. 매장출고는 신세계팩토리를 넣지 않는다(11/25 기준) */
@@ -11862,6 +11863,7 @@ function _a2rSoRowTeam(r){var m=String(r.store||"").match(/^(.*?)\(([^)]+)\)\s*$
   if(/^(SF|SKI$)/.test(c)||/신세계팩토리/.test(nm))return false;return !!A2R_TEAM_CODES[c]||_a2rTeamWh(nm)||(c?_a2rTeamWh(_a2rWhName(c)):false);}
 function _a2rMvTeamless(k,d){if((k!=="mv"&&k!=="so")||!d)return false;var it=_saipItemOf(k,d);if(!it||it.status==="nofile")return false;
   if(k==="so"){var sr=(it.rows||[]).concat(it.offRows||[]).concat(it.badRows||[]);return sr.length?!sr.some(_a2rSoRowTeam):false;}
+  if(A2R_MV_ALL)return false;
   if(it.status==="skipped"&&it.other)return true;var rows=(it.rows||[]).concat(it.badRows||[]);return rows.length?!rows.some(_a2rMvRowTeam):false;}
 function _a2rTeamSlips(k,DL){if(k==="so")return DL.filter(_a2rIsSoSlip);   /* 매장출고는 주희물류 → 영업2팀 매장 전표만(2026-12-01 영업2팀 — 매장→창고·창고→공장 전표가 매장출고 펼침에도 보였다) */
   var F=k==="mv"?_a2rMvTeamWh:_a2rTeamWh;return DL.filter(function(x){return F(x[1])||F(x[2]);});}
@@ -11921,7 +11923,7 @@ function _a2rGoods(k,it){
   if(BR.length)h+='<div style="padding:4px 8px;border-top:1px solid #fecaca;background:#fef2f2"><div style="font-weight:800;color:#b91c1c">⛔ 못 읽은 줄 '+BR.length+'줄 — 고치기 전엔 등록 안 함</div>'
     +_soBadRows(it)+'<div style="color:#5b6675;font-size:12px;margin-top:2px">칸을 고친 뒤 [🔄 재확인]을 누르면 고친 값으로 다시 읽습니다(원드라이브 원본을 고쳐도 됩니다)</div></div>';
   var soN=k==="so"?Object.keys(soOff).length:0;
-  return _a2rRow("📦","상품 · 어디서 → 어디로 ("+R.length+"경로 · "+_a2rF(nq)+"개)","",(k==="mv"?'<div style="font-size:12px;color:#5b6675">영업2팀 관련 경로만'+(it&&it.other?' — 다른 경로 '+it.other.n+'줄 · '+_a2rF(it.other.qty)+'개는 뺌':'')+'</div>':'')+(k==="so"?'<div style="font-size:12px;color:'+(soN?'#b45309;font-weight:700':'#5b6675')+'">'+(soN?'☑ 체크한 줄만 매장출고합니다 — 뺀 줄 '+soN+'개(이 PC에 기억)':'☑ 체크한 줄만 매장출고합니다(체크를 풀면 그 줄은 빼고 등록)')+'</div>':'')+'<div style="max-height:220px;overflow:auto;border:1px solid #e2e8f0;border-radius:6px;margin-top:3px">'+h+'</div>');
+  return _a2rRow("📦","상품 · 어디서 → 어디로 ("+R.length+"경로 · "+_a2rF(nq)+"개)","",(k==="mv"?(A2R_MV_ALL?(it&&it.other?'<div style="font-size:12px;color:#b45309">예전 검사(영업2팀만)라 다른 경로 '+it.other.n+'줄 · '+_a2rF(it.other.qty)+'개가 빠져 있습니다 — [🔍 모든 날짜 검사]로 다시 받으면 보입니다</div>':''):'<div style="font-size:12px;color:#5b6675">영업2팀 관련 경로만'+(it&&it.other?' — 다른 경로 '+it.other.n+'줄 · '+_a2rF(it.other.qty)+'개는 뺌':'')+'</div>'):'')+(k==="so"?'<div style="font-size:12px;color:'+(soN?'#b45309;font-weight:700':'#5b6675')+'">'+(soN?'☑ 체크한 줄만 매장출고합니다 — 뺀 줄 '+soN+'개(이 PC에 기억)':'☑ 체크한 줄만 매장출고합니다(체크를 풀면 그 줄은 빼고 등록)')+'</div>':'')+'<div style="max-height:220px;overflow:auto;border:1px solid #e2e8f0;border-radius:6px;margin-top:3px">'+h+'</div>');
 }
 function _a2rNameHit(nm,wn,lab){nm=_a2rNorm(nm);if(!nm)return false;if(wn&&nm===_a2rNorm(wn))return true;return !!(lab&&nm.indexOf(_a2rNorm(lab))>=0);}
 /* 같은 경로 전표 중 원본 수량과 딱 맞는 묶음 고르기(2026-11-26 영업2팀 "중복검사 확실하게") — 예전엔 그 날 같은 경로 전표를 전부 더해
