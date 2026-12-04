@@ -11973,6 +11973,8 @@ function _a2rMvDays(k){
   if(k==="so")L=L.filter(function(d){var it=_saipItemOf(k,d);if(_saipLogOf(k,d))return true;return !(it&&(it.status==="nofile"||_a2rMvTeamless(k,d)));});
   /* 창고간이동은 원드라이브 창고이동 폴더에 시트가 올라온 날만(2026-12-02 영업2팀 "시트내용만 가져오세요") — 파일 없는 날은 뺀다(PlayMD 저장 기록이 있는 날은 남김) */
   if(k==="mv"){var rd={};_saipReadyOf(k).forEach(function(x){rd[x.date]=1;});L=L.filter(function(d){var it=_saipItemOf(k,d);if(_saipLogOf(k,d)||rd[d])return true;return !!(it&&it.status!=="nofile");});}   /* 폴더에 파일이 보인 날(등록할 건)은 검사 전이어도 남김(2026-12-03 — 12/2가 빠졌음) */
+  /* 창고간이동은 영업2팀 경로만(2026-12-04 영업2팀 "영업2팀만 하면 됩니다 · 숨겨 주세요") — 다른 팀 경로만 있는 날은 표에서 뺀다 */
+  if(k==="mv")L=L.filter(function(d){return !_a2rMvTeamless(k,d);});
   return L.slice(-12);
 }
 /* 반품 — 날짜 = 반품리스트 미등록 줄 + 40일 안 등록 기록 */
@@ -12235,13 +12237,12 @@ function _a2rMvList(k,day){
   if(it.status==="nofile")return '<div style="color:#5b6675">📭 원드라이브에 '+_a2rMd(day)+' 파일 없음 · '+e(_saipFmtAt(it.at||""))+' 확인 '+rc+'</div>'+ecS;
   var hd='<div style="margin-bottom:4px;font-size:12px;color:#334155">📄 <b>'+e((it.src&&it.src.name)||"원본")+'</b>'+(it.src&&it.src.modified?' · 파일 수정 '+e(_saipFmtAt(it.src.modified)):'')+' · '+e(_saipFmtAt(it.at||""))+' 받음 &nbsp;'+rc+'</div>';
   var L=[],tq=0;
-  var oth=k==="mv"&&it.other?'<div style="font-size:12px;color:#5b6675;margin-bottom:3px">➖ 영업2팀과 관련 없는 경로 '+it.other.n+'줄 · '+f(it.other.qty)+'개는 뺐습니다'+((it.other.routes||[]).length?' ('+e(it.other.routes.join(", "))+')':'')+'</div>':'',othOld=0;
+  var oth='',othOld=0;   /* 다른 팀 경로 안내 줄은 뺐다(2026-12-04 영업2팀 "영업2팀만 하면 됩니다") */
   (it.rows||[]).forEach(function(r){if(k==="mv"&&!_a2rMvRowTeam(r)){othOld++;return;}var q=+r.qty||0;tq+=q;var p=String(r.store||"").split(/→|->/),fr=k==="so"?"주희물류(NH)":_a2rWhLab(p[0]||"",""),to=k==="so"?r.store:_a2rWhLab((p[1]||"").trim(),"");
     L.push('<tr><td style="'+td+'">'+e(fr)+'</td><td style="'+td+'">'+e(to||"")+'</td><td style="'+td+'" title="'+e(r.prod||"")+'">'+e(r.prod||"")+'</td><td style="'+td+';color:#5b6675">'+e(r.code||"")+'</td><td style="'+td+';text-align:right">'+f(q)+'</td><td style="'+td+';color:#5b6675">'+e(r.orderNo||r.recv||r.orderer||"")+'</td><td style="'+td+';color:#047857">✓</td></tr>');});
   (it.badRows||[]).forEach(function(b){if(k==="mv"&&!_a2rMvRowTeam(b)){othOld++;return;}var q=+b.qty||0;tq+=q;
     L.push('<tr style="background:#fef2f2"><td style="'+td+'">'+e(b.fromName||b.from||"")+'</td><td style="'+td+'">'+e(b.toName||b.to||"")+'</td><td style="'+td+'" title="'+e(b.prod||"")+'">'+e(b.prod||"")+'</td><td style="'+td+';color:#5b6675">'+e(b.code||"")+'</td><td style="'+td+';text-align:right">'+f(q)+'</td><td style="'+td+';color:#5b6675">'+e(b.orderNo||b.recv||b.orderer||"")+'</td><td style="'+td+';color:#b91c1c;font-weight:700">✖ '+e(b.why||"멈춤")+'</td></tr>');});
   var more=(it.bad||[]).length>(it.badRows||[]).length?'<div style="color:#b91c1c;font-size:12px">'+(it.bad||[]).filter(function(x){return !(it.badRows||[]).some(function(b){return x.indexOf(b.why||"@@")>=0;});}).slice(0,10).map(e).join("<br>")+'</div>':'';
-  if(othOld)oth+='<div style="font-size:12px;color:#5b6675;margin-bottom:3px">➖ 영업2팀과 관련 없는 경로 '+othOld+'줄은 숨겼습니다</div>';
   hd+=oth;
   if(!L.length)return hd+'<div style="color:#5b6675">'+(oth?'영업2팀 관련 줄이 없습니다':'읽은 줄이 없습니다 — 이 날은 품목 줄을 남기지 않았습니다. '+rc+'로 다시 받으면 품목이 보입니다')+'</div>'+more+ecS;
   return hd+'<div style="font-weight:800;color:#0f172a;margin:2px 0 3px">📦 품목 (원드라이브 원본 = PlayMD에 넣는 줄)</div><div style="max-height:260px;overflow:auto;border:1px solid #e2e8f0;border-radius:6px;background:#fff"><table style="width:100%;border-collapse:collapse;font-size:12px">'
