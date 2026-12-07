@@ -43409,7 +43409,7 @@ function reasons(P,C,evs){
   /* 세일즈 매니지먼트에 올해 자료가 아직 없는 채널은 사유에서 뺀다 — 반영일자 줄은 적지 않는다(2026-11-03 영업2팀 "그런 내용은 필요 없다, 동기간 증감 사유만") */
   var miss=[];
   TYPES.forEach(function(t){if((S.last[t]||"")<P.a&&prev.type[t])miss.push(t);});
-  TYPES.map(function(t){return {t:t,c:cur.type[t]||0,p:prev.type[t]||0};}).filter(function(x){return (x.c||x.p)&&miss.indexOf(x.t)<0;})
+  TYPES.map(function(t){return {t:t,c:cur.type[t]||0,p:prev.type[t]||0};}).filter(function(x){return (x.c||x.p)&&miss.indexOf(x.t)<0&&Math.max(Math.abs(x.c),Math.abs(x.p))>=1000000;})   /* 이번·작년 모두 100만원이 안 되는 채널은 사유에서 뺀다(2026-12-07 영업2팀 "트래블메이트는 얼마 안 돼서 빼도 됨" — 표에는 남김) */
     .sort(function(x,y){return Math.abs(y.c-y.p)-Math.abs(x.c-x.p);}).forEach(function(x){
     var parts=chParts(P,C,x.t,evs),dd=x.c-x.p;
     var qt=qtyTxt(cur.typeQ[x.t],prev.typeQ[x.t]);
@@ -43418,8 +43418,12 @@ function reasons(P,C,evs){
     if(x.t==="백화점"||x.t==="홈쇼핑"){L.push(head);parts.forEach(function(p){L.push("· "+p);});}
     else L.push(head+(parts.length?": "+parts.join(", "):""));
   });
-  var tp2=topProds(cur,prev,null,3);
-  if(tp2.length)L.push("많이 팔린 상품: "+tp2.map(function(p,i){return "①②③".charAt(i)+" "+p.n+" "+man(p.c)+"원";}).join("  "));
+  /* 많이 팔린 상품은 어디서 몇 개 팔렸는지도(2026-12-07 영업2팀) — '그라스 157만원 32개(홈앤쇼핑 20개 · 잠실 12개)' */
+  var tp2=topWhere(P,3);
+  if(tp2.length)L.push("많이 팔린 상품: "+tp2.map(function(p,i){
+    var w=Object.keys(p.w).map(function(k){return {k:k,q:p.w[k].q,a:p.w[k].a};}).filter(function(o){return o.q>0;}).sort(function(x,y){return y.q-x.q||y.a-x.a;});
+    var wt=w.slice(0,3).map(function(o){return o.k+" "+o.q.toLocaleString()+"개";}).join(" · ")+(w.length>3?" 외 "+(w.length-3)+"곳":"");
+    return "①②③".charAt(i)+" "+p.n+" "+man(p.a)+"원 "+p.q.toLocaleString()+"개"+(wt?"("+wt+")":"");}).join("  "));
   return L;
 }
 /* 채널 하나의 증감 근거 — 미운영·신규 매장 · 크게 움직인 매장 · 홈쇼핑 방송 · 공유캘린더 일정 · 대표 상품.
@@ -43472,19 +43476,26 @@ function chParts(P,C,t,evs){
     /* 신규·큰 증감 매장 줄에 그 매장의 방송 날짜·상품·판매수량·매출을 붙인다 — 세일즈 매니지먼트 홈쇼핑 매출 행(날짜별·상품별)을 쓴다.
        자비스 홈쇼핑 탭 방송 목록(ws/homeshopping)은 판매수량이 비어 있는 줄이 많아 쓰지 않는다(2026-12-01) */
     /* 방송일·방송상품이 자비스 홈쇼핑 탭과 맞는 매출 행만 적는다(2026-12-01 영업2팀 "방송일에 맞춰 방송상품만") */
-    /* 2026-12-07 영업2팀: 홈사 줄은 작년 대비를 빼고 이번 기간 그 홈사 금액·수량과 주요 상품(반품이면 '반품')만 적는다
-       — "현대 +501만 증가"처럼 작년 대비 숫자가 실제 매출처럼 보여서. 홈사는 이번 기간 금액 크기(반품 포함) 순 3곳 */
-    st.filter(function(s){return s.c;}).sort(function(a,b){return Math.abs(b.c)-Math.abs(a.c);}).slice(0,3).forEach(function(s){
+    /* 2026-12-07 영업2팀 "반품수량만 · 살루잇과 합산하지 말고 · GS는 얼마 안 돼서 빼도 됨":
+       홈사 줄에는 작년 대비·홈사 합계를 넣지 않는다. 반품 상품이 있으면 그 상품의 반품 수량·금액만(상위 2개),
+       반품(100만원 이상)이 없으면 이번 기간 판매가 100만원 이상인 홈사만 판매 수량·금액과 가장 많이 팔린 상품. 금액 크기 순 3줄 */
+    var hl=[];
+    st.forEach(function(s){
+      if(!s.c)return;
       var nm=storeName(s.k),by2={};
       (S.rows||[]).forEach(function(r){if(r[1]!=="홈쇼핑"||r[2]!==nm||r[0]<P.a||r[0]>P.b)return;
         var pn=shortProd(r[3]||"");var o=by2[pn]||(by2[pn]={n:pn,a:0,q:0});o.a+=r[4];o.q+=r[5];});
-      var list=Object.keys(by2).map(function(k){return by2[k];}).filter(function(o){return o.a||o.q;})
-        .sort(function(x,y){return Math.abs(y.a)-Math.abs(x.a);}).slice(0,2)
-        .map(function(o){return o.n+(o.a<0||o.q<0?" 반품 ":" ")+o.q.toLocaleString()+"개 "+man(o.a)+"원";});
+      var pr=Object.keys(by2).map(function(k){return by2[k];});
       var hn=nick(s.k);if(!/홈쇼핑|쇼핑$/.test(hn))hn+="홈쇼핑";
-      var q=cur.storeQ[s.k]||0;
-      parts.push(hn+" "+man(s.c)+"원("+q.toLocaleString()+"개)"+(s.c<0?" 반품이 판매보다 많음":"")+(list.length?" — "+list.join(", "):""));
+      var ret=pr.filter(function(o){return (o.q<0||o.a<0)&&Math.abs(o.a)>=1000000;})   /* 100만원이 안 되는 반품은 뺀다 */.sort(function(x,y){return Math.abs(y.a)-Math.abs(x.a);}).slice(0,2);
+      if(ret.length){
+        hl.push({w:ret.reduce(function(v,o){return v+Math.abs(o.a);},0),t:hn+" "+ret.map(function(o){return o.n+" 반품 "+o.q.toLocaleString()+"개 "+man(o.a)+"원";}).join(", ")});
+      }else if(s.c>=1000000){
+        var tp=pr.filter(function(o){return o.a>0;}).sort(function(x,y){return y.a-x.a;})[0];
+        hl.push({w:s.c,t:hn+" 판매 "+(cur.storeQ[s.k]||0).toLocaleString()+"개 "+man(s.c)+"원"+(tp?" — 가장 많이 팔린 상품 "+tp.n+" "+tp.q.toLocaleString()+"개 "+man(tp.a)+"원":"")});
+      }
     });
+    hl.sort(function(x,y){return y.w-x.w;}).slice(0,3).forEach(function(h){parts.push(h.t);});
   }else{
     var keys={};st.forEach(function(s){var k=storeKey(storeName(s.k));if(k)keys[k]=1;});
     /* 팩토리·아난티·트래블메이트는 일정에 채널 이름이 있어야 한다 — 매장 이름(김포공항·고양)이 백화점 일정과 겹친다(2026-11-03) */
@@ -43501,6 +43512,18 @@ function chNote(c,t){
   if(!ld||ld<P.a||(!v&&!p))return "";   /* 올해 자료가 아직 안 올라온 채널은 비워 둔다(반영일자는 적지 않음) */
   var qt=qtyTxt(C.cur.typeQ[t],C.prev.typeQ[t]);
   return (qt?"수량 "+qt+" · ":"")+chParts(P,C,t,c.evs||[]).join(", ");
+}
+function placeOf(t,sn){
+  if(t!=="백화점"&&t!=="홈쇼핑")return t;
+  var k=storeKey(sn)||sn;if(t==="홈쇼핑"&&!/홈쇼핑|쇼핑$/.test(k))k+="홈쇼핑";return k;
+}
+function topWhere(P,n){
+  var by={};
+  (S.rows||[]).forEach(function(r){if(r[0]<P.a||r[0]>P.b||TYPES.indexOf(r[1])<0)return;
+    var nm=shortProd(r[3]||"");if(!nm)return;
+    var o=by[nm]||(by[nm]={n:nm,a:0,q:0,w:{}});o.a+=r[4];o.q+=r[5];
+    var pl=placeOf(r[1],r[2]),x=o.w[pl]||(o.w[pl]={a:0,q:0});x.a+=r[4];x.q+=r[5];});
+  return Object.keys(by).map(function(k){return by[k];}).filter(function(o){return o.a>0;}).sort(function(a,b){return b.a-a.a;}).slice(0,n);
 }
 function topProds(cur,prev,t,n){
   var by={};
@@ -43619,12 +43642,13 @@ function reasonBox(L){
 }
 /* 지난주 업무 · 매체별 필터(2026-12-01 영업2팀): 백화점 세팅·오픈·온라인 특가 · 홈쇼핑 녹화·방송·live · 코스트코 미팅만, 기타 뺌 */
 /* 「상품리스트 전달」은 업무에서 뺀다(2026-12-01 영업2팀) */
-function mediaPass(t){var m=mediaOf(t);if(m==="기타"||/상품\s*리스트\s*전달/.test(t))return false;return !(MEDIA_KW[m]&&!MEDIA_KW[m].test(t));}
+/* 2026-12-07 영업2팀 "반복업무가 있더라도 기재 · 미팅도 다시" — 반복 업무·미팅은 낱말 필터 없이 늘 올린다(매체가 없으면 '미팅·반복 업무' 묶음) */
+function mediaPass(t,rt){if(/상품\s*리스트\s*전달/.test(t))return false;if(rt||/미팅/.test(t))return true;var m=mediaOf(t);if(m==="기타")return false;return !(MEDIA_KW[m]&&!MEDIA_KW[m].test(t));}
 function calBox(a,b,keyOnly,media){
   if(S.calSt==="load"||S.calSt==="idle")return '<div style="font-size:13px;color:#5b6675">공유캘린더 불러오는 중…</div>';
   if(S.calSt==="err")return '<div style="font-size:13px;color:#dc2626">'+esc(S.calErr)+'</div>';
   var ev=calIn(a,b),by={},nR=0,nD=calIn(a,b,null,true).filter(function(e){return e.del;}).length;
-  ev.forEach(function(e){if(media&&!mediaPass(e.t))return;if(e.routine){nR++;if(!S.showRoutine)return;}if(keyOnly&&!e.key&&!S.showRoutine)return;(by[e.d]=by[e.d]||[]).push(e);});
+  ev.forEach(function(e){if(media&&!mediaPass(e.t,e.routine))return;if(e.routine){nR++;if(!S.showRoutine)return;}if(keyOnly&&!e.key&&!S.showRoutine)return;(by[e.d]=by[e.d]||[]).push(e);});
   var h=Object.keys(by).sort().map(function(d){return '<div style="display:flex;gap:10px;padding:5px 0;border-bottom:1px dashed #e5e7eb"><b style="flex:none;width:62px;font-size:13px;color:#111827">'+mdw(d)+'</b><div style="font-size:13px;line-height:1.6;color:#111827;flex:1">'
     +by[d].map(function(e){return '<div class="wkm-it" data-k="'+e.k+'" style="font-weight:'+(e.b?800:400)+'">'+(e.done?'✓ ':'')+esc(e.t)+'<button type="button" class="wkm-x" title="이 줄 삭제(팀 전체)" onclick="wkmMark([\''+e.k+'\'],\'d\',true)">×</button></div>';}).join("")+'</div></div>';}).join("");
   if(!h)h='<div style="font-size:13px;color:#5b6675">이 기간 일정 없음</div>';
@@ -43634,7 +43658,7 @@ function calBox(a,b,keyOnly,media){
 }
 /* ── 매체별 업무(2026-11-03 영업2팀 "일자별이 아니라 백화점·홈쇼핑·코스트코 매체별로") — 일정 글자로 나눈다.
    홈쇼핑을 먼저 본다(롯데홈쇼핑·현대홈쇼핑이 '롯데'·'현대'로 백화점에 걸리지 않게). 백화점은 세일즈 매니지먼트 백화점·팩토리 매장 이름(storeKey)도 본다 */
-var MEDIA=[["백화점","🏬"],["홈쇼핑","📺"],["코스트코","🛒"],["아난티·트래블메이트","🧳"]];   /* 기타 삭제(2026-12-01) */
+var MEDIA=[["백화점","🏬"],["홈쇼핑","📺"],["코스트코","🛒"],["아난티·트래블메이트","🧳"],["미팅·반복 업무","🔁"]];   /* 기타 삭제(2026-12-01) */
 /* 2026-12-01 영업2팀: 매체별로 이 낱말이 든 일정만 — 백화점 팝업세팅·셋팅·오픈·온라인 특가진행 · 홈쇼핑 녹화·방송·live · 코스트코 미팅 */
 var MEDIA_KW={"백화점":/세팅|셋팅|오픈|온라인\s*특가/,"홈쇼핑":/녹화|방송|live|라이브/i,"코스트코":/미팅/};
 function mediaOf(t){
@@ -43650,22 +43674,22 @@ function mediaOf(t){
 }
 function nextMonth(M){var a=new Date(M.y,M.m,1),b=new Date(M.y,M.m+1,0);return {a:ymd(a),b:ymd(b),label:a.getFullYear()+"년 "+(a.getMonth()+1)+"월"};}
 function mediaGroups(a,b,withRoutine){
-  var by={};calIn(a,b).forEach(function(e){if(e.routine&&!withRoutine)return;if(!mediaPass(e.t))return;var m=mediaOf(e.t);(by[m]=by[m]||[]).push(e);});return by;
+  var by={};calIn(a,b).forEach(function(e){if(!mediaPass(e.t,e.routine))return;var m=mediaOf(e.t);if(m==="기타")m="미팅·반복 업무";(by[m]=by[m]||[]).push(e);});return by;
 }
 function mediaBox(a,b){
   if(S.calSt==="load"||S.calSt==="idle")return '<div style="font-size:13px;color:#5b6675">공유캘린더 불러오는 중…</div>';
   if(S.calSt==="err")return '<div style="font-size:13px;color:#dc2626">'+esc(S.calErr)+'</div>';
-  var by=mediaGroups(a,b,S.showRoutine),nR=calIn(a,b).filter(function(e){return e.routine;}).length,nD=calIn(a,b,null,true).filter(function(e){return e.del;}).length;
+  var by=mediaGroups(a,b),nD=calIn(a,b,null,true).filter(function(e){return e.del;}).length;
   var h=MEDIA.filter(function(m){return by[m[0]];}).map(function(m){
     return '<div style="display:flex;gap:10px;padding:6px 0;border-bottom:1px dashed #e5e7eb"><b style="flex:none;width:118px;font-size:13px;color:#111827">'+m[1]+' '+esc(m[0])+' <span style="color:#5b6675;font-weight:600">'+by[m[0]].length+'</span></b><div style="font-size:13px;line-height:1.6;color:#111827;flex:1">'
       +by[m[0]].map(function(e){return '<div class="wkm-it" data-k="'+e.k+'" style="font-weight:'+(e.b?800:400)+'"><span style="color:#5b6675;display:inline-block;min-width:66px">'+mdw(e.d)+'</span>'+(e.done?'✓ ':'')+esc(e.t)+'<button type="button" class="wkm-x" title="이 줄 삭제(팀 전체)" onclick="wkmMark([\''+e.k+'\'],\'d\',true)">×</button></div>';}).join("")+'</div></div>';}).join("");
   if(!h)h='<div style="font-size:13px;color:#5b6675">이 기간 일정 없음</div>';
-  return '<div class="wkm-cal">'+h+'</div><div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><button '+BTN.replace("13px","12px")+' onclick="wkmSet(\'routine\')">'+(S.showRoutine?"반복 업무 숨기기":"반복 업무 "+nR+"건 보기")+'</button>'
+  return '<div class="wkm-cal">'+h+'</div><div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center">'
     +(nD?'<button '+BTN.replace("13px","12px")+' onclick="wkmUndel(\''+a+'\',\''+b+'\')">삭제한 '+nD+'줄 되돌리기</button>':'')
     +'<span style="font-size:12px;color:#111827">끌어 고르면 진하게(다시 고르면 해제) · 줄 끝 ×로 삭제 · 팀 공유</span></div>';
 }
 function mediaText(a,b){
-  var by=mediaGroups(a,b,false);
+  var by=mediaGroups(a,b);
   return MEDIA.filter(function(m){return by[m[0]];}).map(function(m){return "["+m[0]+"]\n"+by[m[0]].map(function(e){return "- "+md(e.d)+" "+e.t;}).join("\n");}).join("\n")||"- 일정 없음";
 }
 window.wkmMark=function(keys,f,val){
