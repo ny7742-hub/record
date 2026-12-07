@@ -2062,7 +2062,7 @@ label{font-size:14px!important}
       <button onclick="cdCostAll()" class="bs" style="padding:5px 12px;font-size:12px" title="상품명으로 상품데이터의 사전원가를 찾아 원가(원/개) 칸을 바꿉니다 — 코스트코 세트 상품은 ÷구성수량, 바꾸기 전에 확인 창">🔄 사전원가 가져오기</button>
       <button onclick="cdExport()" class="bs" style="padding:5px 12px;font-size:12px">📥 엑셀</button>
       <button onclick="cdReset()" class="bs" style="padding:5px 12px;font-size:12px" title="중우산·600AIR 기본값으로 되돌립니다(지금 입력값은 지워집니다)">↩ 기본값</button>
-      <span style="font-size:11px;color:#5b6675" title="판매가·원가(사전원가)는 VAT 포함으로 적고 계산할 때 ÷1.1 · 나머지 금액은 VAT 별도 · 입고비 = 판매가÷1.1×4% · 쿠폰비용 비우면 판매가÷1.1×10% · 원가·스트랩 × 구성수량 · 수수료(원) = 판매가×수수료율÷1.1(비우면 기본 수수료율) · 미정값은 비워 두기">판매가·원가 <b>VAT 포함</b> · 나머지 <b>VAT 별도</b> · 입고비 4%·쿠폰 10% 자동 ⓘ</span>
+      <span style="font-size:11px;color:#5b6675" title="판매가·원가(사전원가)는 VAT 포함으로 적고 계산할 때 ÷1.1 · 나머지 금액은 VAT 별도 · 입고비 = 판매가÷1.1×4% · 쿠폰비용 비우면 판매가÷1.1×10% · 원가·스트랩 × 구성수량 · 수수료(원) = 판매가×수수료율÷1.1(비우면 기본 수수료율) · 미정값은 비워 두기">판매가·원가 <b>VAT 포함</b> · <b>원가 계산 = 사전원가 ÷ 1.1 × 구성수량</b> · 나머지 <b>VAT 별도</b> · 입고비 4%·쿠폰 10% 자동 ⓘ</span>
     </div>
     <style>/* 직매입 표 입력칸 = 엑셀 셀처럼(2026-12-07 영업2팀 "입력할 때 엑셀처럼") — 고른 칸은 초록 2px 테두리 + 오른쪽 아래 작은 네모, 둥근 파란 테두리·그림자 없음.
        키로 옮겨 온 칸(준비)은 글자 파란 선택·커서를 숨기고, 치기 시작하면(data-cd-typed) 또는 F2·마우스(data-cd-edit)면 커서가 보인다 */
@@ -43695,6 +43695,57 @@ window.dlUndo=function(id){
     return fbDB.ref().update(up).then(function(){cache["pdf/"+id]=p;delete cache["prev/"+id];msg("되돌렸습니다");if(open===id){open=null;dlOpen(id);}});
   }).catch(function(e){msg(e&&e.message||e,true);});
 };
+})();
+</script>
+<!-- 표 안 입력칸은 모두 엑셀처럼(2026-12-07 영업2팀 "모든 입력은 직매입 이익계산처럼") — 고른 칸 초록 테두리·모서리 네모, 방향키·Enter로 옆/아래 칸, F2·마우스 = 칸 안에서 고치기.
+     표의 td 안 글자·숫자 입력칸이면 저절로 적용된다. 빼려면 표나 칸에 class="xl-off". 직매입(#cdWrap)은 자기 cdKey를 쓴다. 키 처리 속성(onkeydown 등)·list가 있는 칸은 키만 건너뛴다. -->
+<style>
+td :is(input:not([type]),input[type=text],input[type=number],input[type=tel]):not(.xl-off,.xl-off *,#cdWrap *){border:none!important;border-radius:0!important;box-shadow:none!important;background-color:transparent!important;outline:none!important}
+td :is(input:not([type]),input[type=text],input[type=number],input[type=tel]):not(.xl-off,.xl-off *,#cdWrap *)::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+td:not(:has(td)):has(:is(input:not([type]),input[type=text],input[type=number],input[type=tel]):not(.xl-off,.xl-off *,#cdWrap *):focus){outline:2px solid #107c41!important;outline-offset:-2px;background:#fff linear-gradient(#107c41,#107c41) no-repeat right 0 bottom 0/5px 5px!important}
+td :is(input:not([type]),input[type=text],input[type=number],input[type=tel]):not(.xl-off,.xl-off *,#cdWrap *):focus:not([data-xl-edit="1"]):not([data-xl-typed="1"]){caret-color:transparent}
+td :is(input:not([type]),input[type=text],input[type=number],input[type=tel]):not(.xl-off,.xl-off *,#cdWrap *):not([data-xl-edit="1"]):not([data-xl-typed="1"])::selection{background:transparent;color:inherit}
+</style>
+<script>
+(function(){
+function isX(el){
+  if(!el||el.tagName!=="INPUT"||!/^(text|number|tel|)$/i.test(el.getAttribute("type")||""))return false;
+  return !!el.closest("td")&&!el.closest(".xl-off,#cdWrap");
+}
+function cellIn(td){
+  if(!td)return null;
+  var a=td.querySelectorAll("input");
+  for(var j=0;j<a.length;j++){var x=a[j];if(isX(x)&&!x.disabled&&!x.readOnly&&x.offsetParent!==null&&x.closest("td")===td)return x;}
+  return null;
+}
+document.addEventListener("mousedown",function(ev){if(isX(ev.target))ev.target.dataset.xlEdit="1";},true);
+document.addEventListener("input",function(ev){if(isX(ev.target))ev.target.dataset.xlTyped="1";},true);
+document.addEventListener("focusout",function(ev){if(isX(ev.target)){ev.target.dataset.xlEdit="";ev.target.dataset.xlTyped="";}},true);
+document.addEventListener("keydown",function(ev){
+  var el=ev.target;
+  if(ev.defaultPrevented||ev.altKey||ev.ctrlKey||ev.metaKey||!isX(el))return;
+  if(el.hasAttribute("onkeydown")||el.hasAttribute("onkeypress")||el.hasAttribute("onkeyup")||el.hasAttribute("list"))return;
+  var comp=ev.isComposing||ev.keyCode===229,K=ev.key==="Process"||ev.key==="Unidentified"||comp?(ev.code==="NumpadEnter"?"Enter":ev.code):ev.key;
+  if(K==="F2"){ev.preventDefault();el.dataset.xlEdit="1";try{var L=String(el.value||"").length;el.setSelectionRange(L,L);}catch(x){}return;}
+  if(K==="Escape"){if(el.dataset.xlEdit==="1"){el.dataset.xlEdit="";try{el.select();}catch(x){}}return;}
+  var td=el.closest("td"),tr=td.parentElement,tb=tr&&tr.closest("table");if(!tb)return;
+  var num=(el.getAttribute("type")||"").toLowerCase()==="number",edit=el.dataset.xlEdit==="1",t=null;
+  var s=null,e=null,len=String(el.value||"").length;try{s=el.selectionStart;e=el.selectionEnd;}catch(x){}
+  if(K==="ArrowDown"||K==="ArrowUp"||K==="Enter"){
+    var d=(K==="ArrowUp"||(K==="Enter"&&ev.shiftKey))?-1:1,rows=tb.rows,ri=[].indexOf.call(rows,tr),ci=td.cellIndex;
+    for(var r=ri+d,n=0;r>=0&&r<rows.length&&n<60;r+=d,n++){var c=rows[r].cells[ci];if(c&&c.closest("table")===tb&&(t=cellIn(c)))break;}
+    if(!t){if(num&&K!=="Enter")ev.preventDefault();return;}   /* 아래(위)에 칸이 없으면 Enter는 원래대로 */
+  }else if(K==="ArrowLeft"||K==="ArrowRight"){
+    if(comp)return;
+    if(edit){if(num||s===null)return;if(K==="ArrowLeft"&&!(s===0&&e===0))return;if(K==="ArrowRight"&&!(s===len&&e===len))return;}
+    var dd=K==="ArrowLeft"?-1:1;
+    for(var k=td.cellIndex+dd;k>=0&&k<tr.cells.length;k+=dd){if((t=cellIn(tr.cells[k])))break;}
+    if(!t)return;
+  }else return;
+  if(!comp)ev.preventDefault();
+  var go=function(){t.focus();t.dataset.xlEdit="";t.dataset.xlTyped="";try{t.select();}catch(x){}};
+  if(comp)setTimeout(go,0);else go();   /* 한글 조합 중이면 조합이 끝난 뒤 옮긴다 */
+});
 })();
 </script>
 </body>
