@@ -2059,6 +2059,7 @@ label{font-size:14px!important}
       <div class="sec-title" style="margin:0;font-size:13px">📦 코스트코 직매입 이익계산</div>
       <label style="font-size:12px;color:#1b6e82;font-weight:600" title="줄마다 수수료율 칸이 비어 있으면 이 값을 씁니다. 새 행에는 이 값이 들어갑니다">기본 수수료율(%) <input type="number" id="cdFee" step="0.1" oninput="cdSet('fee',this.value)" onchange="saveCd()" style="width:60px;font-size:12px;padding:4px 8px;text-align:right"></label>
       <button onclick="cdAddRow()" class="bg" style="padding:5px 12px;font-size:12px">+ 행 추가</button>
+      <button onclick="cdCostAll()" class="bs" style="padding:5px 12px;font-size:12px" title="상품명으로 상품데이터의 사전원가를 찾아 원가(원/개) 칸을 바꿉니다 — 코스트코 세트 상품은 ÷구성수량, 바꾸기 전에 확인 창">🔄 사전원가 가져오기</button>
       <button onclick="cdExport()" class="bs" style="padding:5px 12px;font-size:12px">📥 엑셀</button>
       <button onclick="cdReset()" class="bs" style="padding:5px 12px;font-size:12px" title="중우산·600AIR 기본값으로 되돌립니다(지금 입력값은 지워집니다)">↩ 기본값</button>
       <span style="font-size:11px;color:#5b6675">직매입 — <b>판매가만 VAT 포함</b>이고, 나머지 금액과 공급가·총원가·이익금은 모두 <b>VAT 별도</b>입니다. 입고비는 <b>부가세를 뺀 판매가의 4%</b>로 자동 계산합니다. 원가·스트랩은 <b>구성수량</b>만큼 곱합니다(600AIR=2개세트). <b>수수료율은 상품(줄)마다</b> 넣으면 수수료(원) = 판매가 × 수수료율 ÷ 1.1로 자동 계산합니다(비우면 기본 수수료율). 미정값은 비워 두세요.</span>
@@ -26406,7 +26407,7 @@ function cdRender(){
   });
   h+='</tbody></table>';
   wrap.innerHTML=h;
-  cdDB.rows.forEach(function(r,i){_cdPaint(i);});
+  cdDB.rows.forEach(function(r,i){_cdPaint(i);if(r.name&&typeof _cpMarkHit==="function")_cpMarkHit(document.getElementById("cdi_"+i+"_name"),_cdFind(r.name));});   /* 상품데이터에서 찾음 = 초록 · 여러 개 = 노랑 */
 }
 /* 천단위 콤마 — 판매가·원가 등 금액 칸에서 입력하면 자동으로 콤마가 붙는다(소수점은 유지). _cdN이 콤마를 지워 계산한다 */
 function _cdFmt(v){v=String(v==null?"":v).replace(/,/g,"");if(v==="")return "";var neg=v.charAt(0)==="-";v=v.replace(/[^\d.]/g,"");if(v==="")return neg?"-":"";var p=v.split(".");p[0]=p[0].replace(/\B(?=(\d{3})+(?!\d))/g,",");return (neg?"-":"")+p.join(".");}
@@ -26414,7 +26415,46 @@ function _cdMoney(k){for(var i=0;i<CD_COLS.length;i++){if(CD_COLS[i].k===k)retur
 function cdInput(i,k,v){var r=cdDB.rows[i];if(!r)return;
   if(_cdMoney(k)){var raw=String(v).replace(/,/g,"");r[k]=raw;var el=document.getElementById("cdi_"+i+"_"+k);if(el){el.value=_cdFmt(raw);try{el.setSelectionRange(el.value.length,el.value.length);}catch(e){}}}
   else r[k]=String(v);
+  if(k==="name"||k==="qty")_cdAutoCost(i,false);   /* 상품명·구성수량을 바꾸면 사전원가로 원가 채움(직접 적은 원가는 그대로) */
   _cdPaint(i);}
+/* 원가 = 상품데이터 사전원가(2026-12-07 영업2팀 "원가를 사전원가에서") — 상품명으로 상품데이터(DB)를 찾는다(간단 마진계산 _cpProducts와 같은 묶음).
+   사전원가는 VAT 별도 그대로(÷1.1 안 함). 코스트코 상품(이름에 Parasol·코스트코, 또는 CC_PDF_CODE_MAP 상품코드)은 사전원가가 세트 1건 값이라 ÷구성수량 = 개당.
+   이름에 '코스트코'가 있으면 그 낱말은 빼고 찾고, 여러 개 걸리면 코스트코 상품만 남긴다(600AIR → GLM90Z9Z 세트 19,604 ÷ 2). 못 찾거나 여러 개면 원가를 건드리지 않는다 */
+function _cdIsCc(p){if(!p)return false;if(/Parasol|코스트코/i.test(p.name||""))return true;if(typeof CC_PDF_CODE_MAP!=="undefined")for(var k in CC_PDF_CODE_MAP){if(CC_PDF_CODE_MAP[k].base===p.code)return true;}return false;}
+function _cdFind(name){
+  name=String(name||"").trim();if(!name||typeof _cpProducts!=="function")return null;
+  var wantCc=/코스트코/.test(name),key=_cpNameKey(name.replace(/코스트코/g," "));if(!key)return null;
+  var flat=key.replace(/\s/g,""),toks=key.replace(/\s/g," ").split(" ").filter(Boolean);
+  var hit=_cpProducts().list.filter(function(p){return toks.every(function(t){return p.flat.indexOf(t)>=0;});});
+  if(hit.length>1||wantCc){var cc=hit.filter(_cdIsCc);if(cc.length)hit=cc;}
+  if(hit.length>1){var ex=hit.filter(function(p){return p.flat===flat;});if(ex.length)hit=ex;}
+  if(hit.length>1&&hit.every(function(p){return p.cost===hit[0].cost&&p.key===hit[0].key;}))hit=[hit[0]];
+  if(hit.length>1)return {many:hit.length};
+  var p=hit[0],fb=false;
+  if(!p&&typeof _cpFindProduct==="function"){p=_cpFindProduct(name);fb=true;}   /* 코스트코 상품등록부 이름(장우산 850 등)으로 한 번 더 */
+  if(!p||p.many||p.code===undefined)return p&&p.many?{many:p.many}:null;
+  var cost=p.cost;if(fb&&!_cdN(cost)&&typeof _mgCostByCcCode==="function")cost=_mgCostByCcCode(p.code);   /* 코스트코 코드 → 자사 상품코드 → 사전원가 */
+  return {code:p.code,name:p.name,tag:p.tag,cost:cost,cc:_cdIsCc(p)};   /* 세트 나누기는 상품데이터 이름이 코스트코 상품일 때만 */
+}
+function _cdWonOf(f,r){var c=_cdN(f&&f.cost);if(!(c>0))return "";var q=f.cc?(_cdN(r.qty)||1):1;return String(Math.round(c/q));}
+/* force = 직접 적은 원가도 덮기(🔄 사전원가 가져오기). 아니면 빈 칸·자동으로 넣은 값만 바꾼다(_cpAutoSet) */
+function _cdAutoCost(i,force){
+  var r=cdDB.rows[i];if(!r)return false;var f=_cdFind(r.name),w=f&&!f.many?_cdWonOf(f,r):"";
+  var nel=document.getElementById("cdi_"+i+"_name");if(nel&&typeof _cpMarkHit==="function")_cpMarkHit(nel,f);
+  if(!w)return false;
+  var ok=false;if(force){r.won=w;r.auto=r.auto||{};r.auto.won=w;ok=true;}else ok=_cpAutoSet(r,"won",w);
+  if(ok){var el=document.getElementById("cdi_"+i+"_won");if(el&&document.activeElement!==el)el.value=_cdFmt(w);_cdPaint(i);}
+  return ok;
+}
+function cdCostAll(){
+  if(typeof DB==="undefined"||!DB.length){alert("상품데이터가 아직 안 불러와졌습니다.");return;}
+  var plan=cdDB.rows.map(function(r,i){var f=_cdFind(r.name),w=f&&!f.many?_cdWonOf(f,r):"";return {i:i,r:r,f:f,w:w};});
+  var ch=plan.filter(function(x){return x.w&&x.w!==String(x.r.won||"").replace(/,/g,"");}),miss=plan.filter(function(x){return !x.w;});
+  if(!ch.length){alert("바꿀 원가가 없습니다."+(miss.length?"\n\n사전원가를 못 찾은 줄: "+miss.map(function(x){return x.r.name||"(이름 없음)";}).join(", "):""));cdDB.rows.forEach(function(r,i){_cdAutoCost(i,false);});return;}
+  if(!confirm("원가(원/개)를 상품데이터 사전원가로 바꿉니다.\n\n"+ch.map(function(x){return "· "+x.r.name+": "+(_cdFmt(x.r.won)||"빈칸")+" → "+_cdFmt(x.w)+(x.f.cc&&(_cdN(x.r.qty)||1)>1?" (세트 "+_cdFmt(x.f.cost)+" ÷ "+_cdN(x.r.qty)+"개)":"");}).join("\n")
+    +(miss.length?"\n\n못 찾은 줄(그대로 둠): "+miss.map(function(x){return x.r.name||"(이름 없음)";}).join(", "):"")+"\n\n바꿀까요?"))return;
+  ch.forEach(function(x){_cdAutoCost(x.i,true);});saveCd();cdRender();
+}
 /* 방향키·엔터로 칸 이동(2026-12-07 영업2팀) — ↑↓ 위아래 줄, ←→ 글자 맨 앞/끝(또는 전체 선택)에서 옆 입력칸(계산 칸은 건너뜀),
    Enter = 아래 줄(Shift+Enter 위 줄, 마지막 줄이면 칸에서 빠져나와 저장). 한글 조합 중에는 움직이지 않는다 */
 function cdKey(ev,i,k){
