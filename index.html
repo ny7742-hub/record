@@ -11152,7 +11152,9 @@ function _a2StepTiles(box){
   var base=box.id||("a2c"+[].indexOf.call(document.querySelectorAll(".a2-card"),box));
   var e=_escX,first=-1,L=rows.map(function(el,i){
     var st=el.getAttribute("data-a2st")||"",t=String(el.getAttribute("data-a2t")||"").trim(),m=/^([①-⑨])\s*(.*)$/.exec(t),n=m?m[1]:String(i+1),ttl=(m?m[2]:t).replace(/\s*[—(].*$/,"").trim()||t;
-    var body=el.children[1],tx=body?String(body.textContent||"").replace(/\s+/g," ").trim():"";
+    /* 칸 글은 짧게(2026-12-07 영업2팀 "박스안에 글자가 다 안보입니다 · 간략하게 쉽게") — 표·입력칸·단추 글은 빼고 앞 두 토막만 */
+    var body=el.children[1],tx="";if(body){var cl=body.cloneNode(true);[].forEach.call(cl.querySelectorAll("table,input,select,textarea,button,details,style,script"),function(z){z.remove();});
+      tx=(el.getAttribute("data-a2s")||String(cl.textContent||"")).replace(/\s+/g," ").trim().split(/\s*[·—]\s*/).filter(Boolean).slice(0,2).join(" · ");}
     var btn=body?(body.querySelector("button.whs-blink:not([disabled])")||body.querySelector("button.a2-btn:not(.sub):not([disabled])")):null;
     var k=st==="ok"||st==="skip"?"done":st==="bad"?"bad":(st==="run"||st==="wait"||st==="warn")?"on":"todo";
     if(first<0&&k!=="done"){first=i;   /* 안 끝난 첫 단계에 그 줄 단추가 없으면 칸 위쪽의 깜빡이는 단추(예: 백화점몰 [📥 ① 파일 받기])를 가져온다 */
@@ -11160,8 +11162,9 @@ function _a2StepTiles(box){
       if(!btn&&/Steps$/.test(box.id||"")){var mb=document.getElementById(box.id.replace(/Steps$/,"Btn"));if(mb&&!mb.disabled&&!/⏳/.test(mb.textContent))btn=mb;}}   /* 백화점몰 판매등록: 칸 위 큰 단추(#wdsBtn) */
     var b=st==="ok"?{p:100,t:"완료"}:st==="skip"?{p:100,t:"할 것 없음"}:st==="run"?{p:50,t:"진행 중"}:st==="bad"?{p:60,t:"멈춤"}:st==="wait"?{p:0,t:"내 차례"}:st==="warn"?{p:0,t:"확인 필요"}:{p:0,t:"대기"};
     var id=el.id||(base+"_s"+i);el.id=id;
+    if(btn){var bc=btn.cloneNode(true),bt=String(bc.textContent||"").replace(/\s+/g," ").trim();if(bt.length>22){bc.title=bt;bc.textContent=bt.replace(/\s*\(.*$/,"").slice(0,22)+(/\(/.test(bt)?"":"…");}btn=bc;}   /* 단추 글도 짧게 — 전체는 마우스 올리면 */
     var u=(btn?btn.outerHTML.replace(/\sid="[^"]*"/,""):"")+'<button class="bs cc-step-b" onclick="var r=document.getElementById(\''+id+'\');if(r){r.scrollIntoView({behavior:\'smooth\',block:\'center\'});r.style.outline=\'3px solid #f59e0b\';setTimeout(function(){r.style.outline=\'\';},1600);}" title="아래 자세한 줄로">↓ 자세히</button>';
-    return {n:n,t:e(ttl),k:k,a:st,s:e(tx.length>70?tx.slice(0,70)+"…":tx),b:b,u:u};
+    return {n:n,t:e(ttl),k:k,a:st,s:e(tx.length>34?tx.slice(0,34)+"…":tx),b:b,u:u};
   });
   var cols=L.length<=4?'repeat('+L.length+',minmax(0,1fr))':'repeat(auto-fit,minmax(140px,1fr))';
   /* 칸 모양은 홈쇼핑 _whsTiles와 같게(그 함수는 홈쇼핑 칸 전용이라 따로 둔다). 번호는 data-n(::before)이라 글자로 읽히지 않는다 — 상황판에 '1반품…'으로 붙지 않게 */
@@ -13500,7 +13503,7 @@ function _drWs(day,store){var W=(wssalesDays||{})[day+"|백화점"];if(!W||!W.rs
 function _drTodo(){return (_dr.rows||[]).filter(function(x){return !drRetLog[x.key];});}   /* 아직 세매에 안 올린 줄(대기 줄 포함 — 등록 가능 여부는 _drX(x).why) */
 /* 판매일보 53칸 한 줄(세매가 받는 모양) — 판매일자 YYYY-MM-DD · 매장구분 백화점 · 영수증번호 0002 · 판매구분 반품 · 수량 − · 금액 − */
 function _drCells(x,by,stamp){var V=_drVal(x),X=V.X,p=V.p,q=-X.qty,unit=V.price,amt=unit*q,tag=_drNum(p[10])||unit,cost=_drNum(p[12]),S=DR_STORE[x.store];
-  return {'판매일자':X.inD,'매장구분':'백화점','매장코드':S.c,'매장명':S.n,'영수증번호':'0002','기획구분':'정상','판매유형':'정상판매',
+  return {'판매일자':X.inD,'매장구분':'백화점','매장코드':S.c,'매장명':S.n,'영수증번호':_a2rWsReceipt(x),'기획구분':'정상','판매유형':'정상판매',
     '상품코드':String(p[1]||"").trim(),'상품명':String(p[2]||""),'칼라':String(p[3]||"").trim(),'칼라명':String(p[4]||""),'사이즈':String(p[5]||"X"),'사이즈명':String(p[6]||"ONE SIZE"),
     '자사바코드':V.code,'판매구분':'반품','매출구분':'현금','TAG가':tag,'사전원가':cost,'평균원가':cost,'현재가':tag,'판매예정단가':tag,'판매수량':q,
     '할인(T.실)%':tag?Math.round((1-unit/tag)*10000)/100:0,'에누리':0,'마일리지':0,'상품권':0,'즉시환급':0,'판매단가':unit,'판매금액':amt,'실판매금액':amt,
@@ -13527,7 +13530,10 @@ function drWsGo(){
   var now=new Date(),p2=function(n){return (n<10?"0":"")+n;},stamp=now.getFullYear()+"-"+p2(now.getMonth()+1)+"-"+p2(now.getDate())+" "+p2(now.getHours())+":"+p2(now.getMinutes())+":"+p2(now.getSeconds()),by=_saipMe()||"";
   var id="drw"+Date.now().toString(36);
   var rows=L.map(function(x){return {key:x.key,prod:x.prod,ord:x.ord||"",cells:_drCells(x,by,stamp)};});
-  fbDB.ref("ws/drWsJob/"+id).set(JSON.stringify({id:id,by:by,at:now.toISOString(),rows:rows})).then(function(){
+  /* held(2026-12-07 영업2팀 — 같은 날·상품·칼라·금액 반품이 2개면 두 번째가 세매에서 빠졌다): 이미 세매에 올린 줄(drRetLog)의 열쇠 — 자동화 PC가 세매 반품 수에서 먼저 빼고 견준다(같은 반품을 '이미 있음'으로 잘못 보지 않게) */
+  var dys={};rows.forEach(function(r){dys[r.cells['판매일자']]=1;});
+  var held=(_dr.rows||[]).filter(function(x){return drRetLog[x.key]&&_drVal(x).ok&&DR_STORE[x.store];}).map(function(x){var c=_drCells(x,by,stamp);return dys[c['판매일자']]?[c['판매일자'],c['매장명'],String(c['상품코드']||"").toUpperCase(),String(c['칼라명']||"").replace(/\s/g,""),Math.round(+c['실판매금액']||0)].join("|"):"";}).filter(Boolean);
+  fbDB.ref("ws/drWsJob/"+id).set(JSON.stringify({id:id,by:by,at:now.toISOString(),rows:rows,held:held})).then(function(){
     _saipReqSet("drw",{id:id,by:by,at:new Date().toISOString(),state:"요청",n:rows.length});drRender(true);
     if(!_saipWatchOk())alert("요청을 남겼습니다.\n\n다만 자동화 PC 신호가 없습니다. 켜지면 이어서 등록합니다.");
   }).catch(function(e){alert("팀 공유에 올리지 못했습니다: "+e.message);});
