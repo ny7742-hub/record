@@ -13019,6 +13019,7 @@ function _a2rEcRetPlan(k){
   return {todo:todo,skip:skip};
 }
 function a2rEcRetBulkGo(k){
+  if(A2R_EC_CHECKONLY[k]){alert(A2R_EC_RET_LAB[k]+" 반품은 이카운트에 넣지 않습니다 — 등록 여부만 확인합니다.");return;}
   var LB=A2R_EC_RET_LAB[k]+" 반품",P=_a2rEcRetPlan(k);
   if(!P.todo.length){alert("이카운트에 넣을 "+LB+"이 없습니다 — 모두 이카운트에 있거나 넣을 수 없는 줄입니다."+(P.skip.length?"\n\n못 넣는 것:\n · "+P.skip.join("\n · "):""));return;}
   var cur=(saipReq||{}).es;
@@ -13037,6 +13038,7 @@ function a2rEcRetBulkGo(k){
   if(!_saipWatchOk())alert("요청을 남겼습니다.\n\n다만 자동화 PC 신호가 없습니다. 켜지면 이어서 넣습니다.");
 }
 function _a2rEcRetBtn(k){
+  if(A2R_EC_CHECKONLY[k])return "";
   var P;try{P=_a2rEcRetPlan(k);}catch(e){return "";}
   var act=_saipReqActive((saipReq||{}).es),R=(saipReq||{}).es,mine=R&&R.a2r===k&&R.bulk;
   var st=mine&&act?'<span style="font-size:12px;color:#1d4ed8;font-weight:700">⏳ 이카운트 반품 등록 '+_escX(String(R.progress||R.state||"").slice(0,60))+'</span>':mine&&R.state==="실패"?'<span style="font-size:12px;color:#b91c1c;font-weight:700">이카운트 반품 등록 실패 — '+_escX(String(R.error||"").slice(0,80))+'</span>':'';
@@ -13047,13 +13049,16 @@ function _a2rEcRetBtn(k){
 function _drEcRow(gate){
   var P;try{P=_a2rEcRetPlan("dr");}catch(e){return _a2rRow("⑤","이카운트 반품 등록","",'<span style="color:#b91c1c">계산 오류: '+_escX(e.message)+'</span>');}
   var R=(saipReq||{}).es,mine=R&&R.a2r==="dr"&&R.bulk,act=mine&&_saipReqActive(R),s="",b="";
+  var co=!!A2R_EC_CHECKONLY.dr;   /* 확인만(2026-12-07) — 없는 곳은 알려 주기만, 단계는 ➖(내 차례 아님) */
   if(act){s="run";b="⏳ "+_escX(String(R.progress||R.state||"").replace(/^▷\s*/,"").slice(0,80));}
+  else if(co&&P.todo.length){s="skip";b='<span style="color:#5b6675">이카운트에 반품 전표가 없는 날·매장 '+P.todo.length+'곳 — 확인만(이카운트에 넣지 않음): '+_escX(P.todo.map(function(t){return t.lab;}).join(", "))+'</span>';}
+  else if(co&&P.skip.length){s="skip";b='<span style="color:#5b6675">'+_escX(P.skip.join(" · "))+' — 확인만</span>';}
   else if(P.todo.length){s="wait";b=(mine&&R.state==="실패"?'<span style="color:#b91c1c">'+_escX(R.error||"실패")+'</span><br>':'')+'이카운트에 반품 전표가 없는 날·매장 '+P.todo.length+'곳 — '+_escX(P.todo.map(function(t){return t.lab;}).join(", "))+'<div style="margin-top:5px">'+_a2rEcRetBtn("dr")+'</div>';}
   else if(P.skip.length){s="warn";b='<span style="color:#b45309">'+_escX(P.skip.join(" · "))+'</span>';}
-  else{s="ok";b='<span style="color:#047857">이카운트에 넣을 반품 없음(모두 있음)</span>';}
-  if(P.skip.length&&P.todo.length)b+='<div style="color:#b45309;font-size:12px">못 넣는 것: '+_escX(P.skip.join(" · "))+'</div>';
+  else{s="ok";b='<span style="color:#047857">'+(co?'이카운트에 모두 있음':'이카운트에 넣을 반품 없음(모두 있음)')+'</span>';}
+  if(!co&&P.skip.length&&P.todo.length)b+='<div style="color:#b45309;font-size:12px">못 넣는 것: '+_escX(P.skip.join(" · "))+'</div>';
   if(gate){var g=gate("⑤",s,b);s=g[0];b=g[1];}
-  return _a2rRow("⑤","이카운트 반품 등록 (세매와 따로 · 저장 직전 중복 검사)",s,b);
+  return _a2rRow("⑤",co?"이카운트 반품 확인 (확인만 · 넣지 않음)":"이카운트 반품 등록 (세매와 따로 · 저장 직전 중복 검사)",s,b);
 }
 /* 요청 진행·결과 한 줄(⑤⑥) */
 function _a2rReqLine(kind,k,day){
@@ -13206,7 +13211,7 @@ function _a2rSaip(k,dv,pct){   /* pct = 날짜별 % 계산용(_a2rDayPct) — �
   if(dv)return {inner:inner,need:need,lab:lab,L:L,act:act,it:it,canReg:canReg};
   return _a2rCard(k,false,inner,btns);
 }
-var A2R_EC_CHECKONLY={cr:1,hr:1};
+var A2R_EC_CHECKONLY={cr:1,hr:1,dr:1};   /* 백화점몰 반품도 확인만(2026-12-07 영업2팀 "이카운트는 등록여부만 확인" — ⑤ 등록 단추 뺌) */
 /* 홈쇼핑 반품 이카운트 등록 보류(2026-11-23 영업2팀 "보류 해주세요") — 등록 단추를 빼고 확인만. 다시 하려면 hr를 두 곳에서 지운다 */
 var A2R_EC_HOLD={hr:1};
 /* ② 미리보기 표(2026-11-23 영업2팀 "미리보기에서 홈쇼핑사, 상품, 금액 보이게") — 자동화 PC 미리보기 결과 줄(rows) + 처리보류 줄(holdRows) */
