@@ -4193,6 +4193,9 @@ function fbListen(){
   apply("ws/epStatus","epStatus",function(d){if(d&&typeof d==="object")epStatus=d;},function(){if(typeof epRender==="function")epRender();});
   apply("ws/epDel","epDel",function(d){epDel=d&&typeof d==="object"?d:{};},function(){if(typeof epRender==="function")epRender();});
   apply("ws/epHist","epHist",function(d){epHist=d&&typeof d==="object"?d:{};},function(){if(typeof epRender==="function")epRender();});
+  /* 🏨 아난티 발주 메일(2026-12-07) — 자동화 PC ananti-mail.mjs가 쓴다 · 보낸 메일 기록은 자비스가 */
+  apply("ws/anMail","anMail",function(d){if(d&&typeof d==="object")anMail=d;},function(){if(typeof epAnMailApply==="function")epAnMailApply();});
+  apply("ws/anMailUsed","anMailUsed",function(d){anMailUsed=d&&typeof d==="object"?d:{};},function(){if(typeof epAnMailApply==="function")epAnMailApply();});
   /* 매장 수령인·연락처·주소 직접 입력(2026-11-17) — ORDER_STORES에 덮어 쓴다(수기발주·매장 발주·백화점 발주 도매발주서가 같이 씀) */
   apply("ws/ordStoreInfo","ordStoreInfo",function(d){if(d&&typeof d==="object"){ordStoreInfo=d;_ordStoreApplyInfo();}},function(){if(typeof epRender==="function")epRender();});
   apply("ws/portalLogin","portalLogin",
@@ -9879,8 +9882,10 @@ function epAddRender(){
     +'<label id="epAnDropBox" title="눌러서 파일을 골라도 됩니다" style="flex:1;min-width:260px;display:flex;align-items:center;justify-content:center;gap:6px;padding:9px 12px;border:2px dashed #0284c7;border-radius:8px;background:#fff;color:#0369a1;font-size:13px;font-weight:800;cursor:pointer;margin:0">'
     +'<span style="font-size:18px">📥</span><span id="epAnDropTxt">아난티 발주서 엑셀을 여기에 끌어다 놓으세요</span>'
     +'<input type="file" accept=".xlsx,.xls" style="display:none" onchange="epAnLoad(this)"></label>'
-    +'<span id="epAnMsg" style="flex-basis:100%;font-size:11.5px;color:#5b6675">아난티가 보낸 엑셀 — 바코드로 매칭해 이 도매발주서·발주 메일에 같이 나갑니다</span></div>';
+    +'<span id="epAnMsg" style="flex-basis:100%;font-size:11.5px;color:#5b6675">아난티가 보낸 엑셀 — 바코드로 매칭해 이 도매발주서·발주 메일에 같이 나갑니다</span>'
+    +'<div id="epAnMailBox" class="xl-off" style="flex-basis:100%;font-size:12px;background:#fff;border:1px solid #bae6fd;border-radius:6px;padding:5px 8px"></div></div>';
   sl.dataset.ready="1";
+  setTimeout(epAnMailApply,0);
 }
 function epAddItem(){
   var g=function(id){return document.getElementById(id);};
@@ -9924,22 +9929,25 @@ function epAnDrop(e){
   if(msg){msg.style.color="#5b6675";msg.textContent="읽는 중… "+f[0].name;}
   _anProcessFiles(f,function(fn){epAnMerge(fn);});
 }
-function epAnMerge(fn){
+function epAnMerge(fn,opt){
+  opt=opt||{};   /* opt.mail = 메일에서 저절로(epAnMailApply) — 묻지 않고(품목명 다른 줄은 주황), 매장은 파일·제목으로만 */
   var msg=document.getElementById("epAnMsg"),say=function(t,c){if(msg){msg.style.color=c||"#5b6675";msg.textContent=t;}};
-  var pick=(document.getElementById("epAnStore")||{}).value||"",sel=document.getElementById("anStore");
+  var pick=opt.mail?(opt.store||""):((document.getElementById("epAnStore")||{}).value||""),sel=document.getElementById("anStore");
+  if(!pick&&opt.mail&&sel&&!sel.value&&opt.hint)pick=_epAnGuessText(opt.hint);
   if(pick&&sel){sel.value=pick;try{anRenderTable();}catch(e){}}
-  if(!(sel&&sel.value)){say("⚠ 매장을 찾지 못해 넣지 않았습니다 — 왼쪽 칸에서 매장을 고르고 다시 올리세요","#c2410c");return;}
+  if(!(sel&&sel.value)){if(opt.mail)return {err:"매장 못 찾음"};say("⚠ 매장을 찾지 못해 넣지 않았습니다 — 왼쪽 칸에서 매장을 고르고 다시 올리세요","#c2410c");return;}
   var code=sel.value,st=_ordStoreByCode(code)||{};
   var add=anRows.filter(function(r){return r.checked&&(Number(r.qty)||0)>0;}).map(function(r){
     var sku=String(r.skuCode||"").trim();
     var o={id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),store:code,name:(r.prodName?(r.prodName+" "+(r.colorName||"")).trim():(r.short||r.itemName||"")),code:sku,qty:Number(r.qty)||0,an:true,anFile:fn,by:_saipMe()};
+    if(opt.mail)o.mailNo=String(opt.mail);
     if(!sku){o.noSku=true;o.src="아난티 "+(r.itemName||"")+(r.barcode?" · 바코드 "+r.barcode:"");}
     if(sku&&r.nameWarn)o.anWarn="아난티 품목명 '"+(r.short||r.itemName||"")+"' · 바코드 "+(r.barcode||"")+" → "+o.name+" ("+r.nameWarn+")";
     return o;
   });
-  if(!add.length){say("붙일 상품이 없습니다 (수량 0)","#b91c1c");return;}
+  if(!add.length){if(opt.mail)return {err:"수량 0"};say("붙일 상품이 없습니다 (수량 0)","#b91c1c");return;}
   var warnRows=anRows.filter(function(r){return r.checked&&(Number(r.qty)||0)>0&&r.skuCode&&r.nameWarn;});
-  if(warnRows.length&&!confirm("⚠ 아난티 품목명과 바코드 상품이 다른 줄이 "+warnRows.length+"줄 있습니다.\n\n"
+  if(warnRows.length&&!opt.mail&&!confirm("⚠ 아난티 품목명과 바코드 상품이 다른 줄이 "+warnRows.length+"줄 있습니다.\n\n"
       +warnRows.slice(0,12).map(function(r){return "· 아난티: "+(r.short||r.itemName)+" "+r.qty+"개\n   바코드 "+r.barcode+" → "+r.prodName+" "+r.colorName+" ["+r.skuCode+"]";}).join("\n")
       +"\n\n아난티에 어느 상품이 맞는지 확인해 주세요.\n[확인] 바코드 상품으로 그대로 넣기(주황 줄로 표시)\n[취소] 넣지 않기 — 🏨 아난티 발주 화면 표에서 자사코드를 고친 뒤 다시 올리세요")){
     say("⚠ 품목명·바코드 다른 줄 "+warnRows.length+"줄 — 넣지 않았습니다. 🏨 아난티 발주 화면에서 자사코드를 고친 뒤 다시 올리세요","#c2410c");return;
@@ -9952,6 +9960,107 @@ function epAnMerge(fn){
   say("✔ "+(st.name||code)+" "+add.length+"줄 · "+qty+"개 붙임"+(replaced?" (같은 파일 "+replaced+"줄 바꿈)":"")
     +(noSku?" · ❗바코드 못 찾은 "+noSku+"줄은 빨간 줄(빼거나 아난티 발주 화면에서 코드를 넣고 다시 올리세요)":"")
     +(warnRows.length?" · ⚠ 품목명·바코드 다른 "+warnRows.length+"줄은 주황 줄":"")+" · 거래명세서는 🏨 아난티 발주 화면 5단계",(noSku||warnRows.length)?"#b45309":"#047857");
+  return {store:code,name:st.name||code,lines:add.length,qty:qty,noSku:noSku,warn:warnRows.length};
+}
+/* ── 🏨 아난티 발주 메일 자동 가져오기(2026-12-07 영업2팀 "백화점 도매 발주에서 아난티는 메일에서 자동으로 가져오세요") ──
+   자동화 PC ananti-mail.mjs(saip-watch 5분마다 + 📥 발주 가져오기)가 하이웍스에서 아난티(@ananti.kr) 발주·리오더 메일 첨부를
+   ws/anMail(목록)·ws/anMailFile/{k}(첨부 b64)에 올린다 → 여기서 저절로 _anProcessFiles → epAnMerge(메일 표시 mailNo).
+   · 이 브라우저에서 한 번 처리한 메일은 다시 붙이지 않는다(localStorage epAnMailSeen) — ✕로 뺀 줄이 되살아나지 않게.
+   · 우리가 같은 제목으로 답장한 메일(replied)·(취소요청) 메일은 저절로 붙이지 않고 목록에 '넣기' 단추만.
+   · 그 줄이 발주 메일로 나가면 팀 공유 ws/anMailUsed[메일번호]에 남겨 다른 브라우저에서도 그 줄을 빼고 다시 붙이지 않는다. */
+var anMail=null,anMailUsed={},_epAnMailBusy=false;
+function _epAnSeen(){try{var d=JSON.parse(localStorage.getItem("epAnMailSeen")||"{}");return d&&typeof d==="object"?d:{};}catch(e){return {};}}
+function _epAnSeenSet(no,v){var d=_epAnSeen();d[no]=v;var ks=Object.keys(d);if(ks.length>80)ks.sort(function(a,b){return String((d[a]||{}).at).localeCompare(String((d[b]||{}).at));}).slice(0,ks.length-80).forEach(function(k){delete d[k];});try{localStorage.setItem("epAnMailSeen",JSON.stringify(d));}catch(e){}}
+function _epAnGuessText(t){
+  t=String(t||"").toLowerCase();if(typeof ANANTI_STORES==="undefined")return "";
+  var order=["ANT","ANV","ANC","ANG"];
+  for(var i=0;i<order.length;i++){var st=ANANTI_STORES.filter(function(s){return s.code===order[i];})[0];if(!st)continue;for(var j=0;j<st.kw.length;j++)if(t.indexOf(st.kw[j].toLowerCase())>=0)return st.code;}
+  return "";
+}
+function _epAnMailList(){return (anMail&&Array.isArray(anMail.mails))?anMail.mails:[];}
+/* 메일 첨부 하나를 받아 붙인다 → cb({ok,...}|{err}) */
+function _epAnMailOne(m,f,store,cb){
+  fbDB.ref("ws/anMailFile/"+f.k).once("value").then(function(snap){
+    var v=snap.val();if(typeof v==="string"){try{v=JSON.parse(v);}catch(e){v=null;}}
+    if(!v||!v.b64){cb({err:"첨부를 못 읽음"});return;}
+    var bin=atob(v.b64),u=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+    var file=new File([u],f.name,{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+    var oa=window.alert,said="",fin=false,end=function(r){if(fin)return;fin=true;window.alert=oa;cb(r);};
+    window.alert=function(t){said=String(t||"");};   /* 저절로 할 때는 경고 창 대신 목록에 이유를 적는다 */
+    var sel=document.getElementById("anStore");if(sel)sel.value="";
+    try{
+      _anProcessFiles([file],function(fn){var r;try{r=epAnMerge("메일 "+fn,{mail:m.no,store:store,hint:m.subject+" "+f.name});}catch(e){r={err:e.message};}end(r||{err:said||"붙이지 못함"});});
+    }catch(e){end({err:e.message});}
+    setTimeout(function(){end({err:said?said.split("\n")[0]:"파일을 읽지 못함"});},8000);
+  }).catch(function(e){cb({err:"첨부 받기 실패: "+(e&&e.message||e)});});
+}
+function epAnMailApply(){
+  if(_epAnMailBusy||!document.getElementById("epAnDrop")||typeof fbDB==="undefined"||!fbDB)return;
+  /* 다른 곳에서 이미 메일로 보낸 아난티 메일 줄은 뺀다 */
+  var used=anMailUsed||{},n0=_epExtra.length;
+  _epExtra=_epExtra.filter(function(r){return !(r.mailNo&&used[r.mailNo]);});
+  if(_epExtra.length!==n0){_epExtraSave();setTimeout(epRender,0);}
+  var seen=_epAnSeen();
+  var todo=_epAnMailList().filter(function(m){return m&&m.no&&!m.cancel&&!m.replied&&!used[m.no]&&!seen[m.no]&&(m.files||[]).some(function(f){return !f.big;});});
+  if(!todo.length){_epAnMailPaint();return;}
+  var m=todo[0],f=(m.files||[]).filter(function(x){return !x.big;})[0];
+  _epAnMailBusy=true;_epAnSeenSet(m.no,{at:new Date().toISOString(),st:"처리 중"});_epAnMailPaint();
+  _epAnMailOne(m,f,"",function(r){
+    _epAnMailBusy=false;
+    _epAnSeenSet(m.no,r&&!r.err?{at:new Date().toISOString(),st:"붙임",store:r.store,lines:r.lines,qty:r.qty,noSku:r.noSku,warn:r.warn}:{at:new Date().toISOString(),st:"못 붙임",err:(r&&r.err)||"?"});
+    var msg=document.getElementById("epAnMsg");
+    if(msg){msg.style.color=r&&!r.err?"#047857":"#c2410c";msg.textContent=r&&!r.err?"📧 메일에서 저절로 붙임 — "+(r.name||r.store)+" "+r.lines+"줄 "+r.qty+"개 ("+m.subject+")":"📧 메일 '"+m.subject+"' — 저절로 붙이지 못했습니다: "+((r&&r.err)||"?")+" · 아래 목록에서 매장을 고르고 넣기";}
+    setTimeout(epAnMailApply,300);   /* 다음 메일 */
+  });
+}
+/* 목록에서 손으로 넣기(답장한 메일·못 붙인 메일·다시 넣기) — 매장은 🏨 칸의 매장 칸(비우면 자동) */
+function epAnMailPut(no){
+  var m=_epAnMailList().filter(function(x){return String(x.no)===String(no);})[0];if(!m||_epAnMailBusy)return;
+  var f=(m.files||[]).filter(function(x){return !x.big;})[0];if(!f){alert("올릴 수 있는 엑셀 첨부가 없습니다(너무 큰 파일은 메일에서 직접 받아 끌어다 놓으세요).");return;}
+  if(m.replied&&!confirm("이 메일에는 이미 우리가 답장했습니다(처리했을 수 있음).\n\n"+m.subject+"\n\n그래도 도매발주서에 붙일까요?"))return;
+  if(m.cancel&&!confirm("이 발주에는 (취소요청) 메일이 왔습니다.\n\n"+m.subject+"\n\n그래도 붙일까요?"))return;
+  var store=(document.getElementById("epAnStore")||{}).value||"";
+  _epAnMailBusy=true;var msg=document.getElementById("epAnMsg");if(msg){msg.style.color="#5b6675";msg.textContent="메일 첨부 읽는 중… "+f.name;}
+  _epAnMailOne(m,f,store,function(r){
+    _epAnMailBusy=false;
+    _epAnSeenSet(m.no,r&&!r.err?{at:new Date().toISOString(),st:"붙임",store:r.store,lines:r.lines,qty:r.qty,noSku:r.noSku,warn:r.warn}:{at:new Date().toISOString(),st:"못 붙임",err:(r&&r.err)||"?"});
+    if(msg&&(!r||r.err)){msg.style.color="#c2410c";msg.textContent="⚠ 못 붙임: "+((r&&r.err)||"?")+(/매장/.test((r&&r.err)||"")?" — 🏨 칸 매장 칸에서 매장을 고르고 다시 '넣기'":"");}
+    _epAnMailPaint();
+  });
+}
+function _epAnMailPaint(){
+  var box=document.getElementById("epAnMailBox");if(!box)return;
+  var L=_epAnMailList(),E=_esc,seen=_epAnSeen(),used=anMailUsed||{};
+  var err=anMail&&anMail.err?'<div style="color:#b91c1c">⚠ 메일 받기 실패: '+E(anMail.err)+'</div>':'';
+  var at=anMail&&(anMail.pullAt||anMail.at)?_saipFmtAt(anMail.pullAt||anMail.at):"";
+  var h='<div style="display:flex;gap:6px;align-items:center"><b style="color:#0369a1">📧 메일에서 온 아난티 발주</b><span style="color:#5b6675">최근 '+((anMail&&anMail.days)||10)+'일 · '+(at?at+' 확인':'자동화 PC가 아직 안 받음')+' · 새 메일은 저절로 위 표에 붙습니다</span></div>'+err;
+  if(!L.length)h+='<div style="color:#5b6675">발주 메일 없음</div>';
+  L.forEach(function(m){
+    var sn=seen[m.no]||null,u=used[m.no],tag,col;
+    if(u){tag="✉️ 보냄 "+E(u.by||"")+" "+_saipFmtAt(u.at);col="#047857";}
+    else if(m.cancel){tag="🚫 취소요청 메일 있음";col="#b91c1c";}
+    else if(sn&&sn.st==="붙임"){tag="✔ 붙임 "+E(sn.store||"")+" "+(sn.lines||0)+"줄 "+(sn.qty||0)+"개"+(sn.noSku?" · ❗코드없음 "+sn.noSku:"")+(sn.warn?" · ⚠ 이름 다름 "+sn.warn:"");col="#047857";}
+    else if(sn&&sn.st==="처리 중"&&_epAnMailBusy){tag="⏳ 붙이는 중";col="#b45309";}
+    else if(sn&&sn.st==="못 붙임"){tag="⚠ 못 붙임: "+E(sn.err||"");col="#c2410c";}
+    else if(m.replied){tag="↩ 이미 답장함(처리했을 수 있음)";col="#5b6675";}
+    else {tag="⬜ 대기";col="#5b6675";}
+    var big=(m.files||[]).length&&(m.files||[]).every(function(f){return f.big;});
+    var btn=u||big?'':'<a href="javascript:void(0)" onclick="epAnMailPut(\''+E(m.no)+'\')" style="color:#0369a1;font-weight:700;white-space:nowrap">'+(sn&&sn.st==="붙임"?'↻ 다시 넣기':'＋ 넣기')+'</a>';
+    h+='<div style="display:flex;gap:8px;align-items:baseline;border-top:1px solid #e0f2fe;padding:3px 0"><span style="color:#5b6675;white-space:nowrap">'+_saipFmtAt(m.date)+'</span>'
+      +'<span style="flex:1;min-width:0">'+E(m.fromNm||m.from||"")+' · '+E(m.subject||"")+'<span style="color:#5b6675"> · 📎 '+E((m.files||[]).map(function(f){return f.name+(f.big?"(커서 못 받음 — 메일에서 직접)":"");}).join(", ")||"엑셀 없음")+'</span></span>'
+      +'<span style="color:'+col+';font-weight:700;white-space:nowrap">'+tag+'</span>'+btn+'</div>';
+  });
+  if(box.innerHTML!==h)box.innerHTML=h;
+}
+/* 아난티 메일 줄이 발주 메일로 나갔으면 팀 공유에 남긴다(보낸 브라우저에서, 줄을 비우기 직전) */
+function _epAnMailMarkUsed(){
+  var by={};_epExtra.forEach(function(r){if(r.mailNo&&r.code&&+r.qty>0){var o=by[r.mailNo]||(by[r.mailNo]={lines:0,qty:0,store:r.store});o.lines++;o.qty+=+r.qty||0;}});
+  var ks=Object.keys(by);if(!ks.length)return;
+  var at=new Date().toISOString(),me=_saipMe(),id=(epStatus&&epStatus.id)||"";
+  ks.forEach(function(k){anMailUsed[k]={by:me,at:at,id:id,store:by[k].store,lines:by[k].lines,qty:by[k].qty};});
+  var all=Object.keys(anMailUsed).sort(function(a,b){return String((anMailUsed[b]||{}).at).localeCompare(String((anMailUsed[a]||{}).at));});
+  all.slice(100).forEach(function(k){delete anMailUsed[k];});
+  try{wsSetItem("anMailUsed",JSON.stringify(anMailUsed));}catch(e){console.warn("아난티 메일 보냄 기록 실패",e);}
 }
 function epExtraDel(id){
   var r=_epExtra.filter(function(x){return x.id===id;})[0];if(!r)return;
@@ -9974,7 +10083,7 @@ function _epExtraRows(){
     row[11]=r.name||"";row[12]=String(r.qty);row[17]=String(r.code).slice(0,8);row[19]=r.code;return row;});
 }
 function _epExtraTable(){
-  if(_epExtraSent()){_epExtra=[];_epExtraSave();try{localStorage.removeItem("epExtraSent");}catch(e){}}
+  if(_epExtraSent()){try{_epAnMailMarkUsed();}catch(e){}_epExtra=[];_epExtraSave();try{localStorage.removeItem("epExtraSent");}catch(e){}}
   if(!_epExtra.length)return "";
   var E=_esc,q=0;_epExtra.forEach(function(r){q+=+r.qty||0;});
   var h='<div style="margin:0 0 10px"><div style="display:flex;align-items:center;gap:8px;font-size:12.5px;margin-bottom:4px"><b style="color:#6d28d9">＋ 추가·🏨 아난티 줄 '+_epExtra.length+'줄 '+q+'개</b><span style="color:#5b6675">— 도매발주서·발주 메일에 이카운트 발주서와 같이 나갑니다(이 브라우저에만 저장)</span>'
@@ -10192,6 +10301,7 @@ function epRender(){
   box.querySelectorAll("input[id^=epNd_],input[id^=epInf_]").forEach(function(el){if(el.value!==el.defaultValue)keep[el.id]=el.value;});
   _epRender0();
   try{_epBlink();}catch(e){}
+  try{if(!_epAnMailBusy)_epAnMailPaint();}catch(e){}
   Object.keys(keep).forEach(function(id){var el=document.getElementById(id);if(el)el.value=keep[id];});
   if(foc){var el=document.getElementById(foc.id);if(el){el.focus();try{el.setSelectionRange(foc.a,foc.b);}catch(e){}}}
 }
