@@ -2064,6 +2064,15 @@ label{font-size:14px!important}
       <button onclick="cdReset()" class="bs" style="padding:5px 12px;font-size:12px" title="중우산·600AIR 기본값으로 되돌립니다(지금 입력값은 지워집니다)">↩ 기본값</button>
       <span style="font-size:11px;color:#5b6675">직매입 — <b>판매가·원가는 VAT 포함</b>(원가 = 상품데이터 사전원가 그대로, 계산할 때 ÷1.1)이고, 나머지 금액과 공급가·총원가·이익금은 모두 <b>VAT 별도</b>입니다. 입고비는 <b>부가세를 뺀 판매가의 4%</b>로 자동 계산합니다. 쿠폰비용은 비워 두면 <b>부가세를 뺀 판매가의 10%</b>가 자동으로 들어갑니다(적으면 그 값). 원가·스트랩은 <b>구성수량</b>만큼 곱합니다(600AIR=2개세트). <b>수수료율은 상품(줄)마다</b> 넣으면 수수료(원) = 판매가 × 수수료율 ÷ 1.1로 자동 계산합니다(비우면 기본 수수료율). 미정값은 비워 두세요.</span>
     </div>
+    <style>/* 직매입 표 입력칸 = 엑셀 셀처럼(2026-12-07 영업2팀 "입력할 때 엑셀처럼") — 고른 칸은 초록 2px 테두리 + 오른쪽 아래 작은 네모, 둥근 파란 테두리·그림자 없음.
+       키로 옮겨 온 칸(준비)은 글자 파란 선택·커서를 숨기고, 치기 시작하면(data-cd-typed) 또는 F2·마우스(data-cd-edit)면 커서가 보인다 */
+      #cdWrap input{border:none!important;border-radius:0!important;box-shadow:none!important}
+      #cdWrap input:focus{box-shadow:none!important;outline:none!important;background:#fff!important}
+      #cdWrap td{position:relative}
+      #cdWrap td:focus-within{outline:2px solid #107c41;outline-offset:-2px;z-index:1;background:#fff}
+      #cdWrap td:focus-within::after{content:"";position:absolute;right:-3px;bottom:-3px;width:6px;height:6px;background:#107c41;border:1px solid #fff;z-index:2;pointer-events:none}
+      #cdWrap input:focus:not([data-cd-edit="1"]):not([data-cd-typed="1"]){caret-color:transparent}
+      #cdWrap input:not([data-cd-edit="1"]):not([data-cd-typed="1"])::selection{background:transparent;color:inherit}</style>
     <div id="cdWrap" style="overflow-x:auto"></div>
   </div>
   <div class="card" style="margin-bottom:12px;padding:12px 16px">
@@ -10980,7 +10989,10 @@ function whsRender(){
   /* 상황판·칩 상태(data-a2st)는 예전 단계 줄과 똑같이 s1·s2·s3를 쓴다(2026-12-07 영업2팀 "1~3번만 고쳐" — 파일 안 받은 아침 ⬜ 대기 · 파일 없음 ⚠️ · 검사 전 ❌ · 세매 실패 ⏸).
      칸 안 주황 단추(.cc-step-b-on)는 상황판이 🙋 내 차례로 읽으므로 그 단계가 wait일 때만 단다 */
   var tl=[["①","📥 파일 받기",t1,s1],["②","🔎 중복 검사",t2,s2],["③","📤 세매 등록",t3,s3]].map(function(x){var o=x[2],a=x[3]||"";return {n:x[0],t:x[1],k:o.k,a:a,s:o.s,b:o.b,u:o.u&&a!=="wait"?o.u.replace(" cc-step-b-on",""):o.u};});
+  /* 단계는 순서대로(2026-12-07 영업2팀) — 앞 단계가 ✅·➖가 아니면 뒤 칸은 ⏳·❌가 아닌 한 ⬜ 대기. 아래 자세한 줄은 _a2SeqGate */
+  var gp="";tl.forEach(function(o){if(gp){if(o.a!=="run"&&o.a!=="bad"){o.a="";o.k="todo";o.b={p:0,t:"대기"};o.u="";o.s=gp+" 뒤에";}}else if(o.a!=="ok"&&o.a!=="skip")gp=o.n;});
   box.innerHTML=sum+_whsTiles(tl)+_a2rRow("①","파일 받기 — OneDrive",s1,b1)+_a2rRow("②","중복 검사 — 이카운트 · 세매",s2,b2)+_a2rRow("③","등록 — 체크한 곳만",s3,b3);
+  _a2SeqGate([].filter.call(box.children,function(el){return el.hasAttribute("data-a2st")&&!el.classList.contains("cc-step");}));
   [].forEach.call(box.querySelectorAll("div"),function(d,i){if(sc[i])d.scrollTop=sc[i];});
   box.style.minHeight="";
   var dt=box.getBoundingClientRect().top-bt;if(Math.abs(window.scrollY-wy)>1||Math.abs(dt)>1)window.scrollTo(window.scrollX,wy+dt);
@@ -11006,10 +11018,24 @@ function _whsTiles(L){
    칸을 그린 뒤 그 칸의 단계 줄(_a2rRow, 바로 아래 자식 [data-a2st])을 읽어 맨 위 단계 줄 앞에 홈쇼핑과 같은 단계 칸(_whsTiles 모양)을 넣는다.
    자세한 줄은 그대로 아래에. 칸마다: 상태 글(그 줄 첫 내용) · 진행 바(✅ 100 · ⏳ 줄무늬 · ❌ 빨강 · 내 차례 0) · 그 줄의 지금 누를 단추(깜빡이는 것) 복사 · [↓ 자세히].
    진행 바·제목 줄 칩·상황판은 .cc-step(data-a2st)을 먼저 읽으므로 그대로 맞는다(_a2ProgOf). 새 칸도 _a2rRow로 단계를 그리고 이 함수를 부르면 된다 */
+/* 단계는 순서대로(2026-12-07 영업2팀 "다른 칸들도 순서대로") — 앞 단계가 ✅·➖가 아니면 뒤 단계 줄은 지난 기록이 있어도 ⬜ 대기.
+   ⏳ 진행 중·❌ 실패는 실제 일이라 그대로. 줄 안 단추는 그대로 두고 지난 기록은 흐리게. _a2StepTiles가 단계 칸을 얹기 전에 부른다 */
+function _a2SeqGate(rows){
+  var prev="";
+  rows.forEach(function(el,i){var st=el.getAttribute("data-a2st")||"";
+    if(!prev){if(st!=="ok"&&st!=="skip"){var m=/^([①-⑨])/.exec(String(el.getAttribute("data-a2t")||"").trim());prev=m?m[1]:String(i+1);}return;}
+    if(st==="run"||st==="bad"||st==="")return;
+    el.setAttribute("data-a2st","");el.style.borderColor="#e2e8f0";
+    var hd=el.children[0];if(hd&&hd.firstChild&&hd.firstChild.nodeType===3)hd.firstChild.nodeValue=hd.firstChild.nodeValue.replace(/^\S+/,"⬜");
+    var bd=el.children[1],old=bd?bd.innerHTML:"";
+    if(!bd){bd=document.createElement("div");bd.style.cssText="margin-top:2px;font-size:12.5px";el.appendChild(bd);}
+    bd.innerHTML='<span style="color:#5b6675">⬜ 앞 단계('+prev+')가 끝나면 진행합니다</span>'+(old?'<div style="opacity:.55;margin-top:2px">지난 기록 · '+old+'</div>':'');});
+}
 function _a2StepTiles(box){
   if(!box||box.querySelector(":scope > .cc-steps"))return;
   var rows=[].filter.call(box.children,function(el){return el.hasAttribute&&el.hasAttribute("data-a2st")&&!el.classList.contains("cc-step");});
   if(rows.length<2)return;
+  _a2SeqGate(rows);
   var base=box.id||("a2c"+[].indexOf.call(document.querySelectorAll(".a2-card"),box));
   var e=_escX,first=-1,L=rows.map(function(el,i){
     var st=el.getAttribute("data-a2st")||"",t=String(el.getAttribute("data-a2t")||"").trim(),m=/^([①-⑨])\s*(.*)$/.exec(t),n=m?m[1]:String(i+1),ttl=(m?m[2]:t).replace(/\s*[—(].*$/,"").trim()||t;
@@ -26409,7 +26435,7 @@ function cdRender(){
         var ph=col.k==="fee"?String(cdDB.fee==null?"":cdDB.fee):(col.k==="strap"||col.k==="pack"||col.k==="rrp"||col.k==="logi"||col.k==="coupon"||col.k==="extra")?"미정":"";
         h+='<td style="border:1px solid #e1e6ee;padding:2px"><input id="cdi_'+i+'_'+col.k+'" value="'+_escX(v)+'"'
           +(col.txt?' placeholder="상품명" title="'+_escX(v)+'"':' inputmode="decimal" placeholder="'+ph+'"')
-          +' oninput="cdInput('+i+',\''+col.k+'\',this.value)" onchange="saveCd()" onkeydown="cdKey(event,'+i+',\''+col.k+'\')" onmousedown="this.dataset.cdEdit=1" onblur="this.dataset.cdEdit=\'\'"'
+          +' oninput="this.dataset.cdTyped=1;cdInput('+i+',\''+col.k+'\',this.value)" onchange="saveCd()" onkeydown="cdKey(event,'+i+',\''+col.k+'\')" onmousedown="this.dataset.cdEdit=1" onblur="this.dataset.cdEdit=\'\';this.dataset.cdTyped=\'\'"'
           +' style="width:100%;box-sizing:border-box;border:none;outline:none;padding:5px 6px;font-size:13px;background:transparent;'+(col.txt?'':'text-align:right')+'"></td>';
       }else{
         h+='<td id="cd_'+i+'_'+col.k+'" style="border:1px solid #e1e6ee;padding:5px 8px;text-align:right;background:#f1f5f9;font-weight:700;white-space:nowrap"></td>';
@@ -26485,7 +26511,7 @@ function cdKey(ev,i,k){
   var go=function(){
     if(K==="Enter"&&ti>=n){el.blur();return;}
     if(ti<0||ti>=n||!tk)return;
-    var t=document.getElementById("cdi_"+ti+"_"+tk);if(t){t.focus();t.dataset.cdEdit="";try{t.select();}catch(x){}}
+    var t=document.getElementById("cdi_"+ti+"_"+tk);if(t){t.focus();t.dataset.cdEdit="";t.dataset.cdTyped="";try{t.select();}catch(x){}}
   };
   /* 한글 조합 중(입력 직후 ↓·Enter)이면 조합이 끝난 뒤 옮긴다 — 예전엔 첫 누름이 조합 끝내기에 쓰여 이동이 안 됐다(2026-12-07 영업2팀 "입력후 아래 방향키로 이동이 안되요") */
   if(comp)setTimeout(go,0);else go();
