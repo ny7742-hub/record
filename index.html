@@ -43525,7 +43525,12 @@ function chParts(P,C,t,evs){
       var hn=nick(s.k);if(!/홈쇼핑|쇼핑$/.test(hn))hn+="홈쇼핑";
       var ret=pr.filter(function(o){return (o.q<0||o.a<0)&&Math.abs(o.a)>=1000000;})   /* 100만원이 안 되는 반품은 뺀다 */.sort(function(x,y){return Math.abs(y.a)-Math.abs(x.a);}).slice(0,2);
       if(ret.length){
-        hl.push({w:ret.reduce(function(v,o){return v+Math.abs(o.a);},0),t:hn+" "+ret.map(function(o){return o.n+" 반품 "+o.q.toLocaleString()+"개 "+man(o.a)+"원";}).join(", ")});
+        /* 출고 대비 반품율(2026-12-07 영업2팀 "출고대비 반품율이 나오나요? 나온다면 기재") — 그 홈사·그 상품의 최근 180일(~이번 기간 끝) 날짜별 행에서
+           판매(+) 수량 합 = 출고, 반품(−) 수량 합 = 반품. 예: 루시에 롯데홈쇼핑 출고 1,920개 중 반품 251개 = 13.1% */
+        var a180=ymd(addD(pd(P.b),-180)),rr=function(o){var sq=0,rq=0;
+          (S.rows||[]).forEach(function(r){if(r[1]!=="홈쇼핑"||r[2]!==nm||r[0]<a180||r[0]>P.b||shortProd(r[3]||"")!==o.n)return;if(r[5]>0)sq+=r[5];else rq-=r[5];});
+          return sq>0&&rq>0?" (출고 "+sq.toLocaleString()+"개 중 반품 "+rq.toLocaleString()+"개 · 반품율 "+(rq/sq*100).toFixed(1)+"%)":"";};
+        hl.push({w:ret.reduce(function(v,o){return v+Math.abs(o.a);},0),t:hn+" "+ret.map(function(o){return o.n+" 반품 "+o.q.toLocaleString()+"개 "+man(o.a)+"원"+rr(o);}).join(", ")});
       }else if(s.c>=1000000){
         var tp=pr.filter(function(o){return o.a>0;}).sort(function(x,y){return y.a-x.a;})[0];
         hl.push({w:s.c,t:hn+" 판매 "+(cur.storeQ[s.k]||0).toLocaleString()+"개 "+man(s.c)+"원"+(tp?" — 가장 많이 팔린 상품 "+tp.n+" "+tp.q.toLocaleString()+"개 "+man(tp.a)+"원":"")});
