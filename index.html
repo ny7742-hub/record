@@ -12898,7 +12898,7 @@ function _a2rEcRetBtn(k){
   return '<button class="a2-btn'+(act?'':' whs-blink')+'" '+(act?'disabled style="opacity:.55" ':'')+'onclick="a2rEcRetBulkGo(\''+k+'\')" title="날짜·매장마다 이카운트에 반품 전표가 없는 것만 이카운트 판매입력에 넣습니다(저장 직전 중복 검사)">📥 이카운트 미등록 모두 등록 ('+P.todo.map(function(t){return t.lab;}).join(", ")+')</button>'+st;
 }
 /* 백화점몰 반품 ⑤ 이카운트 반품 등록(2026-11-30) — 세매와 따로, 이카운트에 없는 날·매장만 */
-function _drEcRow(){
+function _drEcRow(gate){
   var P;try{P=_a2rEcRetPlan("dr");}catch(e){return _a2rRow("⑤","이카운트 반품 등록","",'<span style="color:#b91c1c">계산 오류: '+_escX(e.message)+'</span>');}
   var R=(saipReq||{}).es,mine=R&&R.a2r==="dr"&&R.bulk,act=mine&&_saipReqActive(R),s="",b="";
   if(act){s="run";b="⏳ "+_escX(String(R.progress||R.state||"").replace(/^▷\s*/,"").slice(0,80));}
@@ -12906,6 +12906,7 @@ function _drEcRow(){
   else if(P.skip.length){s="warn";b='<span style="color:#b45309">'+_escX(P.skip.join(" · "))+'</span>';}
   else{s="ok";b='<span style="color:#047857">이카운트에 넣을 반품 없음(모두 있음)</span>';}
   if(P.skip.length&&P.todo.length)b+='<div style="color:#b45309;font-size:12px">못 넣는 것: '+_escX(P.skip.join(" · "))+'</div>';
+  if(gate){var g=gate("⑤",s,b);s=g[0];b=g[1];}
   return _a2rRow("⑤","이카운트 반품 등록 (세매와 따로 · 저장 직전 중복 검사)",s,b);
 }
 /* 요청 진행·결과 한 줄(⑤⑥) */
@@ -13553,7 +13554,7 @@ function drRender(force){
       if(actE)eH='⏳ 시트에 고치는 중 · '+e(CE.state)+' · '+e(CE.by||"")+(CE.progress?' — '+e(String(CE.progress).slice(0,80)):'');
       else if(ES&&ES.at&&(ES.status==="old"||ES.status==="off"||ES.status==="error"))eH='<span style="color:#b91c1c">시트에 못 고침 — '+e(ES.error||ES.status)+'</span> <span style="color:#5b6675">· '+e(_saipFmtAt(ES.end||ES.at))+'</span>';
       else if(ES&&ES.at)eH='<span style="color:'+(ES.status==="done"?'#047857':'#b45309')+'">시트에 '+(ES.cells||0)+'칸 고침'+(ES.notFound&&ES.notFound.length?' · 못 찾은 줄 '+e(ES.notFound.join(" / ")):'')+'</span> <span style="color:#5b6675">· '+e(_saipFmtAt(ES.end||ES.at))+' · '+e(ES.by||"")+'</span>';
-      s2=dirty.length||nb?"warn":selTodo.length?"wait":todo.length?"wait":"ok";
+      s2=dirty.length||nb?"warn":selTodo.length?"ok":todo.length?"wait":"ok";   /* 줄을 고르면 ② 끝 → ③ 차례(2026-12-07) */
       b2=(selTodo.length?'선택 '+selTodo.length+'줄'+(nb?' · <b style="color:#b91c1c">그중 '+nb+'줄은 빈 칸·코드 확인 필요</b>':' · '+tq+'개 · '+f(ta)+'원'):'<span style="color:#5b6675">세매에 올릴 줄을 체크하세요(체크한 줄만 진행)</span>')
         +(dirty.length?' · <b style="color:#a16207">고친 칸 있는 줄 '+dirty.length+'</b> <button class="a2-btn" style="font-size:12px;padding:3px 9px" '+(actE?'disabled ':'')+'onclick="drEditSave()">💾 고친 칸 시트에 저장 ('+dirty.length+'줄)</button>':'')
         +(eH?'<div style="margin-top:2px;font-size:12px">'+eH+'</div>':'')
@@ -13577,7 +13578,16 @@ function drRender(force){
   else if(CS&&CS.at&&CS.status!=="done"&&CS.status!=="dry"&&_drLastDone()){s5="ok";b5='<span style="color:#047857">✅ 이미 처리됨 — 마지막 세매 등록 상품 '+_drLast.rows.length+'줄이 모두 「도매(완료)」에 있거나 음영 처리됨</span> <span style="color:#5b6675">(지난 시트 정리 실패 기록 '+e(_saipFmtAt(CS.end||CS.at))+'은 무시)</span> <button class="a2-btn sub" style="font-size:12px;padding:3px 9px" onclick="drSheetGo()">📄 시트에서 상품 보기</button>'+_drLastHtml();}   /* 2026-12-01 영업2팀 "2번" — 실패 기록이 남아도 할 일이 없으면 ✅(깜박임 멈춤) */
   else if(CS&&CS.at){s5=CS.status==="done"?"ok":CS.status==="dry"?"":"bad";b5=(CS.status==="done"?'<span style="color:#047857">'+(CS.shaded!=null&&!CS.moved?'「도매」 탭 회색 음영 '+(CS.shaded||0)+'줄 · 처리일 '+(CS.proc||0)+'줄 적음':'도매 → 도매(완료) '+(CS.moved||0)+'줄 · 삭제 '+(CS.deleted||0)+' · 처리일 '+(CS.proc||0)+'줄 적음')+'</span>':'<span style="color:#b91c1c">'+e(CS.error||CS.status)+'</span>')+(CS.notFound&&CS.notFound.length?' · 못 찾음 '+e(CS.notFound.join(" / ")):'')+' <span style="color:#5b6675">· '+e(_saipFmtAt(CS.end||CS.at))+' · '+e(CS.by||"")+'</span> <button class="a2-btn sub" style="font-size:12px;padding:3px 9px" onclick="drSheetGo()" title="반품리스트 시트에서 마지막으로 세매 등록한 상품 줄 열기(도매 → 없으면 도매(완료))">📄 시트에서 상품 보기</button>'+_drLastHtml();}
   else b5='세매 등록이 끝나면 「도매」 탭의 그 줄만 처리일(오늘)을 적고 회색 음영을 넣습니다(옮기거나 지우지 않음)'+_drLastHtml();
-  box.innerHTML=_a2rRow("①","반품리스트 읽기(도매 탭 · (백) 매장 전부)",s1,b1)+_a2rRow("②","목록 · 고치기(시트에도 저장) · 선택",s2,b2)+_a2rRow("③","선택한 줄 세매에 등록",s3,b3)+_a2rRow("④","시트 정리 — 「도매」 탭 처리일 · 회색 음영(옮기지 않음)",s5,b5)+_drEcRow();
+  if(!act5&&!ct.length&&!s5&&_dr.rows&&(s3==="ok"||s3==="skip"))s5="skip";   /* 음영 넣을 줄 없음 = 건너뜀 */
+  /* 단계는 순서대로(2026-12-07 영업2팀 "단계별로 진행이 안되고 순서 완료가 이상") — 앞 단계가 ✅·➖가 아니면 뒤 단계는 지난 기록이 있어도 ⬜ 대기.
+     진행 중(⏳)·실패(❌)는 실제 일이라 그대로 둔다. 단추는 그대로 두고 흐리게만 */
+  var prevOk=true,prevN="";
+  var gate=function(n,s,b){
+    if(prevOk){if(s!=="ok"&&s!=="skip"){prevOk=false;prevN=n;}return [s,b];}
+    if(s==="run"||s==="bad")return [s,b];
+    return ["",'<span style="color:#5b6675">⬜ 앞 단계('+prevN+')가 끝나면 진행합니다</span>'+(b?'<div style="opacity:.55;margin-top:2px">지난 기록 · '+b+'</div>':'')];};
+  var g1=gate("①",s1,b1),g2=gate("②",s2,b2),g3=gate("③",s3,b3),g4=gate("④",s5,b5);
+  box.innerHTML=_a2rRow("①","반품리스트 읽기(도매 탭 · (백) 매장 전부)",g1[0],g1[1])+_a2rRow("②","목록 · 고치기(시트에도 저장) · 선택",g2[0],g2[1])+_a2rRow("③","선택한 줄 세매에 등록",g3[0],g3[1])+_a2rRow("④","시트 정리 — 「도매」 탭 처리일 · 회색 음영(옮기지 않음)",g4[0],g4[1])+_drEcRow(gate);
   _a2StepTiles(box);   /* 단계 칸(2026-12-07) */
   /* 등록건이 있으면 칸 이름을 「백화점몰 반품등록요망 (N건)」으로 바꾸고 깜빡(2026-12-01 영업2팀 "등록건이 있으면 백화점몰 반품등록요망으로 변경되고 깜빡이게 · 목록 고치기가 깜빡이는건 아닙니다").
      단계 칩은 _a2HdSync가 data-a2need를 보고 ❌ 멈춤 → 없으면 등록요망일 때 ③만 깜빡, 그 밖엔 깜빡이지 않는다 */
