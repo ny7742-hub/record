@@ -320,7 +320,7 @@
   `저장`(`epNeedSave`): 팝업에서 온 곳은 그 팝업 줄, 아니면 `ws/ordStoreInfo`. 5분마다 자료가 와서 칸이 다시 그려져도 치던 글자·커서는 남는다(`epRender`가 `_epRender0` 앞뒤로 보관).
 - **＋ 상품 추가 · 🏨 아난티 발주 같이 넣기**(2026-11-17 영업2팀 "백화점 발주 밑에 상품·아난티 발주도 같이"): 도매 발주서 변환(`ocAddRender`)과 같은 두 줄을 카드 위(`#epAddSlot`, `epAddRender` — 한 번만 그림)에.
   매장 고르기 = `ORDER_STORES` + 기본 주소록에 없는 이카운트 백화점·아울렛·몰 창고(`(팝업)`). 아난티는 `_anProcessFiles` → `epAnMerge`(바코드 못 찾은 줄은 ❗코드없음 — 안 보냄, 품목명 다르면 묻고 주황). **끌어다 놓기도 된다**(2026-12-07 영업2팀 — 🏨 칸 `#epAnDrop`에 엑셀을 놓으면 `epAnDrop` → 📂 올리기와 같은 `epAnMerge`, 끄는 동안 칸 테두리 진한 파랑 `epAnDrag`). 같은 날 "잘 보이게" — 칸 안에 흰 바탕 파란 점선 상자 `#epAnDropBox` '📥 아난티 발주서 엑셀을 여기에 끌어다 놓으세요'(누르면 파일 고르기, 끌어오면 파랑으로 채워지고 '여기에 놓으세요').
-  **📧 아난티 발주 메일 자동 가져오기**(2026-12-07 영업2팀 "백화점 도매 발주에서 아난티는 메일에서 자동으로 가져오세요"): 자동화 PC `automation/ananti-mail.mjs`(saip-watch `ecPoTick` — 7~21시 5분마다 + 📥 발주 가져오기 때 같이, 하이웍스 `hiworks-state.json` 읽기만)가
+  **📧 아난티 발주 메일 자동 가져오기**(2026-12-07 영업2팀 "백화점 도매 발주에서 아난티는 메일에서 자동으로 가져오세요"): 자동화 PC `automation/ananti-mail.mjs`(saip-watch `ecPoTick` — **7~10시만** 5분마다(같은 날 영업2팀 "7~10시까지만") + 📥 발주 가져오기를 누르면 시간과 상관없이, 하이웍스 `hiworks-state.json` 읽기만)가
   최근 10일 **@ananti.kr이 보낸 첨부 있는 메일 중 제목에 발주·리오더·오더**(정산·계산서·반품·교환·불량·제안의 건·상품리스트·매입마감·RE:/FW: 뺌)를 골라 목록 `ws/anMail {pullAt, err, mails:[{no,date,subject,fromNm,cancel,replied,files:[{k,name,size,big}]}]}`, 첨부는 따로 `ws/anMailFile/{k} {name,b64}`(3MB 넘으면 big — 안 올림).
   같은 제목 `(취소요청)` 메일이 있으면 `cancel`, 우리(@whitesands.co.kr)가 같은 제목으로 답장했으면 `replied`(이미 처리). 목록에서 빠진 메일 첨부는 지운다.
   자비스 `epAnMailApply`(ws/anMail·anMailUsed가 올 때·🏨 칸을 그릴 때)가 cancel·replied·보낸 것이 아닌 새 메일을 하나씩 `_anProcessFiles` → `epAnMerge(fn,{mail})`로 **묻지 않고 붙인다**(품목명 다른 줄은 주황, 경고 창은 막고 목록에 이유) — 매장은 파일 내용·이름, 없으면 메일 제목(`_epAnGuessText`), 그래도 없으면 '못 붙임'.
