@@ -2062,7 +2062,7 @@ label{font-size:14px!important}
       <button onclick="cdCostAll()" class="bs" style="padding:5px 12px;font-size:12px" title="상품명으로 상품데이터의 사전원가를 찾아 원가(원/개) 칸을 바꿉니다 — 코스트코 세트 상품은 ÷구성수량, 바꾸기 전에 확인 창">🔄 사전원가 가져오기</button>
       <button onclick="cdExport()" class="bs" style="padding:5px 12px;font-size:12px">📥 엑셀</button>
       <button onclick="cdReset()" class="bs" style="padding:5px 12px;font-size:12px" title="중우산·600AIR 기본값으로 되돌립니다(지금 입력값은 지워집니다)">↩ 기본값</button>
-      <span style="font-size:11px;color:#5b6675" title="판매가·원가(사전원가)는 VAT 포함으로 적고 계산할 때 ÷1.1 · 나머지 금액은 VAT 별도 · 입고비 = 판매가÷1.1×4% · 쿠폰비용 비우면 판매가÷1.1×10% · 원가·스트랩 × 구성수량 · 수수료(원) = 판매가×수수료율÷1.1(비우면 기본 수수료율) · 미정값은 비워 두기">판매가·원가 <b>VAT 포함</b> · <b>원가 계산 = 사전원가 ÷ 1.1 × 구성수량</b> · 나머지 <b>VAT 별도</b> · 입고비 4%·쿠폰 10% 자동 ⓘ</span>
+      <span style="font-size:11px;color:#5b6675" title="판매가·원가(사전원가)는 VAT 포함으로 적고 계산할 때 ÷1.1 · 나머지 금액은 VAT 별도 · 입고비 = 판매가÷1.1×4% · 쿠폰비용 비우면 판매가(정가)×10% · 원가·스트랩 × 구성수량 · 수수료(원) = 판매가×수수료율÷1.1(비우면 기본 수수료율) · 미정값은 비워 두기">판매가·원가 <b>VAT 포함</b> · <b>원가 계산 = 사전원가 ÷ 1.1 × 구성수량</b> · 나머지 <b>VAT 별도</b> · 입고비 4%·쿠폰 정가 10% 자동 ⓘ</span>
     </div>
     <style>/* 직매입 표 입력칸 = 엑셀 셀처럼(2026-12-07 영업2팀 "입력할 때 엑셀처럼") — 고른 칸은 초록 2px 테두리 + 오른쪽 아래 작은 네모, 둥근 파란 테두리·그림자 없음.
        키로 옮겨 온 칸(준비)은 글자 파란 선택·커서를 숨기고, 치기 시작하면(data-cd-typed) 또는 F2·마우스(data-cd-edit)면 커서가 보인다 */
@@ -26388,7 +26388,7 @@ function _cdCalc(r){
   var sale=_cdN(r.sale),qty=_cdN(r.qty)||1;
   var supplyNet=sale*(1-fee)/1.1;               /* 공급가(매출) = 판매가 − 수수료, 부가세 별도(2026-11-02 영업2팀) */
   var inbound=sale/1.1*0.04;                    /* 입고비 = VAT 별도 판매가의 4% */
-  var cpAuto=String(r.coupon==null?"":r.coupon).replace(/,/g,"").trim()==="",coupon=cpAuto?sale/1.1*0.1:_cdN(r.coupon);   /* 쿠폰비용 = 비면 VAT 별도 판매가의 10% 자동(2026-12-07 영업2팀), 적으면 그 값 */
+  var cpAuto=String(r.coupon==null?"":r.coupon).replace(/,/g,"").trim()==="",coupon=cpAuto?sale*0.1:_cdN(r.coupon);   /* 쿠폰비용 = 비면 판매가(VAT 포함 정가) × 10% 자동(2026-12-07 영업2팀 — 처음엔 VAT 별도 판매가였다), 적으면 그 값 */
   var cost=(_cdN(r.won)/1.1+_cdN(r.strap))*qty+_cdN(r.pack)+_cdN(r.rrp)+_cdN(r.logi)+inbound+coupon+_cdN(r.extra);   /* 원가·스트랩은 ×구성, 나머지는 세트 */
   var profit=supplyNet-cost;
   return {feePct:feePct,feeAmt:sale*fee/1.1,supplyNet:supplyNet,inbound:inbound,coupon:coupon,cpAuto:cpAuto,cost:cost,profit:profit,
@@ -26407,7 +26407,7 @@ function _cdCell(k,c){
 }
 function _cdPaint(i){
   var r=cdDB.rows[i];if(!r)return;var c=_cdCalc(r);
-  var ce=document.getElementById("cdi_"+i+"_coupon");if(ce)ce.placeholder=c.has?"자동 "+Math.round(c.coupon).toLocaleString():"판매가 10%";   /* 비어 있으면 흐린 글자로 자동값(VAT 별도 판매가×10%) */
+  var ce=document.getElementById("cdi_"+i+"_coupon");if(ce)ce.placeholder=c.has?"자동 "+Math.round(c.coupon).toLocaleString():"판매가 10%";   /* 비어 있으면 흐린 글자로 자동값(판매가×10%) */
   ["feeAmt","inbound","supply","cost","profit","rate","cRate"].forEach(function(k){
     var el=document.getElementById("cd_"+i+"_"+k);if(!el)return;
     el.textContent=_cdCell(k,c);
@@ -26532,15 +26532,27 @@ function cdReset(){
 }
 function cdExport(){
   if(!cdDB.rows.length){alert("계산한 상품이 없습니다.");return;}
-  var aoa=[["상품명","구성(개)","판매가(VAT포함)","수수료율","수수료(원)","원가(VAT포함/개)","스트랩(원/개)","패키지(원)","RRP박스(원)","물류·관세(원)","입고비(4%)","쿠폰비용(원)","추가비용(원)","공급가(원)","총원가(원)","이익금(원)","이익률","원가대비","비고"]];
-  cdDB.rows.forEach(function(r){var c=_cdCalc(r);
-    aoa.push([r.name||"",_cdN(r.qty)||1,_cdN(r.sale)||"",c.feePct+"%",c.has?Math.round(c.feeAmt):"",_cdN(r.won)||"",_cdN(r.strap)||"",_cdN(r.pack)||"",_cdN(r.rrp)||"",_cdN(r.logi)||"",
-      c.has?Math.round(c.inbound):"",c.has?Math.round(c.coupon):(_cdN(r.coupon)||""),_cdN(r.extra)||"",
-      c.has?Math.round(c.supplyNet):"",c.has?Math.round(c.cost):"",c.has?Math.round(c.profit):"",
-      c.rate==null?"":Math.round(c.rate*100)+"%",c.cRate==null?"":Math.round(c.cRate*100)+"%",""]);
+  /* 엑셀에 계산식을 넣는다(2026-12-07 영업2팀 "계산식 넣기") — 셀을 누르면 식이 보이고, 판매가·원가 등을 고치면 다시 계산된다. 빈 칸은 0으로 계산 */
+  var aoa=[["상품명","구성(개)","판매가(VAT포함)","수수료율","수수료(원)","원가(VAT포함/개)","스트랩(원/개)","패키지(원)","RRP박스(원)","물류·관세(원)","입고비(4%)","쿠폰비용(정가10%)","추가비용(원)","공급가(원)","총원가(원)","이익금(원)","이익률","원가대비","비고"]];
+  var F=[];   /* [행, 열, 식, 값, 서식] */
+  cdDB.rows.forEach(function(r,ix){var c=_cdCalc(r),R=ix+2,nz=function(v){v=_cdN(v);return v?v:null;};
+    aoa.push([r.name||"",_cdN(r.qty)||1,nz(r.sale),c.feePct/100,null,nz(r.won),nz(r.strap),nz(r.pack),nz(r.rrp),nz(r.logi),null,c.cpAuto?null:_cdN(r.coupon),nz(r.extra),null,null,null,null,null,null]);
+    if(!c.has)return;
+    F.push([R,4,"C"+R+"*D"+R+"/1.1",c.feeAmt,"#,##0"]);
+    F.push([R,10,"C"+R+"/1.1*0.04",c.inbound,"#,##0"]);
+    if(c.cpAuto)F.push([R,11,"C"+R+"*0.1",c.coupon,"#,##0"]);
+    F.push([R,13,"C"+R+"*(1-D"+R+")/1.1",c.supplyNet,"#,##0"]);
+    F.push([R,14,"(F"+R+"/1.1+G"+R+")*B"+R+"+H"+R+"+I"+R+"+J"+R+"+K"+R+"+L"+R+"+M"+R,c.cost,"#,##0"]);
+    F.push([R,15,"N"+R+"-O"+R,c.profit,"#,##0"]);
+    F.push([R,16,'IF(N'+R+'>0,P'+R+'/N'+R+',"")',c.rate==null?"":c.rate,"0%"]);
+    F.push([R,17,'IF(O'+R+'>0,P'+R+'/O'+R+',"")',c.cRate==null?"":c.cRate,"0%"]);
   });
   var ws=XLSX.utils.aoa_to_sheet(aoa);
-  for(var R=1;R<aoa.length;R++)for(var C=2;C<=15;C++){var a=XLSX.utils.encode_cell({r:R,c:C});if(ws[a]&&typeof ws[a].v==="number")ws[a].z="#,##0";}
+  for(var R=1;R<aoa.length;R++){
+    for(var C=2;C<=15;C++){var a=XLSX.utils.encode_cell({r:R,c:C});if(ws[a]&&typeof ws[a].v==="number")ws[a].z="#,##0";}
+    var d4=XLSX.utils.encode_cell({r:R,c:3});if(ws[d4])ws[d4].z="0.0%";
+  }
+  F.forEach(function(x){ws[XLSX.utils.encode_cell({r:x[0]-1,c:x[1]})]={t:typeof x[3]==="number"?"n":"s",v:x[3],f:x[2],z:x[4]};});
   ws["!cols"]=[{wch:18},{wch:8},{wch:13},{wch:9},{wch:11},{wch:12},{wch:12},{wch:10},{wch:11},{wch:12},{wch:13},{wch:15},{wch:13},{wch:13},{wch:13},{wch:10},{wch:8},{wch:9},{wch:6}];
   var wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"직매입이익계산");
   var d=new Date();XLSX.writeFile(wb,"코스트코직매입이익("+String(d.getMonth()+1).padStart(2,"0")+String(d.getDate()).padStart(2,"0")+").xlsx");
