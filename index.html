@@ -43244,7 +43244,8 @@ window.renderCcProp=function(){listen();listenImg();cppRender();};
    업무 = 공유캘린더(영업2팀_업무 시트, 링크 공개) CSV. 반복 업무(재고 체크·매출 마감 …)는 접어 둔다.
    회의 메모 = 팀 공유 ws/wkMtg/<W2026-10-26 | M2026-10>. 슬랙은 브라우저에서 못 읽어 메모 칸에 적는다. */
 (function(){
-var TYPES=["백화점","코스트코","팩토리","홈쇼핑","트래블메이트","아난티"];
+/* 영업2팀 = 백화점·코스트코·홈쇼핑·아난티·트래블메이트(2026-12-07 영업2팀 — 팩토리 뺌, 합계에서도 뺀다) */
+var TYPES=["백화점","코스트코","홈쇼핑","아난티","트래블메이트"];
 var CAL_ID="13XVEK2GNDjNfddaMcRfwpuwlyh0gyynha-yGI9xqNCc",CAL_GID="1131579574";
 var ROUTINE=/주간회의|전체회의|재고 ?체크|재고 ?확인|매출 ?마감|반품 ?등록|신상 출고 확인|온라인 등록 가능 상품 공지|홈쇼핑 일정 공유/;
 var LEAVE=/연차|반차|반반차|휴가/;
@@ -43304,7 +43305,9 @@ function loadSales(){
     if(!v||!v.d||!v.S||!v.P){S.st="err";S.err="자동화 PC가 올린 세일즈 매니지먼트 매출이 아직 없습니다";_wkmAutoPull(true);render();return;}
     var rows=[],SL=v.S,PL=v.P,a=String(v.d).split(";");
     for(var i=0;i<a.length;i++){var f=a[i].split(",");if(f.length<5)continue;var s=SL[+f[1]]||"|",j=s.indexOf("|"),d=f[0];
-      rows.push(["20"+d.slice(0,2)+"-"+d.slice(2,4)+"-"+d.slice(4,6),s.slice(0,j),s.slice(j+1),PL[+f[2]]||"",Number(f[3])||0,Number(f[4])||0]);}
+      /* 세매에 매장구분 '백화점'으로 들어간 아난티·트래블메이트 매장(2026-11-30분 '아난티 코브점'·'트래블메이트 김포공항점' 등)은 매장 이름으로 제 채널에 넣는다(2026-12-07) */
+      var ty=s.slice(0,j),sn=s.slice(j+1);if(/아난티/.test(sn))ty="아난티";else if(/트래블메이트/.test(sn))ty="트래블메이트";
+      rows.push(["20"+d.slice(0,2)+"-"+d.slice(2,4)+"-"+d.slice(4,6),ty,sn,PL[+f[2]]||"",Number(f[3])||0,Number(f[4])||0]);}
     var last={};rows.forEach(function(r){if(!last[r[1]]||r[0]>last[r[1]])last[r[1]]=r[0];});
     S.rows=rows;S.last=last;S.from=v.from||loadFrom();S.st="ok";S.at=Date.parse(v.at)||Date.now();S.srcBy=v.by||"";S._deptKeys=null;S._hsKeys=null;
     if(Date.now()-S.at>WKM_STALE)_wkmAutoPull(false);
@@ -43328,7 +43331,7 @@ function _prog(){var el=document.getElementById("wkmProg");if(el)el.textContent=
 function agg(a,b){
   var R={tot:0,type:{},store:{},prod:{}};
   (S.rows||[]).forEach(function(r){
-    if(r[0]<a||r[0]>b)return;
+    if(r[0]<a||r[0]>b||TYPES.indexOf(r[1])<0)return;
     R.tot+=r[4];R.type[r[1]]=(R.type[r[1]]||0)+r[4];
     var sk=r[1]+"|"+r[2];R.store[sk]=(R.store[sk]||0)+r[4];
     var pk=r[1]+"|"+r[3],P=R.prod[pk]||(R.prod[pk]={amt:0,qty:0});P.amt+=r[4];P.qty+=r[5];
@@ -43436,6 +43439,12 @@ function chParts(P,C,t,evs){
   var neu=st.filter(function(s){return s.c>0&&!s.p;}).sort(function(a,b){return b.c-a.c;}).slice(0,2);
   var big=st.filter(function(s){return s.c&&s.p&&Math.abs(s.c-s.p)>=Math.max(100000,Math.abs(dd)*0.15);}).sort(function(a,b){return Math.abs(b.c-b.p)-Math.abs(a.c-a.p);})[0];
   function sum(a,f){return a.reduce(function(v,s){return v+s[f];},0);}
+  /* 아난티·트래블메이트는 한 달치가 말일에 한 번에 들어온다 — '새 매장' 대신 몇 월 한 달 매출인지 적는다(2026-12-07) */
+  if(x.t==="아난티"||x.t==="트래블메이트"){
+    var mo={};(S.rows||[]).forEach(function(r){if(r[1]===x.t&&r[0]>=P.a&&r[0]<=P.b)mo[+r[0].slice(5,7)]=1;});
+    var ms=Object.keys(mo);
+    if(ms.length){parts.push(ms.join("·")+"월 한 달 매출 "+man(x.c)+"원(말일에 한 번에 등록)");return parts;}
+  }
   if(x.t==="백화점"){
     /* 2026-12-01 영업2팀: 정규 잠실점·청량리점을 따로, 그 밖(팝업)을 따로 각각 적는다 */
     /* 정규 잠실·청량리는 채널 줄 한 줄만(매장 이름 중복 뺌) · 팝업 줄만 신규·큰 증감 매장을 덧붙인다 — 미운영은 뺌(2026-12-01) */
