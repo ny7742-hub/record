@@ -43396,7 +43396,8 @@ function storeKey(n){
 }
 function shortProd(n){return String(n).replace(/\[[^\]}]*[\]}]\s*/g,"")   /* '[화이트샌즈 그린라벨}'처럼 괄호가 틀린 상품명도 */.replace(/^\d{2}(SS|FW|AW|SU|WI)\s*/i,"").trim();}
 function storeName(k){return k.slice(k.indexOf("|")+1);}
-function nick(k){var n=storeName(k);return storeKey(n)||n;}
+function nick(k){var n=storeName(k),x=storeKey(n);if(/본$/.test(x))x+="점";   /* '부산본' → '부산본점' */
+  return x||n;}
 /* 쉬운 말(2026-12-07 영업2팀 "내용 쉽게") — ▲▼·'신규 +' 대신 'N만원 증가/감소', 작년 대비 %는 계산될 때만 */
 function upDown(d){return d?man(Math.abs(d))+"원 "+(d>0?"증가":"감소"):"작년과 같음";}
 function wkPp(c,p){var x=pct(c,p);return x==null?"":"("+pctTxt(c,p)+")";}
@@ -43467,7 +43468,18 @@ function chParts(P,C,t,evs){
       return t;
     };
     var isJ=function(s){return storeKey(storeName(s.k))==="잠실";},isC=function(s){return storeKey(storeName(s.k))==="청량리";};
-    [grp("잠실점",st.filter(isJ),false),grp("청량리점",st.filter(isC),false),grp("팝업",st.filter(function(s){return !isJ(s)&&!isC(s);}),true)].forEach(function(g){if(g)parts.push(g);});
+    /* 2026-12-07 영업2팀 "팝업은 센텀시티·평촌·동대문, 온라인몰은 천호·고양터미널·롯데 온라인 본점" —
+       온라인몰 = 매장 이름에 '온라인', 팝업 = 그 밖에 이번 기간 매출이 있는 매장(이번에 운영 중인 곳)끼리만 작년과 비교,
+       작년에만 있던 매장은 '작년에만 운영한 매장 N곳 … 올해 없음'으로 따로(감소의 진짜 이유) */
+    var isO=function(s){return /온라인/.test(storeName(s.k));};
+    var rest=st.filter(function(s){return !isJ(s)&&!isC(s)&&!isO(s);});
+    var popNow=rest.filter(function(s){return s.c;}),popOld=rest.filter(function(s){return !s.c&&s.p;});
+    var popTxt=function(label,arr){
+      if(!arr.length)return null;var gc=sum(arr,"c"),gp=sum(arr,"p");
+      return label+"("+namesTxt(arr)+") "+man(gc)+"원 — "+(gp?"작년 같은 매장 "+man(gp)+"원보다 "+upDown(gc-gp)+wkPp(gc,gp):"작년엔 없던 매장");
+    };
+    var oldTxt=popOld.length?"작년에만 운영한 매장 "+popOld.length+"곳("+namesTxt(popOld.sort(function(a,b){return b.p-a.p;}))+") "+man(sum(popOld,"p"))+"원 — 올해 이 기간엔 없음":null;
+    [grp("잠실점",st.filter(isJ),false),grp("청량리점",st.filter(isC),false),popTxt("팝업",popNow),popTxt("온라인몰",st.filter(function(s){return isO(s)&&(s.c||s.p);})),oldTxt].forEach(function(g){if(g)parts.push(g);});
   }else if(x.t!=="홈쇼핑"){
     if(neu.length)parts.push("새 매장 "+namesTxt(neu)+" "+man(sum(neu,"c"))+"원");
     if(big)parts.push(nick(big.k)+" "+upDown(big.c-big.p));
