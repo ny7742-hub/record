@@ -2062,7 +2062,7 @@ label{font-size:14px!important}
       <button onclick="cdCostAll()" class="bs" style="padding:5px 12px;font-size:12px" title="상품명으로 상품데이터의 사전원가를 찾아 원가(원/개) 칸을 바꿉니다 — 코스트코 세트 상품은 ÷구성수량, 바꾸기 전에 확인 창">🔄 사전원가 가져오기</button>
       <button onclick="cdExport()" class="bs" style="padding:5px 12px;font-size:12px">📥 엑셀</button>
       <button onclick="cdReset()" class="bs" style="padding:5px 12px;font-size:12px" title="중우산·600AIR 기본값으로 되돌립니다(지금 입력값은 지워집니다)">↩ 기본값</button>
-      <span style="font-size:11px;color:#5b6675">직매입 — <b>판매가만 VAT 포함</b>이고, 나머지 금액과 공급가·총원가·이익금은 모두 <b>VAT 별도</b>입니다. 입고비는 <b>부가세를 뺀 판매가의 4%</b>로 자동 계산합니다. 쿠폰비용은 비워 두면 <b>부가세를 뺀 판매가의 10%</b>가 자동으로 들어갑니다(적으면 그 값). 원가·스트랩은 <b>구성수량</b>만큼 곱합니다(600AIR=2개세트). <b>수수료율은 상품(줄)마다</b> 넣으면 수수료(원) = 판매가 × 수수료율 ÷ 1.1로 자동 계산합니다(비우면 기본 수수료율). 미정값은 비워 두세요.</span>
+      <span style="font-size:11px;color:#5b6675">직매입 — <b>판매가·원가는 VAT 포함</b>(원가 = 상품데이터 사전원가 그대로, 계산할 때 ÷1.1)이고, 나머지 금액과 공급가·총원가·이익금은 모두 <b>VAT 별도</b>입니다. 입고비는 <b>부가세를 뺀 판매가의 4%</b>로 자동 계산합니다. 쿠폰비용은 비워 두면 <b>부가세를 뺀 판매가의 10%</b>가 자동으로 들어갑니다(적으면 그 값). 원가·스트랩은 <b>구성수량</b>만큼 곱합니다(600AIR=2개세트). <b>수수료율은 상품(줄)마다</b> 넣으면 수수료(원) = 판매가 × 수수료율 ÷ 1.1로 자동 계산합니다(비우면 기본 수수료율). 미정값은 비워 두세요.</span>
     </div>
     <div id="cdWrap" style="overflow-x:auto"></div>
   </div>
@@ -26313,7 +26313,7 @@ function msExport(){
 /* ── 📦 코스트코 직매입 이익계산 (2026-10-29 영업2팀) ──
    직매입: 매출 = 공급가(판매가 − 수수료). 이익 = 공급가 − 총원가. 이익률은 공급가(매출) 대비. 원가대비 = 이익÷총원가(2026-12-02).
    **모든 금액은 원(₩)** — 원가·스트랩·패키지·RRP·물류·관세를 원으로 바로 넣는다(위안·달러 환산 없음, 2026-10-29 영업2팀 "원으로 계산").
-   **부가세 기준(2026-11-02 영업2팀)**: 판매가만 VAT 포함(공급가에서 ÷1.1), 그 밖의 금액은 모두 VAT 별도로 그대로 쓴다. 공급가·총원가·이익도 VAT 별도.
+   **부가세 기준(2026-11-02 영업2팀)**: 판매가만 VAT 포함(공급가에서 ÷1.1), 그 밖의 금액은 모두 VAT 별도로 그대로 쓴다. 단 원가(won)는 2026-12-07부터 VAT 포함으로 적고 _cdCalc에서 ÷1.1. 공급가·총원가·이익도 VAT 별도.
    **입고비는 VAT 별도 판매가×4% 자동 칸**이다 — 칸에 적는 값이면 저장된 0이 4%를 막는다. 옛 기타(etc) 값은 쓰지 않는다.
    **구성수량(세트당 개수)**: 원가·스트랩은 개당값이라 ×구성수량(600AIR=2개세트), 패키지·RRP·물류·입고비·쿠폰은 세트 1건 기준. 판매가도 세트 기준.
    팀 공유 ws/ccDirect. 입력 중에는 계산 칸만 다시 칠한다(_cdPaint). 기본으로 중우산·600AIR가 들어 있다(저장본이 생기면 그걸 쓴다). */
@@ -26332,7 +26332,7 @@ var CD_COLS=[
   {k:"sale",lab:"판매가(VAT포함)",w:104,in:1,money:1},
   {k:"fee",lab:"수수료율(%)",w:76,in:1},
   {k:"feeAmt",lab:"수수료(원)",w:84},
-  {k:"won",lab:"원가(원/개)",w:94,in:1,money:1},
+  {k:"won",lab:"원가(VAT포함/개)",w:110,in:1,money:1},
   {k:"strap",lab:"스트랩(원/개)",w:98,in:1,money:1},
   {k:"pack",lab:"패키지(원)",w:84,in:1,money:1},
   {k:"rrp",lab:"RRP박스(원)",w:92,in:1,money:1},
@@ -26354,7 +26354,7 @@ function _cdCalc(r){
   var supplyNet=sale*(1-fee)/1.1;               /* 공급가(매출) = 판매가 − 수수료, 부가세 별도(2026-11-02 영업2팀) */
   var inbound=sale/1.1*0.04;                    /* 입고비 = VAT 별도 판매가의 4% */
   var cpAuto=String(r.coupon==null?"":r.coupon).replace(/,/g,"").trim()==="",coupon=cpAuto?sale/1.1*0.1:_cdN(r.coupon);   /* 쿠폰비용 = 비면 VAT 별도 판매가의 10% 자동(2026-12-07 영업2팀), 적으면 그 값 */
-  var cost=(_cdN(r.won)+_cdN(r.strap))*qty+_cdN(r.pack)+_cdN(r.rrp)+_cdN(r.logi)+inbound+coupon+_cdN(r.extra);   /* 원가·스트랩은 ×구성, 나머지는 세트 */
+  var cost=(_cdN(r.won)/1.1+_cdN(r.strap))*qty+_cdN(r.pack)+_cdN(r.rrp)+_cdN(r.logi)+inbound+coupon+_cdN(r.extra);   /* 원가·스트랩은 ×구성, 나머지는 세트 */
   var profit=supplyNet-cost;
   return {feePct:feePct,feeAmt:sale*fee/1.1,supplyNet:supplyNet,inbound:inbound,coupon:coupon,cpAuto:cpAuto,cost:cost,profit:profit,
     rate:supplyNet>0?profit/supplyNet:null,cRate:cost>0?profit/cost:null,has:sale>0};   /* 원가대비 = 이익금÷총원가(원가대비 이익률, 2026-12-02 영업2팀 — 예전엔 총원가÷공급가=원가율이었다) */
@@ -26366,8 +26366,8 @@ function _cdCell(k,c){
   if(k==="supply")return Math.round(c.supplyNet).toLocaleString();
   if(k==="cost")return Math.round(c.cost).toLocaleString();
   if(k==="profit")return Math.round(c.profit).toLocaleString();
-  if(k==="rate")return c.rate==null?"–":(c.rate*100).toFixed(1)+"%";
-  if(k==="cRate")return c.cRate==null?"–":(c.cRate*100).toFixed(1)+"%";
+  if(k==="rate")return c.rate==null?"–":Math.round(c.rate*100)+"%";    /* 이익률·원가대비는 소수점 없이 반올림(2026-12-07 영업2팀 "30.9% → 31%") */
+  if(k==="cRate")return c.cRate==null?"–":Math.round(c.cRate*100)+"%";
   return "";
 }
 function _cdPaint(i){
@@ -26420,7 +26420,7 @@ function cdInput(i,k,v){var r=cdDB.rows[i];if(!r)return;
   if(k==="name"||k==="qty")_cdAutoCost(i,false);   /* 상품명·구성수량을 바꾸면 사전원가로 원가 채움(직접 적은 원가는 그대로) */
   _cdPaint(i);}
 /* 원가 = 상품데이터 사전원가(2026-12-07 영업2팀 "원가를 사전원가에서") — 상품명으로 상품데이터(DB)를 찾는다(간단 마진계산 _cpProducts와 같은 묶음).
-   사전원가는 VAT 별도 그대로(÷1.1 안 함). 코스트코 상품(이름에 Parasol·코스트코, 또는 CC_PDF_CODE_MAP 상품코드)은 사전원가가 세트 1건 값이라 ÷구성수량 = 개당.
+   사전원가는 VAT 포함 값이라 원가 칸에 그대로 넣고 계산할 때 ÷1.1(2026-12-07 영업2팀 — 상품데이터 사전원가 46%가 1.1로 딱 나눠짐). 코스트코 상품(이름에 Parasol·코스트코, 또는 CC_PDF_CODE_MAP 상품코드)은 사전원가가 세트 1건 값이라 ÷구성수량 = 개당.
    이름에 '코스트코'가 있으면 그 낱말은 빼고 찾고, 여러 개 걸리면 코스트코 상품만 남긴다(600AIR → GLM90Z9Z 세트 19,604 ÷ 2). 못 찾거나 여러 개면 원가를 건드리지 않는다 */
 function _cdIsCc(p){if(!p)return false;if(/Parasol|코스트코/i.test(p.name||""))return true;if(typeof CC_PDF_CODE_MAP!=="undefined")for(var k in CC_PDF_CODE_MAP){if(CC_PDF_CODE_MAP[k].base===p.code)return true;}return false;}
 function _cdFind(name){
@@ -26497,12 +26497,12 @@ function cdReset(){
 }
 function cdExport(){
   if(!cdDB.rows.length){alert("계산한 상품이 없습니다.");return;}
-  var aoa=[["상품명","구성(개)","판매가(VAT포함)","수수료율","수수료(원)","원가(원/개)","스트랩(원/개)","패키지(원)","RRP박스(원)","물류·관세(원)","입고비(4%)","쿠폰비용(원)","추가비용(원)","공급가(원)","총원가(원)","이익금(원)","이익률","원가대비","비고"]];
+  var aoa=[["상품명","구성(개)","판매가(VAT포함)","수수료율","수수료(원)","원가(VAT포함/개)","스트랩(원/개)","패키지(원)","RRP박스(원)","물류·관세(원)","입고비(4%)","쿠폰비용(원)","추가비용(원)","공급가(원)","총원가(원)","이익금(원)","이익률","원가대비","비고"]];
   cdDB.rows.forEach(function(r){var c=_cdCalc(r);
     aoa.push([r.name||"",_cdN(r.qty)||1,_cdN(r.sale)||"",c.feePct+"%",c.has?Math.round(c.feeAmt):"",_cdN(r.won)||"",_cdN(r.strap)||"",_cdN(r.pack)||"",_cdN(r.rrp)||"",_cdN(r.logi)||"",
       c.has?Math.round(c.inbound):"",c.has?Math.round(c.coupon):(_cdN(r.coupon)||""),_cdN(r.extra)||"",
       c.has?Math.round(c.supplyNet):"",c.has?Math.round(c.cost):"",c.has?Math.round(c.profit):"",
-      c.rate==null?"":(c.rate*100).toFixed(1)+"%",c.cRate==null?"":(c.cRate*100).toFixed(1)+"%",""]);
+      c.rate==null?"":Math.round(c.rate*100)+"%",c.cRate==null?"":Math.round(c.cRate*100)+"%",""]);
   });
   var ws=XLSX.utils.aoa_to_sheet(aoa);
   for(var R=1;R<aoa.length;R++)for(var C=2;C<=15;C++){var a=XLSX.utils.encode_cell({r:R,c:C});if(ws[a]&&typeof ws[a].v==="number")ws[a].z="#,##0";}
