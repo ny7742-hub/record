@@ -4234,6 +4234,10 @@ function fbListen(){
     function(d){var was=hrCleanStatus&&hrCleanStatus.end;if(d&&typeof d==="object")hrCleanStatus=d;if(d&&d.end&&d.end!==was&&was!==undefined&&d.status==="done")setTimeout(function(){try{_retScan(true);}catch(e){}},800);},
     function(){try{a2rRender();}catch(e){}}
   );
+  apply("ws/crCleanStatus","crCleanStatus",   /* 코스트코 반품 온라인 → 온라인(완료) 정리 결과(ret-sheet-clean.mjs, 2026-12-07) — 끝나면 반품리스트를 다시 읽는다 */
+    function(d){var was=crCleanStatus&&crCleanStatus.end;if(d&&typeof d==="object")crCleanStatus=d;if(d&&d.end&&d.end!==was&&was!==undefined&&d.status==="done")setTimeout(function(){try{_retScan(true);}catch(e){}},800);},
+    function(){try{a2rRender();}catch(e){}}
+  );
   apply("ws/drCleanStatus","drCleanStatus",   /* 백화점몰 반품 도매 탭 정리 결과(dr-sheet-clean.mjs, 2026-11-26) — 끝나면 시트를 다시 읽는다 */
     function(d){var was=drCleanStatus&&drCleanStatus.end;if(d&&typeof d==="object")drCleanStatus=d;if(d&&d.end&&d.end!==was&&was!==undefined&&d.status==="done")setTimeout(function(){try{drLoad();}catch(e){}},500);},
     function(){try{drRender();}catch(e){}}
@@ -12572,22 +12576,29 @@ var A2R_RET_SOLO={hr:1};
    ret-sheet-clean.mjs가 시트 웹 앱(from 홈쇼핑)으로 처리일(오늘 M/D(요일)) 적고 「온라인(완료)」 맨 아래로 복사 → 「홈쇼핑」에서 삭제. 결과 ws/hrCleanStatus, 옮긴 줄 retWsLog.hr[key].sh.
    그 전에 세매에 올라갔는데 시트에 남은 줄은 [🧹 세매 등록된 줄 시트 정리]로 */
 var hrCleanStatus=null;
-function _a2rRetSheetInfo(k,key){if(k!=="hr")return {};var P=_retPend[k],r=P&&P.rows?P.rows.find(function(y){return y.key===key;}):null;
+/* 코스트코(cr)도 시트 줄 정보를 같이 보낸다(2026-12-07 영업2팀) — 세매 등록 뒤 dr-ws-upload가 ws/saipReq.crc → ret-sheet-clean --kind=cr로 「온라인」 → 「온라인(완료)」 */
+function _a2rRetSheetInfo(k,key){if(k!=="hr"&&k!=="cr")return {};var P=_retPend[k],r=P&&P.rows?P.rows.find(function(y){return y.key===key;}):null;
   if(!r||!/^\d{8}$/.test(r.ymd||"")||!r.prod)return {};return {md:(+r.ymd.slice(4,6))+"/"+(+r.ymd.slice(6,8)),sprod:r.prod,ord:r.orderNo||""};}
-function _a2rHrCleanTodo(){var P=_retPend.hr,WL=_a2rWsLogOf("hr");if(!P||!P.rows)return [];return P.rows.filter(function(r){var e=WL[r.key];return !!(e&&!e.sh);});}
-function a2rHrCleanGo(){
-  var L=_a2rHrCleanTodo();if(!L.length){alert("세매에 등록됐는데 홈쇼핑 탭에 남은 줄이 없습니다.");return;}
-  var cur=(saipReq||{}).hrc;if(_saipReqActive(cur)){alert("홈쇼핑 반품 시트 정리가 이미 "+(cur.state==="처리중"?"진행 중":"요청돼 있습니다")+" ("+(cur.by||"?")+").");return;}
-  if(!confirm("세매에 등록된 홈쇼핑 반품 "+L.length+"줄을 반품리스트 「홈쇼핑」 탭에서 「온라인(완료)」로 옮깁니다.\n\n · 처리일 칸이 비어 있으면 오늘 날짜를 적습니다\n · 「온라인(완료)」 맨 아래로 복사한 뒤 「홈쇼핑」에서 지웁니다(되돌리기 어려움)\n\n"+L.slice(0,8).map(function(r){return " · "+_retMd(r.ymd)+" "+String(r.prod).slice(0,30);}).join("\n")+(L.length>8?"\n … 외 "+(L.length-8)+"줄":"")+"\n\n옮길까요?"))return;
-  var items=L.map(function(r){var I=_a2rRetSheetInfo("hr",r.key);return {key:r.key,md:I.md,prod:I.sprod,orderNo:I.ord||""};}).filter(function(x){return x.md&&x.prod;});
-  _saipReqSet("hrc",{id:Date.now().toString(36)+"hrc",by:_saipMe(),at:new Date().toISOString(),state:"요청",items:items});a2rRender();
+/* 코스트코 반품도 같은 정리(2026-12-07 영업2팀) — k=cr: 「온라인」 → 「온라인(완료)」(음영) 후 「온라인」에서 삭제, ws/saipReq.crc · 결과 ws/crCleanStatus.
+   코스트코 줄은 처리일이 적혀야 등록 대상이라 처리일은 그대로 둔다(웹 앱은 홈쇼핑·도매 탭만 처리일 기재) */
+var crCleanStatus=null;
+var A2R_CLEAN={hr:{tab:"홈쇼핑",ch:"홈쇼핑",st:function(){return hrCleanStatus;},proc:true},cr:{tab:"온라인",ch:"코스트코",st:function(){return crCleanStatus;},proc:false}};
+function _a2rRetCleanTodo(k){var P=_retPend[k],WL=_a2rWsLogOf(k);if(!P||!P.rows)return [];return P.rows.filter(function(r){var e=WL[r.key];return !!(e&&!e.sh);});}
+function _a2rHrCleanTodo(){return _a2rRetCleanTodo("hr");}
+function a2rHrCleanGo(k){
+  k=k||"hr";var C=A2R_CLEAN[k],RK=k+"c";
+  var L=_a2rRetCleanTodo(k);if(!L.length){alert("세매에 등록됐는데 「"+C.tab+"」 탭에 남은 줄이 없습니다.");return;}
+  var cur=(saipReq||{})[RK];if(_saipReqActive(cur)){alert(C.ch+" 반품 시트 정리가 이미 "+(cur.state==="처리중"?"진행 중":"요청돼 있습니다")+" ("+(cur.by||"?")+").");return;}
+  if(!confirm("세매에 등록된 "+C.ch+" 반품 "+L.length+"줄을 반품리스트 「"+C.tab+"」 탭에서 「온라인(완료)」로 옮깁니다.\n\n"+(C.proc?" · 처리일 칸이 비어 있으면 오늘 날짜를 적습니다\n":" · 「온라인(완료)」에 옮긴 줄은 음영을 넣습니다\n")+" · 「온라인(완료)」 맨 아래로 복사한 뒤 「"+C.tab+"」에서 지웁니다(되돌리기 어려움)\n\n"+L.slice(0,8).map(function(r){return " · "+_retMd(r.ymd)+" "+String(r.prod).slice(0,30);}).join("\n")+(L.length>8?"\n … 외 "+(L.length-8)+"줄":"")+"\n\n옮길까요?"))return;
+  var items=L.map(function(r){var I=_a2rRetSheetInfo(k,r.key);return {key:r.key,md:I.md,prod:I.sprod,orderNo:I.ord||""};}).filter(function(x){return x.md&&x.prod;});
+  _saipReqSet(RK,{id:Date.now().toString(36)+RK,by:_saipMe(),at:new Date().toISOString(),state:"요청",items:items});a2rRender();
   if(!_saipWatchOk())alert("요청을 남겼습니다.\n\n다만 자동화 PC 신호가 없습니다. 켜지면 이어서 정리합니다.");
 }
-function _a2rHrCleanLine(){
-  var R=(saipReq||{}).hrc,act=_saipReqActive(R),C=hrCleanStatus,L=_a2rHrCleanTodo(),out="";
-  if(act)out='<span style="font-size:12px;color:#1d4ed8;font-weight:700">⏳ 시트 정리(홈쇼핑 → 온라인(완료)) '+_escX(String(R.progress||R.state||"").replace(/^▷\s*/,"").slice(0,60))+'</span>';
-  else if(C&&C.end&&Date.now()-new Date(C.end).getTime()<12*3600*1000)out='<span style="font-size:12px;color:'+(C.status==="done"?'#047857':'#b91c1c')+';font-weight:700">'+(C.status==="done"?'✅ 시트 정리 '+_escX(_saipFmtAt(C.end))+' — 온라인(완료) '+C.moved+'줄 · 처리일 '+C.proc+'줄':'⚠ 시트 정리 '+_escX(C.status||"")+' — '+_escX(String(C.error||"").slice(0,80)))+(C.notFound&&C.notFound.length?' · 못 찾음 '+C.notFound.length+'줄':'')+'</span>';
-  if(!act&&L.length)out+='<button class="a2-btn sub" onclick="a2rHrCleanGo()" title="세매에 등록됐는데 반품리스트 「홈쇼핑」 탭에 남은 줄을 처리일 적고 「온라인(완료)」로 옮깁니다">🧹 세매 등록된 줄 시트 정리 ('+L.length+'줄)</button>';
+function _a2rHrCleanLine(k){
+  k=k||"hr";var CL=A2R_CLEAN[k],R=(saipReq||{})[k+"c"],act=_saipReqActive(R),C=CL.st(),L=_a2rRetCleanTodo(k),out="";
+  if(act)out='<span style="font-size:12px;color:#1d4ed8;font-weight:700">⏳ 시트 정리('+CL.tab+' → 온라인(완료)) '+_escX(String(R.progress||R.state||"").replace(/^▷\s*/,"").slice(0,60))+'</span>';
+  else if(C&&C.end&&Date.now()-new Date(C.end).getTime()<12*3600*1000)out='<span style="font-size:12px;color:'+(C.status==="done"?'#047857':'#b91c1c')+';font-weight:700">'+(C.status==="done"?'✅ 시트 정리 '+_escX(_saipFmtAt(C.end))+' — 온라인(완료) '+C.moved+'줄'+(CL.proc?' · 처리일 '+C.proc+'줄':''):'⚠ 시트 정리 '+_escX(C.status||"")+' — '+_escX(String(C.error||"").slice(0,80)))+(C.notFound&&C.notFound.length?' · 못 찾음 '+C.notFound.length+'줄':'')+'</span>';
+  if(!act&&L.length)out+='<button class="a2-btn sub" onclick="a2rHrCleanGo(\x27'+k+'\x27)" title="세매에 등록됐는데 반품리스트 「'+CL.tab+'」 탭에 남은 줄을 「온라인(완료)」로 옮깁니다">🧹 세매 등록된 줄 시트 정리 ('+L.length+'줄)</button>';
   return out;
 }
 var A2R_HR_FROM="2026-11-11";   /* 홈쇼핑 반품 표·등록은 11/11부터(2026-12-01 영업2팀 "10/2~11/5 일까지 안보이게" · "11/6~11/10도 숨겨주세요") — 그 전 날은 표·📤 세매 등록·📥 이카운트 미등록 모두 등록에서 뺌 */
@@ -13094,7 +13105,7 @@ function _a2rRet(k){
     +(!noPm&&(others.length||MV||LF)?'<button class="a2-btn sub" '+(act?'disabled style="opacity:.55" ':'')+'onclick="retPreviewGo(\''+k+'\')" title="등록할 날 전부 + 불량 창고간이동·시트 정리 대기를 한 번에 미리보기합니다(저장 안 함)">🔍 전체 미리보기</button>':'')
     +(A2R_EC_CHECKONLY[k]?'':_a2rEcRetBtn(k))   /* 홈쇼핑·코스트코 반품은 이카운트 등록 안 함 — 📥 이카운트 미등록 모두 등록 단추 뺌(2026-12-01 영업2팀 "이카운트는 등록하지 않습니다. 세매만") */
     +(pendDays.length?'<span style="font-size:12px;color:#5b6675">등록할 건: '+pendDays.map(function(d){return d===dsel?'<b style="color:#b91c1c">'+_a2rMd(d)+'</b>':'<a href="javascript:void(0)" style="color:#b91c1c;font-weight:700" onclick="_a2rRetDay[\''+k+'\']=\''+d+'\';_a2rRetTouched[\''+k+'\']=true;a2rRender()">'+_a2rMd(d)+'</a>';}).join(", ")+'</span>':'')
-    +(A2R_RET_SOLO[k]?_a2rHrBtns():'');
+    +(A2R_RET_SOLO[k]?_a2rHrBtns():'')+(k==="cr"?_a2rHrCleanLine("cr"):'');
   var inner=(act?_saipProgBar(k,R):'')
     +_a2rRow("①","반품리스트 읽기"+(md?" ("+md+")":""),s1,b1)
     +_a2rRow("②","미리보기 · 중복 확인(저장 안 함)",s2,b2)
