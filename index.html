@@ -43413,7 +43413,7 @@ function reasons(P,C,evs){
   TYPES.map(function(t){return {t:t,c:cur.type[t]||0,p:prev.type[t]||0};}).filter(function(x){return (x.c||x.p)&&miss.indexOf(x.t)<0&&Math.max(Math.abs(x.c),Math.abs(x.p))>=1000000;})   /* 이번·작년 모두 100만원이 안 되는 채널은 사유에서 뺀다(2026-12-07 영업2팀 "트래블메이트는 얼마 안 돼서 빼도 됨" — 표에는 남김) */
     .sort(function(x,y){return Math.abs(y.c-y.p)-Math.abs(x.c-x.p);}).forEach(function(x){
     var parts=chParts(P,C,x.t,evs),dd=x.c-x.p;
-    var qt=qtyTxt(cur.typeQ[x.t],prev.typeQ[x.t]);
+    var qt=x.t==="홈쇼핑"?"":qtyTxt(cur.typeQ[x.t],prev.typeQ[x.t]);
     var head=x.t+" "+upDown(dd)+wkPp(x.c,x.p)+(qt?" · "+qt:"")+(x.c<0?" · 반품이 판매보다 많음":"");
     /* 백화점(잠실·청량리·팝업)·홈쇼핑(방송별)은 한 줄씩 따로 적는다(2026-12-01) */
     if(x.t==="백화점"||x.t==="홈쇼핑"){L.push(head);parts.forEach(function(p){L.push("· "+p);});}
@@ -43522,7 +43522,7 @@ function chParts(P,C,t,evs){
 function chNote(c,t){
   var P=c.P,C=c.C,ld=S.last[t]||"",v=C.cur.type[t]||0,p=C.prev.type[t]||0;
   if(!ld||ld<P.a||(!v&&!p))return "";   /* 올해 자료가 아직 안 올라온 채널은 비워 둔다(반영일자는 적지 않음) */
-  var qt=qtyTxt(C.cur.typeQ[t],C.prev.typeQ[t]);
+  var qt=t==="홈쇼핑"?"":qtyTxt(C.cur.typeQ[t],C.prev.typeQ[t]);   /* 홈쇼핑은 수량 작년 비교 없이 반품 상품만(2026-12-07 영업2팀) */
   return (qt?"수량 "+qt+" · ":"")+chParts(P,C,t,c.evs||[]).join(", ");
 }
 function placeOf(t,sn){
@@ -43732,9 +43732,14 @@ function memoCard(key,auto){
     '<textarea id="wkmMemo" data-key="'+esc(key)+'" rows="9" style="width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:8px;padding:10px;font-size:13.5px;line-height:1.6;font-family:inherit" placeholder="예) 슬랙 #영업2팀: 동대문 오픈 첫 주 반응 …"></textarea>'
     +'<div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap"><button '+BTN+' onclick="wkmMemoSave()">💾 저장</button><button '+BTN+' onclick="wkmMemoAuto()">⤵ 자동 사유 붙여넣기</button><span id="wkmMemoInfo" style="font-size:12px;color:#5b6675"></span></div>');
 }
-function plainTable(C,P,label){
-  var t=label+" ("+md(P.a)+"~"+md(P.b)+" / 전년 "+md(P.pa)+"~"+md(P.pb)+")\n";
-  TYPES.concat(["합계"]).forEach(function(x){var c=x==="합계"?C.cur.tot:(C.cur.type[x]||0),p=x==="합계"?C.prev.tot:(C.prev.type[x]||0);if(!c&&!p)return;t+="- "+x+": "+won(c)+"원 (전년 "+won(p)+", "+pctTxt(c,p)+")\n";});
+/* 복사 자료 표도 화면 표와 같게(2026-12-07 영업2팀 "복사 자료에도 똑같이") — 증감·비고(chNote)까지 */
+function plainTable(C,P,label,evs){
+  var t=label+" ("+md(P.a)+"~"+md(P.b)+" / 전년 "+md(P.pa)+"~"+md(P.pb)+")\n",cc={C:C,P:P,evs:evs||[]};
+  TYPES.concat(["합계"]).forEach(function(x){var c=x==="합계"?C.cur.tot:(C.cur.type[x]||0),p=x==="합계"?C.prev.tot:(C.prev.type[x]||0);if(!c&&!p)return;
+    var n=x==="합계"?TYPES.filter(function(t){var ld=S.last[t]||"";return !(ld<P.a&&(C.prev.type[t]||0));})
+      .map(function(t){return {t:t,d:(C.cur.type[t]||0)-(C.prev.type[t]||0)};}).filter(function(o){return o.d;})
+      .sort(function(a,b){return Math.abs(b.d)-Math.abs(a.d);}).slice(0,2).map(function(o){return o.t+" "+upDown(o.d);}).join(" · "):chNote(cc,x);
+    t+="- "+(x==="합계"?"영업2팀 합계":x)+": "+won(c)+"원 (전년 "+won(p)+", "+(c-p?sgn(c-p)+won(Math.abs(c-p)):"0")+", "+pctTxt(c,p)+")"+(n?"\n    비고: "+n:"")+"\n";});
   return t;
 }
 
@@ -43771,7 +43776,7 @@ function render(){
     h+=card("✅ 지난주 업무 <span style=\"font-size:12px;font-weight:600;color:#5b6675\">매체별 · 공유캘린더 "+md(W.a)+"~"+md(W.b)+"</span>",mediaBox(W.a,W.b));
     h+=card("📅 이번주 예정 <span style=\"font-size:12px;font-weight:600;color:#5b6675\">매체별 · "+md(P.thisWeek.a)+"~"+md(P.thisWeek.b)+"</span>",mediaBox(P.thisWeek.a,P.thisWeek.b));
     h+=memoCard(W.key,L.join("\n"));
-    copy="[영업2팀 주간회의] "+W.label+"\n"+plainTable(C,W,"■ 지난주 매출")+"\n■ 증감 사유\n"+L.map(function(l){return "- "+l;}).join("\n")
+    copy="[영업2팀 주간회의] "+W.label+"\n"+plainTable(C,W,"■ 지난주 매출",evR)+"\n■ 증감 사유\n"+L.map(function(l){return "- "+l;}).join("\n")
       +"\n\n■ 지난주 주요 업무\n"+mediaText(W.a,W.b)
       +"\n\n■ 이번주 예정\n"+mediaText(P.thisWeek.a,P.thisWeek.b);
   }else{
@@ -43787,7 +43792,7 @@ function render(){
       +(td2.length?'<div style="margin-top:10px;font-size:13px"><b>TO-DO</b>'+td2.map(function(t){return '<div>· '+esc(t)+'</div>';}).join("")+'</div>':''));
     h+=card("📅 이번달 계획 <span style=\"font-size:12px;font-weight:600;color:#5b6675\">매체별 · 공유캘린더 "+esc(NM.label)+"</span>",mediaBox(NM.a,NM.b));
     h+=memoCard(M.key,LM.join("\n")+"\n\n[올해 누계]\n"+LY.join("\n"));
-    copy="[영업2팀 전체회의] "+M.label+"\n"+plainTable(CM,M,"■ 지난달 매출")+"\n"+plainTable(CY,Yr,"■ 올해 누계")+"- 전년 연간 "+won(pf.tot)+"원\n\n■ 지난달 증감 사유\n"+LM.map(function(l){return "- "+l;}).join("\n")
+    copy="[영업2팀 전체회의] "+M.label+"\n"+plainTable(CM,M,"■ 지난달 매출",evM)+"\n"+plainTable(CY,Yr,"■ 올해 누계")+"- 전년 연간 "+won(pf.tot)+"원\n\n■ 지난달 증감 사유\n"+LM.map(function(l){return "- "+l;}).join("\n")
       +"\n\n■ 올해 누계\n"+LY.map(function(l){return "- "+l;}).join("\n")
       +"\n\n■ 지난달 주요 업무\n"+mediaText(M.a,M.b)+"\n\n■ 이번달 계획 ("+NM.label+")\n"+mediaText(NM.a,NM.b);
   }
