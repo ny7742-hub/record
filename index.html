@@ -43348,6 +43348,7 @@ function loadSales(){
     for(var i=0;i<a.length;i++){var f=a[i].split(",");if(f.length<5)continue;var s=SL[+f[1]]||"|",j=s.indexOf("|"),d=f[0];
       /* 세매에 매장구분 '백화점'으로 들어간 아난티·트래블메이트 매장(2026-11-30분 '아난티 코브점'·'트래블메이트 김포공항점' 등)은 매장 이름으로 제 채널에 넣는다(2026-12-07) */
       var ty=s.slice(0,j),sn=s.slice(j+1);if(/아난티/.test(sn))ty="아난티";else if(/트래블메이트/.test(sn))ty="트래블메이트";
+      if(/평촌/.test(sn)&&("20"+d)>=PC_POP_FROM.replace(/-/g,""))sn+="(팝업)";   /* 평촌은 11/27 다시 연 뒤로 팝업(2026-12-08 영업2팀 "평촌 지난주 매출은 팝업에") */
       rows.push(["20"+d.slice(0,2)+"-"+d.slice(2,4)+"-"+d.slice(4,6),ty,sn,PL[+f[2]]||"",Number(f[3])||0,Number(f[4])||0]);}
     var last={};rows.forEach(function(r){if(!last[r[1]]||r[0]>last[r[1]])last[r[1]]=r[0];});
     S.rows=rows;S.last=last;S.from=v.from||loadFrom();S.st="ok";S.at=Date.parse(v.at)||Date.now();S.srcBy=v.by||"";S._deptKeys=null;S._hsKeys=null;
@@ -43447,7 +43448,7 @@ function storeKey(n){
 }
 function shortProd(n){return String(n).replace(/\[[^\]}]*[\]}]\s*/g,"")   /* '[화이트샌즈 그린라벨}'처럼 괄호가 틀린 상품명도 */.replace(/^\d{2}(SS|FW|AW|SU|WI)\s*/i,"").trim();}
 function storeName(k){return k.slice(k.indexOf("|")+1);}
-var DEPT_REG=["청주","포항","평촌"];   /* 백화점 '그외 매장'(잠실·청량리 말고 정규 매장, 2026-12-07 영업2팀) — storeKey 이름 */
+var DEPT_REG=["청주","포항","평촌"],PC_POP_FROM="2026-11-27";   /* 이름에 '(팝업)'이 붙은 매장은 그외 매장이 아니라 팝업 */   /* 백화점 '그외 매장'(잠실·청량리 말고 정규 매장, 2026-12-07 영업2팀) — storeKey 이름 */
 function nick(k){var n=storeName(k),x=storeKey(n);if(/본$/.test(x))x+="점";   /* '부산본' → '부산본점' */
   return x||n;}
 /* 쉬운 말(2026-12-07 영업2팀 "내용 쉽게") — ▲▼·'신규 +' 대신 'N만원 증가/감소', 작년 대비 %는 계산될 때만 */
@@ -43523,13 +43524,13 @@ function chParts(P,C,t,evs){
     var isJ=function(s){return storeKey(storeName(s.k))==="잠실";},isC=function(s){return storeKey(storeName(s.k))==="청량리";};
     /* 2026-12-07 영업2팀: 잠실점 · 청량리점 · 그외 매장(DEPT_REG — 청주·포항·평촌, 작년→올해) · 팝업(작년 팝업 매장 합계 → 올해 팝업 매장 합계) · 온라인몰(이름에 '온라인').
        팝업 = 위 어디에도 안 드는 백화점 매장. 그외 매장이 바뀌면 DEPT_REG만 고친다 */
-    var isO=function(s){return /온라인/.test(storeName(s.k));},isR=function(s){return DEPT_REG.indexOf(storeKey(storeName(s.k)))>=0;};
+    var isO=function(s){return /온라인/.test(storeName(s.k));},isR=function(s){return DEPT_REG.indexOf(storeKey(storeName(s.k)))>=0&&!/팝업/.test(storeName(s.k));};
     var yrTxt=function(label,arr,showNames){
       arr=arr.filter(function(s){return s.c||s.p;});if(!arr.length)return null;
       var gc=sum(arr,"c"),gp=sum(arr,"p"),pa=arr.filter(function(s){return s.p;}).sort(function(a,b){return b.p-a.p;}),ca=arr.filter(function(s){return s.c;}).sort(function(a,b){return b.c-a.c;});
-      if(showNames==="split")return label+" 작년 "+(pa.length?namesTxt(pa)+" ":"")+man(gp)+"원 → 올해 "+(ca.length?namesTxt(ca)+" ":"")+man(gc)+"원, "+(gp?upDown(gc-gp):"새로 "+man(gc)+"원");
-      if(!gp)return label+"("+namesTxt(ca)+") "+man(gc)+"원 — 작년엔 없던 매장";
-      return label+"("+namesTxt(arr)+") 작년 "+man(gp)+"원 → 올해 "+man(gc)+"원, "+upDown(gc-gp);
+      /* 쉽게(2026-12-08 영업2팀 "좀 더 쉽게") — 늘었나·줄었나 먼저, 그다음 올해 매장·금액, 작년 매장·금액 */
+      if(!gp)return label+" "+man(gc)+"원 — 작년엔 없던 매장("+namesTxt(ca)+")";
+      return label+" "+upDown(gc-gp)+" — 올해 "+(gc?namesTxt(ca)+" "+man(gc)+"원":"매출 없음")+" · 작년 "+namesTxt(pa)+" "+man(gp)+"원";
     };
     [grp("잠실점",st.filter(isJ),false),grp("청량리점",st.filter(isC),false),
      yrTxt("그외 매장",st.filter(function(s){return !isJ(s)&&!isC(s)&&!isO(s)&&isR(s);})),
