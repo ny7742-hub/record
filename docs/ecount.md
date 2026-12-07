@@ -242,6 +242,7 @@
   ① `playmd-daily.mjs --only=sales`(PM_SALES_FROM/TO) → 판매일보를 자비스에 올림 → `ws/ecSalSrc`(표 금액·PlayMD 칸)
   ② `wssales-upload.mjs --check --all-days --from --to --src=①파일` → `ws/wssalesDays`(세매 칸) — `--all-days`는 판매일보에 없는 날·채널(세매에만 있는 판매)도 담는다(f=0, 오늘 빼고 · 백업 `_backup-wssales-upload-1117-refresh.mjs`)
   ③ **`ecount-view.mjs --from --to`** → 자동화 창(9333) 이카운트 로그인으로 **새 탭**을 열어 판매입력 → [리스트], 판매조회 목록 요청 `SelectInventorySearchListAction`의 기간·줄 수(5000)만 `page.route`로 바꿔
+  **탭 안 열기(2026-12-07 영업2팀 "이카운트 등록여부 확인시 창을 열지 말고")**: `ecount-view.mjs`·`ecount-move-view.mjs`는 먼저 `automation/ecount-api.mjs`로 저장해 둔 목록 요청(`logs/ec-tpl-sal.json`·`ec-tpl-move.json`)을 **이미 열린 이카운트 탭 안에서 fetch로 다시 보낸다** — 탭이 늘지 않고 1초 안팎. 저장한 요청이 없거나 거절되면 그때만 예전처럼 새 탭으로 화면을 열어 요청 모양을 새로 받는다. 품목 줄(ESM001M)도 이카운트 탭 안에서 읽는다.
   전표 전부를 받고 탭을 닫는다(다른 이카운트 탭은 안 건드림) → `ws/ecSalView {at,from,to,n,s:{'일자_거래처코드':[[금액,전표번호],…]},nm}`. 11/1~11/17 시험 289장(이카운트에 있는 쇼핑몰 등 다른 거래처 전표도 다 들어 있다 — 표 매장의 거래처코드(`_ecSalCust`)만 본다).
   단계 결과 `ws/a2sRefresh {steps:{pm,ws,ec:{ok,at,msg}}}` → 버튼 아래 `마지막 최신화 … PlayMD ✓ · 세매 ✓ · 이카운트 ✓`.
   **이카운트 칸은 그 날이 `ecSalView` 기간 안이면 판매조회에서 읽은 금액**(마우스 = 전표 장수·최신화 시각·전표 없는 매장), 밖이면 예전처럼 넣은 기록. 온라인/오프라인으로 나눈 매장은 같은 거래처 전표 중 `ecSalLog[일자_매장~on].amt`와 같은 금액의 전표를 온라인으로 본다(판매조회 목록엔 구분 칸이 없다).
