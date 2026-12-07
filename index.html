@@ -43396,6 +43396,7 @@ function storeKey(n){
 }
 function shortProd(n){return String(n).replace(/\[[^\]}]*[\]}]\s*/g,"")   /* '[화이트샌즈 그린라벨}'처럼 괄호가 틀린 상품명도 */.replace(/^\d{2}(SS|FW|AW|SU|WI)\s*/i,"").trim();}
 function storeName(k){return k.slice(k.indexOf("|")+1);}
+var DEPT_REG=["청주","포항","평촌"];   /* 백화점 '그외 매장'(잠실·청량리 말고 정규 매장, 2026-12-07 영업2팀) — storeKey 이름 */
 function nick(k){var n=storeName(k),x=storeKey(n);if(/본$/.test(x))x+="점";   /* '부산본' → '부산본점' */
   return x||n;}
 /* 쉬운 말(2026-12-07 영업2팀 "내용 쉽게") — ▲▼·'신규 +' 대신 'N만원 증가/감소', 작년 대비 %는 계산될 때만 */
@@ -43468,18 +43469,20 @@ function chParts(P,C,t,evs){
       return t;
     };
     var isJ=function(s){return storeKey(storeName(s.k))==="잠실";},isC=function(s){return storeKey(storeName(s.k))==="청량리";};
-    /* 2026-12-07 영업2팀 "팝업은 센텀시티·평촌·동대문, 온라인몰은 천호·고양터미널·롯데 온라인 본점" —
-       온라인몰 = 매장 이름에 '온라인', 팝업 = 그 밖에 이번 기간 매출이 있는 매장(이번에 운영 중인 곳)끼리만 작년과 비교,
-       작년에만 있던 매장은 '작년에만 운영한 매장 N곳 … 올해 없음'으로 따로(감소의 진짜 이유) */
-    var isO=function(s){return /온라인/.test(storeName(s.k));};
-    var rest=st.filter(function(s){return !isJ(s)&&!isC(s)&&!isO(s);});
-    var popNow=rest.filter(function(s){return s.c;}),popOld=rest.filter(function(s){return !s.c&&s.p;});
-    var popTxt=function(label,arr){
-      if(!arr.length)return null;var gc=sum(arr,"c"),gp=sum(arr,"p");
-      return label+"("+namesTxt(arr)+") "+man(gc)+"원 — "+(gp?"작년 같은 매장 "+man(gp)+"원보다 "+upDown(gc-gp)+wkPp(gc,gp):"작년엔 없던 매장");
+    /* 2026-12-07 영업2팀: 잠실점 · 청량리점 · 그외 매장(DEPT_REG — 청주·포항·평촌, 작년→올해) · 팝업(작년 팝업 매장 합계 → 올해 팝업 매장 합계) · 온라인몰(이름에 '온라인').
+       팝업 = 위 어디에도 안 드는 백화점 매장. 그외 매장이 바뀌면 DEPT_REG만 고친다 */
+    var isO=function(s){return /온라인/.test(storeName(s.k));},isR=function(s){return DEPT_REG.indexOf(storeKey(storeName(s.k)))>=0;};
+    var yrTxt=function(label,arr,showNames){
+      arr=arr.filter(function(s){return s.c||s.p;});if(!arr.length)return null;
+      var gc=sum(arr,"c"),gp=sum(arr,"p"),pa=arr.filter(function(s){return s.p;}).sort(function(a,b){return b.p-a.p;}),ca=arr.filter(function(s){return s.c;}).sort(function(a,b){return b.c-a.c;});
+      if(showNames==="split")return label+" 작년 "+(pa.length?namesTxt(pa)+" ":"")+man(gp)+"원 → 올해 "+(ca.length?namesTxt(ca)+" ":"")+man(gc)+"원, "+(gp?upDown(gc-gp):"새로 "+man(gc)+"원");
+      if(!gp)return label+"("+namesTxt(ca)+") "+man(gc)+"원 — 작년엔 없던 매장";
+      return label+"("+namesTxt(arr)+") 작년 "+man(gp)+"원 → 올해 "+man(gc)+"원, "+upDown(gc-gp);
     };
-    var oldTxt=popOld.length?"작년에만 운영한 매장 "+popOld.length+"곳("+namesTxt(popOld.sort(function(a,b){return b.p-a.p;}))+") "+man(sum(popOld,"p"))+"원 — 올해 이 기간엔 없음":null;
-    [grp("잠실점",st.filter(isJ),false),grp("청량리점",st.filter(isC),false),popTxt("팝업",popNow),popTxt("온라인몰",st.filter(function(s){return isO(s)&&(s.c||s.p);})),oldTxt].forEach(function(g){if(g)parts.push(g);});
+    [grp("잠실점",st.filter(isJ),false),grp("청량리점",st.filter(isC),false),
+     yrTxt("그외 매장",st.filter(function(s){return !isJ(s)&&!isC(s)&&!isO(s)&&isR(s);})),
+     yrTxt("팝업",st.filter(function(s){return !isJ(s)&&!isC(s)&&!isO(s)&&!isR(s);}),"split"),
+     yrTxt("온라인몰",st.filter(isO))].forEach(function(g){if(g)parts.push(g);});
   }else if(x.t!=="홈쇼핑"){
     if(neu.length)parts.push("새 매장 "+namesTxt(neu)+" "+man(sum(neu,"c"))+"원");
     if(big)parts.push(nick(big.k)+" "+upDown(big.c-big.p));
@@ -43513,7 +43516,7 @@ function chParts(P,C,t,evs){
     /* 팩토리·아난티·트래블메이트는 일정에 채널 이름이 있어야 한다 — 매장 이름(김포공항·고양)이 백화점 일정과 겹친다(2026-11-03) */
     var CHW={"팩토리":/팩토리/,"아난티":/아난티/,"트래블메이트":/트래블/}[x.t];
     var ev=evs.filter(function(e){return !e.routine&&KO.test(e.t)&&(x.t==="코스트코"?/코스트코|코코/.test(e.t):CHW?CHW.test(e.t):Object.keys(keys).some(function(k){return e.t.indexOf(k)>=0;}));})[0];
-    if(ev)parts.push("일정 "+md(ev.d)+" "+ev.t);
+    if(ev&&x.t!=="백화점")parts.push("일정 "+md(ev.d)+" "+ev.t);   /* 백화점은 일정 줄 뺌(2026-12-07 영업2팀) */
   }
   if(!parts.length||x.t==="코스트코"){var tp=topProds(cur,prev,x.t,1)[0];if(tp)parts.push("가장 많이 팔린 상품 "+tp.n+(tp.q?" "+tp.q.toLocaleString()+"개":"")+" "+man(tp.c)+"원");}
   return parts;
