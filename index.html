@@ -43525,14 +43525,17 @@ function chParts(P,C,t,evs){
       var hn=nick(s.k);if(!/홈쇼핑|쇼핑$/.test(hn))hn+="홈쇼핑";
       var ret=pr.filter(function(o){return (o.q<0||o.a<0)&&Math.abs(o.a)>=1000000;})   /* 100만원이 안 되는 반품은 뺀다 */.sort(function(x,y){return Math.abs(y.a)-Math.abs(x.a);}).slice(0,2);
       if(ret.length){
-        /* 출고 대비 반품율(2026-12-07 영업2팀 "출고대비 반품율이 나오나요? 나온다면 기재") — 그 홈사·그 상품의 최근 180일(~이번 기간 끝) 날짜별 행에서
-           판매(+) 수량 합 = 출고, 반품(−) 수량 합 = 반품. 예: 루시에 롯데홈쇼핑 출고 1,920개 중 반품 251개 = 13.1% */
-        var a180=ymd(addD(pd(P.b),-180)),rr=function(o){var sq=0,rq=0;
-          (S.rows||[]).forEach(function(r){if(r[1]!=="홈쇼핑"||r[2]!==nm||r[0]<a180||r[0]>P.b||shortProd(r[3]||"")!==o.n)return;if(r[5]>0)sq+=r[5];else rq-=r[5];});
+        /* 출고 대비 반품율(2026-12-07 영업2팀 "출고대비 반품율" · "전체 반품수량으로" · "최근 180일이 아닌 홈쇼핑탭에서 홈쇼핑사와 방송일정에 맞춰서") —
+           📺 홈쇼핑 탭 방송 목록(homeshoppingDB: 탈락·제안·검토 뺌)에서 같은 홈사·같은 상품의 방송을 찾아, 이번 기간 끝 전 방송 묶음(60일 넘게 쉬면 새 묶음)의
+           첫 방송일 ~ 이번 기간 끝의 날짜별 행: 판매(+) 수량 합 = 출고, 반품(−) 수량 합 = 전체 반품. 방송을 못 찾으면 반품율은 적지 않는다 */
+        var bcOf=function(o){var co=hsCo(nm),pn=hsNrm(o.n),L=hsBC("2000-01-01",P.b).filter(function(b){return b.co&&b.nm&&(b.co===co||co.indexOf(b.co)>=0||b.co.indexOf(co)>=0)&&(pn.indexOf(b.nm)>=0||b.nm.indexOf(pn)>=0);})
+            .map(function(b){return b.d;}).filter(function(d,i,a){return a.indexOf(d)===i;}).sort();
+          var i=L.length-1;while(i>0&&(pd(L[i])-pd(L[i-1]))/864e5<=60)i--;return L.slice(Math.max(i,0));},
+          rr=function(o,a0){var sq=0,rq=0;
+          (S.rows||[]).forEach(function(r){if(r[1]!=="홈쇼핑"||r[2]!==nm||r[0]<a0||r[0]>P.b||shortProd(r[3]||"")!==o.n)return;if(r[5]>0)sq+=r[5];else rq-=r[5];});
           return {sq:sq,rq:rq};};
-        /* 반품율은 이번 주 수량이 아니라 전체 반품 수량으로(2026-12-07 영업2팀) — '출고 1,920개 · 전체 반품 251개(이번 주 159개 −793만원) · 반품율 13.1%' */
-        var rt=function(o){var x=rr(o),wk="이번 주 "+Math.abs(o.q).toLocaleString()+"개 "+man(o.a)+"원";
-          return x.sq>0&&x.rq>0?o.n+" 출고 "+x.sq.toLocaleString()+"개 · 전체 반품 "+x.rq.toLocaleString()+"개("+wk+") · 반품율 "+(x.rq/x.sq*100).toFixed(1)+"%":o.n+" 반품 "+o.q.toLocaleString()+"개 "+man(o.a)+"원";};
+        var rt=function(o){var B=bcOf(o),wk="이번 주 "+Math.abs(o.q).toLocaleString()+"개 "+man(o.a)+"원",x=B.length?rr(o,B[0]):{sq:0,rq:0};
+          return x.sq>0&&x.rq>0?o.n+" 방송 "+B.map(md).join("·")+" 출고 "+x.sq.toLocaleString()+"개 · 전체 반품 "+x.rq.toLocaleString()+"개("+wk+") · 반품율 "+(x.rq/x.sq*100).toFixed(1)+"%":o.n+" 반품 "+o.q.toLocaleString()+"개 "+man(o.a)+"원";};
         hl.push({w:ret.reduce(function(v,o){return v+Math.abs(o.a);},0),t:hn+" "+ret.map(rt).join(", ")});
       }else if(s.c>=1000000){
         var tp=pr.filter(function(o){return o.a>0;}).sort(function(x,y){return y.a-x.a;})[0];
