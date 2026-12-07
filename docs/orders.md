@@ -585,6 +585,7 @@
 ## ⚡ AUTO 탭 PlayMD 등록 단계표 4칸 (2026-11-18 영업2팀)
 **백화점몰 판매등록은 같은 날 🏬 백화점온라인몰 판매등록 칸(PlayMD → 세매 한 칸, `docs/sales.md`)으로 합쳐 여기서 뺐다** — 아래 ds 설명은 그 칸의 1. PlayMD 부분(`_a2rSaip("ds", 날짜)`)에 그대로 해당.
 "홈쇼핑처럼 백화점몰 판매등록, 창고간이동, 매장출고등록, 홈쇼핑반품등록, 코스트코반품등록" — 🏬 백화점몰 → 세매 칸 아래 `#auto2Reg`(2칸씩, 1100px 아래 1칸), `a2rRender`.
+- **칸 머리의 `↗ 열기`(숨은 사입출고·반품등록 탭으로 이동)는 2026-12-07 뺐다**(영업2팀 "오토탭에서 가능하게") — 대신 칸마다 `⛶ 크게 보기`(`data-big="a2r_<종류>"`, AUTO 안에서 화면 가득), 반품 ③ `🔍 미리보기 표 크게 보기`도 같은 칸을 크게 연다. **사입출고등록 화면(`page-ccorder`)은 지우지 말 것** — AUTO가 그 날짜 칸 `saipDate_*`(`_saipDateEl`)과 `saipAutoGo`·`saipConfirmGo`·`renderSaipAuto`를 쓴다(탭 줄에서는 이미 빠짐).
 - 새 등록 코드는 없다. **원래 흐름 함수를 그대로 부르고 단계만 보여 준다**(자동화 PC·saip-watch 그대로) — 원래 화면을 고치면 이 칸도 같이 바뀐다.
 - 사입출고(ds·mv·so): 날짜(기본 = 사입출고등록 탭 날짜 `_saipDateEl`, 고르면 그 날짜) → `[🚨 등록요망]` = `saipConfirmGo`(원본 받기·중복 검사 → 미리보기) → ① 원본 ② 중복(`_saipItemOf`: nofile·already·status) → ③ `canReg`(확정 창과 같은 조건 — 2시간 안·고친 값 없음·중복 아님)일 때 `[✅ 승인 — PlayMD 저장]` = `saipCfSave`, `[🔍 미리보기]` = `_saipCfShow` 창 → ④ `_saipLogOf`(전표·수량·금액·누가).
 - 반품(hr·cr): ① `_retPendingOf`(반품리스트 미등록 줄, 5분마다 `_retScan` — AUTO 탭이 열려 있어도 돈다) → `[🚨 등록요망 (N건)]` = `retPreviewGo` → ② `_retStatusOf` 미리보기(RET_ST_TXT) → ③ 미리보기 2시간 안·고친 값(`retFix`) 없음이면 `[✅ 승인 — PlayMD 저장]` = `retAutoGo(k,{expect})` → ④ 저장 결과 + `_retLastRun`.
