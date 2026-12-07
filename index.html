@@ -43394,22 +43394,26 @@ function storeKey(n){
 function shortProd(n){return String(n).replace(/\[[^\]}]*[\]}]\s*/g,"")   /* '[화이트샌즈 그린라벨}'처럼 괄호가 틀린 상품명도 */.replace(/^\d{2}(SS|FW|AW|SU|WI)\s*/i,"").trim();}
 function storeName(k){return k.slice(k.indexOf("|")+1);}
 function nick(k){var n=storeName(k);return storeKey(n)||n;}
+/* 쉬운 말(2026-12-07 영업2팀 "내용 쉽게") — ▲▼·'신규 +' 대신 'N만원 증가/감소', 작년 대비 %는 계산될 때만 */
+function upDown(d){return d?man(Math.abs(d))+"원 "+(d>0?"증가":"감소"):"작년과 같음";}
+function wkPp(c,p){var x=pct(c,p);return x==null?"":"("+pctTxt(c,p)+")";}
+function namesTxt(a){var n=a.map(function(s){return nick(s.k);});return n.length>4?n.slice(0,4).join("·")+" 등":n.join("·");}
 function reasons(P,C,evs){
   var cur=C.cur,prev=C.prev,L=[],d=cur.tot-prev.tot;
-  L.push("전체 "+man(cur.tot)+"원 (전년 "+man(prev.tot)+"원 대비 "+sgn(d)+man(Math.abs(d))+", "+pctTxt(cur.tot,prev.tot)+")");
+  L.push("전체 매출 "+man(cur.tot)+"원 — 작년 같은 기간 "+man(prev.tot)+"원보다 "+(d?man(Math.abs(d))+"원 "+(d>0?"늘었습니다":"줄었습니다"):"그대로입니다")+wkPp(cur.tot,prev.tot));
   /* 세일즈 매니지먼트에 올해 자료가 아직 없는 채널은 사유에서 뺀다 — 반영일자 줄은 적지 않는다(2026-11-03 영업2팀 "그런 내용은 필요 없다, 동기간 증감 사유만") */
   var miss=[];
   TYPES.forEach(function(t){if((S.last[t]||"")<P.a&&prev.type[t])miss.push(t);});
   TYPES.map(function(t){return {t:t,c:cur.type[t]||0,p:prev.type[t]||0};}).filter(function(x){return (x.c||x.p)&&miss.indexOf(x.t)<0;})
     .sort(function(x,y){return Math.abs(y.c-y.p)-Math.abs(x.c-x.p);}).forEach(function(x){
     var parts=chParts(P,C,x.t,evs),dd=x.c-x.p;
-    var head=x.t+" "+sgn(dd)+man(Math.abs(dd))+"("+pctTxt(x.c,x.p)+")";
+    var head=x.t+" "+upDown(dd)+wkPp(x.c,x.p)+(x.c<0?" · 반품이 판매보다 많음":"");
     /* 백화점(잠실·청량리·팝업)·홈쇼핑(방송별)은 한 줄씩 따로 적는다(2026-12-01) */
     if(x.t==="백화점"||x.t==="홈쇼핑"){L.push(head);parts.forEach(function(p){L.push("· "+p);});}
     else L.push(head+(parts.length?": "+parts.join(", "):""));
   });
   var tp2=topProds(cur,prev,null,3);
-  if(tp2.length)L.push("베스트: "+tp2.map(function(p){return p.n+" "+man(p.c);}).join("  "));
+  if(tp2.length)L.push("많이 팔린 상품: "+tp2.map(function(p,i){return "①②③".charAt(i)+" "+p.n+" "+man(p.c)+"원";}).join("  "));
   return L;
 }
 /* 채널 하나의 증감 근거 — 미운영·신규 매장 · 크게 움직인 매장 · 홈쇼핑 방송 · 공유캘린더 일정 · 대표 상품.
@@ -43438,19 +43442,19 @@ function chParts(P,C,t,evs){
     var grp=function(label,arr,detail){
       if(!arr.length)return null;
       var gc=sum(arr,"c"),gp=sum(arr,"p");if(!gc&&!gp)return null;
-      var t=label+" "+sgn(gc-gp)+man(Math.abs(gc-gp))+"("+pctTxt(gc,gp)+")";
+      var t=label+" "+upDown(gc-gp)+wkPp(gc,gp);
       if(detail){
         var gn=arr.filter(function(s){return s.c>0&&!s.p;}),gb=arr.filter(function(s){return s.c&&s.p;}).sort(function(a,b){return Math.abs(b.c-b.p)-Math.abs(a.c-a.p);})[0];
-        if(gn.length)t+=" · "+gn.map(function(s){return nick(s.k);}).join("·")+" 신규 +"+man(sum(gn,"c"));
-        if(gb&&Math.abs(gb.c-gb.p)>=100000)t+=" · "+nick(gb.k)+" "+(gb.c>=gb.p?"+":"-")+man(Math.abs(gb.c-gb.p));
+        if(gn.length)t+=" · 새 매장 "+gn.length+"곳("+namesTxt(gn)+") "+man(sum(gn,"c"))+"원";
+        if(gb&&Math.abs(gb.c-gb.p)>=100000)t+=" · "+nick(gb.k)+" "+upDown(gb.c-gb.p);
       }
       return t;
     };
     var isJ=function(s){return storeKey(storeName(s.k))==="잠실";},isC=function(s){return storeKey(storeName(s.k))==="청량리";};
     [grp("잠실점",st.filter(isJ),false),grp("청량리점",st.filter(isC),false),grp("팝업",st.filter(function(s){return !isJ(s)&&!isC(s);}),true)].forEach(function(g){if(g)parts.push(g);});
   }else if(x.t!=="홈쇼핑"){
-    if(neu.length)parts.push(neu.map(function(s){return nick(s.k);}).join("·")+" 신규 +"+man(sum(neu,"c")));
-    if(big)parts.push(nick(big.k)+" "+(big.c>=big.p?"+":"-")+man(Math.abs(big.c-big.p)));
+    if(neu.length)parts.push("새 매장 "+namesTxt(neu)+" "+man(sum(neu,"c"))+"원");
+    if(big)parts.push(nick(big.k)+" "+upDown(big.c-big.p));
   }
   if(x.t==="홈쇼핑"){
     /* 신규·큰 증감 매장 줄에 그 매장의 방송 날짜·상품·판매수량·매출을 붙인다 — 세일즈 매니지먼트 홈쇼핑 매출 행(날짜별·상품별)을 쓴다.
@@ -43464,17 +43468,18 @@ function chParts(P,C,t,evs){
         if(!bcs.some(function(b){return b.d===r[0]&&b.co===co&&(b.nm===sn||(b.nm.length>=4&&sn.indexOf(b.nm)>=0)||(sn.length>=4&&b.nm.indexOf(sn)>=0));}))return;
         var k=r[0]+"|"+pn,o=by2[k]||(by2[k]={d:r[0],n:pn,a:0,q:0});o.a+=r[4];o.q+=r[5];});
       var list=Object.keys(by2).map(function(k){return by2[k];}).sort(function(x,y){return x.d<y.d?-1:x.d>y.d?1:x.a<y.a?1:-1;})
-        .map(function(o){return md(o.d)+" "+o.n+(o.q?" "+o.q.toLocaleString()+"개":"")+(o.a?" "+man(o.a)+"원":"");});
-      parts.push(nick(s.k)+" "+(s.p?(s.c>=s.p?"+":"-")+man(Math.abs(s.c-s.p)):"신규 +"+man(s.c))+(list.length?" · "+list.join(", "):""));
+        .map(function(o){return md(o.d)+" 방송 "+o.n+(o.q?" "+o.q.toLocaleString()+"개":"")+(o.a?" "+man(o.a)+"원":"");});
+      var hn=nick(s.k);if(!/홈쇼핑|쇼핑$/.test(hn))hn+="홈쇼핑";
+      parts.push(hn+" "+(s.p?upDown(s.c-s.p):"새로 "+man(s.c)+"원")+(list.length?" — "+list.join(", "):""));
     });
   }else{
     var keys={};st.forEach(function(s){var k=storeKey(storeName(s.k));if(k)keys[k]=1;});
     /* 팩토리·아난티·트래블메이트는 일정에 채널 이름이 있어야 한다 — 매장 이름(김포공항·고양)이 백화점 일정과 겹친다(2026-11-03) */
     var CHW={"팩토리":/팩토리/,"아난티":/아난티/,"트래블메이트":/트래블/}[x.t];
     var ev=evs.filter(function(e){return !e.routine&&KO.test(e.t)&&(x.t==="코스트코"?/코스트코|코코/.test(e.t):CHW?CHW.test(e.t):Object.keys(keys).some(function(k){return e.t.indexOf(k)>=0;}));})[0];
-    if(ev)parts.push(md(ev.d)+" "+ev.t);
+    if(ev)parts.push("일정 "+md(ev.d)+" "+ev.t);
   }
-  if(!parts.length||x.t==="코스트코"){var tp=topProds(cur,prev,x.t,1)[0];if(tp)parts.push(tp.n+" "+man(tp.c)+(tp.q?" "+tp.q.toLocaleString()+"개":""));}
+  if(!parts.length||x.t==="코스트코"){var tp=topProds(cur,prev,x.t,1)[0];if(tp)parts.push("가장 많이 팔린 상품 "+tp.n+(tp.q?" "+tp.q.toLocaleString()+"개":"")+" "+man(tp.c)+"원");}
   return parts;
 }
 /* 표 비고 한 칸 — 세일즈 매니지먼트 미등록이면 그 말만(실제 감소 아님), 아니면 chParts */
@@ -43582,7 +43587,7 @@ function chRows(cols){ /* cols=[{C,label}] — 채널 × (올해, 전년, 증감
   h+=line("영업2팀 합계",function(R){return R.tot;},true,notes(function(c){
     var P=c.P,L=TYPES.filter(function(t){var ld=S.last[t]||"";return !(ld<P.a&&(c.C.prev.type[t]||0));})
       .map(function(t){return {t:t,d:(c.C.cur.type[t]||0)-(c.C.prev.type[t]||0)};}).filter(function(x){return x.d;})
-      .sort(function(a,b){return Math.abs(b.d)-Math.abs(a.d);}).slice(0,2).map(function(x){return x.t+" "+sgn(x.d)+man(Math.abs(x.d));});
+      .sort(function(a,b){return Math.abs(b.d)-Math.abs(a.d);}).slice(0,2).map(function(x){return x.t+" "+upDown(x.d);});
     return L.join(" · ");
   }));
   return '<div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%;min-width:560px">'+h+'</table></div>';
