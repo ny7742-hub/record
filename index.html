@@ -26396,7 +26396,7 @@ function cdRender(){
         var ph=col.k==="fee"?String(cdDB.fee==null?"":cdDB.fee):(col.k==="strap"||col.k==="pack"||col.k==="rrp"||col.k==="logi"||col.k==="coupon"||col.k==="extra")?"미정":"";
         h+='<td style="border:1px solid #e1e6ee;padding:2px"><input id="cdi_'+i+'_'+col.k+'" value="'+_escX(v)+'"'
           +(col.txt?' placeholder="상품명" title="'+_escX(v)+'"':' inputmode="decimal" placeholder="'+ph+'"')
-          +' oninput="cdInput('+i+',\''+col.k+'\',this.value)" onchange="saveCd()"'
+          +' oninput="cdInput('+i+',\''+col.k+'\',this.value)" onchange="saveCd()" onkeydown="cdKey(event,'+i+',\''+col.k+'\')"'
           +' style="width:100%;box-sizing:border-box;border:none;outline:none;padding:5px 6px;font-size:13px;background:transparent;'+(col.txt?'':'text-align:right')+'"></td>';
       }else{
         h+='<td id="cd_'+i+'_'+col.k+'" style="border:1px solid #e1e6ee;padding:5px 8px;text-align:right;background:#f1f5f9;font-weight:700;white-space:nowrap"></td>';
@@ -26415,6 +26415,22 @@ function cdInput(i,k,v){var r=cdDB.rows[i];if(!r)return;
   if(_cdMoney(k)){var raw=String(v).replace(/,/g,"");r[k]=raw;var el=document.getElementById("cdi_"+i+"_"+k);if(el){el.value=_cdFmt(raw);try{el.setSelectionRange(el.value.length,el.value.length);}catch(e){}}}
   else r[k]=String(v);
   _cdPaint(i);}
+/* 방향키·엔터로 칸 이동(2026-12-07 영업2팀) — ↑↓ 위아래 줄, ←→ 글자 맨 앞/끝(또는 전체 선택)에서 옆 입력칸(계산 칸은 건너뜀),
+   Enter = 아래 줄(Shift+Enter 위 줄, 마지막 줄이면 칸에서 빠져나와 저장). 한글 조합 중에는 움직이지 않는다 */
+function cdKey(ev,i,k){
+  if(ev.isComposing||ev.keyCode===229||ev.altKey||ev.ctrlKey||ev.metaKey)return;
+  var el=ev.target,cols=CD_COLS.filter(function(c){return c.in;}).map(function(c){return c.k;}),ci=cols.indexOf(k),n=cdDB.rows.length,ti=i,tk=k;
+  var len=String(el.value||"").length,s=el.selectionStart,e=el.selectionEnd,all=s===0&&e===len;
+  if(ev.key==="ArrowDown"||(ev.key==="Enter"&&!ev.shiftKey))ti=i+1;
+  else if(ev.key==="ArrowUp"||(ev.key==="Enter"&&ev.shiftKey))ti=i-1;
+  else if(ev.key==="ArrowLeft"){if(!(all||(s===0&&e===0)))return;tk=cols[ci-1];}
+  else if(ev.key==="ArrowRight"){if(!(all||(s===len&&e===len)))return;tk=cols[ci+1];}
+  else return;
+  ev.preventDefault();
+  if(ev.key==="Enter"&&ti>=n){el.blur();return;}
+  if(ti<0||ti>=n||!tk)return;
+  var t=document.getElementById("cdi_"+ti+"_"+tk);if(t){t.focus();try{t.select();}catch(x){}}
+}
 function cdSet(k,v){cdDB[k]=(k==="vat")?!!v:String(v);
   if(k==="fee")cdDB.rows.forEach(function(r,i){var el=document.getElementById("cdi_"+i+"_fee");if(el)el.placeholder=String(v);});   /* 빈 줄 수수료율 칸의 흐린 값 */
   cdDB.rows.forEach(function(r,i){_cdPaint(i);});}
