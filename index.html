@@ -12274,6 +12274,8 @@ function _a2rRetEc(k,day,P){
 }
 function _a2rRetWs(k,day){var W=(wssalesDays||{})[day+"|"+A2R_RET_CH[k].ws];return W&&W.r!=null?{r:+W.r||0,fr:W.fr,at:W.rat||W.at}:null;}
 /* 한 날짜의 세 곳 상태 — {pm:{st,txt}, ec:{st,txt}, ws:{st,txt}, …} · st: ok · bad · warn · na(해당 없음) · ''(확인 못 함) */
+/* 그 날 아직 남은 못 읽은 줄 수 — 표에서 뺀 줄(mvFix del)은 셈에서 뺀다. 고친 값이 있어도 다시 검사 전까지는 남은 것으로 본다 */
+function _a2rBadLeft(k,it){if(!it||(k!=="so"&&k!=="mv"))return 0;var FX=((k==="mv"?mvFix:soFix)||{})[it.date]||{},n=0;(it.badRows||[]).forEach(function(r){if(k==="mv"&&!_a2rMvRowTeam(r))return;if(r.key&&FX[r.key]&&FX[r.key].del)return;n++;});return n;}
 function _a2rX(k,day){
   var isRet=!!A2R_RET_CH[k];
   if(!isRet){
@@ -12325,6 +12327,8 @@ function _a2rX(k,day){
     else if(E.q>=E.need&&E.q>0)ec={st:E.q===E.need?"ok":"warn",txt:(E.q===E.need?"있음 ":"있음(수량 다름) ")+_a2rF(E.q)+"개"+(E.q!==E.need?" / PlayMD "+_a2rF(E.need)+"개":"")};
     else if(E.q>0)ec={st:"warn",txt:"일부만 "+_a2rF(E.q)+" / "+_a2rF(E.need)+"개"};
     else ec=E.log?{st:"ok",txt:"넣음 "+_a2rF(E.log.qty)+"개 (조회 전)"}:{st:"bad",txt:"없음"};
+    /* 못 읽은 줄(매장·창고코드 모름 등)이 남은 날은 완료로 세지 않는다(2026-12-07 영업2팀 "임의로 빼면 어떡합니까" — 12/4 매장출고 중국 상해 4줄이 빠진 채 ✅) */
+    var BRn=_a2rBadLeft(k,it);if(BRn&&ec&&(ec.st==="ok"||ec.st==="na"||ec.st===""))ec={st:"bad",txt:"❌ 못 읽은 줄 "+BRn+"줄 남음 — 코드를 넣어 주세요"+(ec.txt&&ec.txt!=="–"?" · 읽은 줄: "+ec.txt:""),act:ec.act};
     return {pm:pm,ec:ec,ws:{st:"na",txt:"– (판매 아님)"},E:E,it:it};
   }
   var P=_a2rRetPm(k,day),pmX;
@@ -32132,26 +32136,31 @@ function mvFixClear(date,key){
   if(!Object.keys(mvFix[date]).length)delete mvFix[date];
   wsSetItem("mvFix",JSON.stringify(mvFix));renderSaipAuto();
 }
-/* ── 창고코드 모름 → 입력 창(2026-12-07 영업2팀 "창고이동 코드 모르면 창 보여주세요 입력할수 있게") ──
-   AUTO 탭이 그려질 때(a2rRender 끝) 창고간이동 검사 결과(멈춘 줄 badRows)에 '창고코드를 모름'이 있으면 이름마다 코드를 묻는 창을 띄운다.
-   [저장하고 다시 검사] = 그 이름이 나온 줄마다 ws/mvFix[날짜][줄열쇠].from·to(표에서 고치는 것과 같은 값) + 팀 공유 ws/whAlias(앞으로 그 이름은 그 코드 —
-   자동화 playmd-move.mjs가 warehouse-codes.json 뒤에 더해 읽는다) → 그 날짜들 다시 검사. [나중에] = 이 브라우저에서 같은 이름·날짜면 다시 안 띄움 */
+/* ── 창고·매장코드 모름 → 입력 창(2026-12-07 영업2팀 "창고이동 코드 모르면 창 보여주세요 입력할수 있게" · "매장 코드를 모르면 기재할수 있도록") ──
+   AUTO 탭이 그려질 때(a2rRender 끝) 창고간이동(mv)·매장출고(so) 검사 결과의 멈춘·못 읽은 줄(badRows)에 '창고코드를 모름'·'매장코드를 모름'이 있으면 이름마다 코드를 묻는 창을 띄운다.
+   [저장하고 다시 검사] = 그 이름이 나온 줄마다 ws/mvFix·ws/soFix[날짜][줄열쇠].from·to(표에서 고치는 것과 같은 값) + 팀 공유 ws/whAlias(앞으로 그 이름은 그 코드 —
+   자동화 playmd-move.mjs·playmd-store-out.mjs가 코드표 뒤에 더해 읽는다, 이카운트 창고 목록에 있는 코드만) → 그 칸·날짜들 다시 검사. [나중에] = 이 브라우저에서 같은 이름·날짜면 다시 안 띄움.
+   코드는 이카운트 창고 목록(EC_WHS — 매장도 이카운트에선 창고)에 있는 것만 저장된다 */
+var WH_ASK_KINDS={mv:{lab:"창고간이동",fix:function(){return mvFix;},set:function(o){mvFix=o;},key:"mvFix"},so:{lab:"매장출고",fix:function(){return soFix;},set:function(o){soFix=o;},key:"soFix"}};
 function _mvWhUnknown(){
-  var S=_saipStatusOf("mv"),days={},out={},list=[];
-  try{_a2rMvDays("mv").forEach(function(d){days[d]=1;});}catch(e){}
-  var items=((S&&S.items)||[]).slice();
-  Object.keys(days).forEach(function(d){var H=saipItemHist&&saipItemHist.mv&&saipItemHist.mv[d];if(H&&!items.some(function(x){return x&&x.date===d;}))items.push(H);});
-  items.forEach(function(it){
-    if(!it||!it.date||!days[it.date]||_saipLogOf("mv",it.date))return;
-    var FX=(mvFix||{})[it.date]||{};
-    (it.badRows||[]).forEach(function(r){
-      if(!/창고코드를 모름/.test(r.why||"")||!r.key)return;
-      var fx=FX[r.key]||{};if(fx.del)return;
-      [["from",r.fromName],["to",r.toName]].forEach(function(p){
-        if(r[p[0]]||fx[p[0]]||!p[1])return;
-        var nm=String(p[1]).trim(),o=out[nm];
-        if(!o){o=out[nm]={name:nm,rows:[],dates:{}};list.push(o);}
-        o.rows.push({date:it.date,key:r.key,side:p[0]});o.dates[it.date]=1;
+  var out={},list=[];
+  Object.keys(WH_ASK_KINDS).forEach(function(k){
+    var S=_saipStatusOf(k),days={};
+    try{_a2rMvDays(k).forEach(function(d){days[d]=1;});}catch(e){}
+    var items=((S&&S.items)||[]).slice();
+    Object.keys(days).forEach(function(d){var H=saipItemHist&&saipItemHist[k]&&saipItemHist[k][d];if(H&&!items.some(function(x){return x&&x.date===d;}))items.push(H);});
+    items.forEach(function(it){
+      if(!it||!it.date||!days[it.date])return;
+      var FX=(WH_ASK_KINDS[k].fix()||{})[it.date]||{};
+      (it.badRows||[]).forEach(function(r){
+        if(!/(창고|매장)코드를 모름/.test(r.why||"")||!r.key)return;
+        var fx=FX[r.key]||{};if(fx.del)return;
+        [["from",r.fromName],["to",r.toName]].forEach(function(p){
+          if(r[p[0]]||fx[p[0]]||!p[1])return;
+          var nm=String(p[1]).trim(),id=k+"|"+nm,o=out[id];
+          if(!o){o=out[id]={kind:k,name:nm,side:p[0],rows:[],dates:{}};list.push(o);}
+          o.rows.push({date:it.date,key:r.key,side:p[0]});o.dates[it.date]=1;
+        });
       });
     });
   });
@@ -32160,20 +32169,21 @@ function _mvWhUnknown(){
 function _mvWhAsk(){
   if(document.getElementById("mvWhDlg"))return;
   var L=_mvWhUnknown();if(!L.length)return;
-  var sig=L.map(function(o){return o.name+"@"+Object.keys(o.dates).sort().join(",");}).sort().join("|");
+  var sig=L.map(function(o){return o.kind+":"+o.name+"@"+Object.keys(o.dates).sort().join(",");}).sort().join("|");
   try{if(sessionStorage.getItem("mvWhLater")===sig)return;}catch(e){}
   var e=_escX,md=function(d){return (+d.slice(5,7))+"/"+(+d.slice(8,10));};
   var dl='<datalist id="mvWhList">'+EC_WHS.map(function(w){return '<option value="'+e(w[0])+'">'+e(w[1])+'</option>';}).join("")+'</datalist>';
   var rows=L.map(function(o,i){
-    return '<tr><td style="padding:6px 8px;font-weight:700">'+e(o.name)+'<div style="font-weight:400;font-size:12px;color:#5b6675">'+Object.keys(o.dates).sort().map(md).join(", ")+' · '+o.rows.length+'줄</div></td>'
-      +'<td style="padding:6px 8px"><input id="mvWhIn'+i+'" list="mvWhList" placeholder="창고코드" spellcheck="false" autocomplete="off" oninput="_mvWhHint('+i+')" style="width:110px;font:13px ui-monospace,Consolas,monospace;padding:4px 6px;border:1px solid #94a3b8;border-radius:4px;text-transform:uppercase">'
+    var what=o.side==="to"?(o.kind==="so"?"받는 매장":"받는 곳"):"보내는 곳";
+    return '<tr><td style="padding:6px 8px;font-weight:700">'+e(o.name)+'<div style="font-weight:400;font-size:12px;color:#5b6675">'+WH_ASK_KINDS[o.kind].lab+' · '+what+' · '+Object.keys(o.dates).sort().map(md).join(", ")+' · '+o.rows.length+'줄</div></td>'
+      +'<td style="padding:6px 8px"><input id="mvWhIn'+i+'" list="mvWhList" placeholder="'+(o.kind==="so"&&o.side==="to"?"매장코드":"창고코드")+'" spellcheck="false" autocomplete="off" oninput="_mvWhHint('+i+')" style="width:110px;font:13px ui-monospace,Consolas,monospace;padding:4px 6px;border:1px solid #94a3b8;border-radius:4px;text-transform:uppercase">'
       +' <span id="mvWhNm'+i+'" style="font-size:12px;color:#047857"></span></td></tr>';
   }).join("");
   var d=document.createElement("div");d.id="mvWhDlg";d.className="xl-off";
   d.style.cssText="position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:100000;display:flex;align-items:center;justify-content:center";
-  d.innerHTML='<div style="background:#fff;border-radius:10px;padding:16px 18px;max-width:560px;width:calc(100vw - 40px);box-shadow:0 10px 30px rgba(0,0,0,.25)">'
-    +'<div style="font-size:15px;font-weight:800;color:#b91c1c">📦 창고간이동 — 창고코드를 모르는 이름이 있습니다</div>'
-    +'<div style="font-size:12.5px;color:#475569;margin:4px 0 8px">원본 파일에 적힌 이름에 맞는 창고코드를 넣어 주세요(목록에서 골라도 됩니다). 저장하면 그 줄을 고치고 다시 검사합니다.</div>'
+  d.innerHTML='<div style="background:#fff;border-radius:10px;padding:16px 18px;max-width:600px;width:calc(100vw - 40px);box-shadow:0 10px 30px rgba(0,0,0,.25)">'
+    +'<div style="font-size:15px;font-weight:800;color:#b91c1c">📦 코드를 모르는 이름이 있습니다 — 이 줄들은 아직 등록되지 않았습니다</div>'
+    +'<div style="font-size:12.5px;color:#475569;margin:4px 0 8px">원본 파일에 적힌 이름에 맞는 이카운트 창고(매장)코드를 넣어 주세요(목록에서 골라도 됩니다). 저장하면 그 줄을 고치고 다시 검사합니다. 목록에 없으면 이카운트 [창고등록]에 먼저 만들어야 합니다.</div>'
     +dl+'<table style="border-collapse:collapse;width:100%;font-size:13px">'+rows+'</table>'
     +'<label style="display:flex;align-items:center;gap:6px;margin-top:8px;font-size:12.5px;color:#334155"><input type="checkbox" id="mvWhKeep" checked style="margin:0;width:auto"> 앞으로도 이 이름은 이 코드로(팀 공유 — 다음 파일부터 묻지 않음)</label>'
     +'<div id="mvWhMsg" style="font-size:12px;color:#b91c1c;min-height:16px;margin-top:4px"></div>'
@@ -32190,20 +32200,23 @@ function _mvWhSave(){
   var L=window._mvWhL||[],got=[],miss=[];
   L.forEach(function(o,i){var x=document.getElementById("mvWhIn"+i),c=String(x&&x.value||"").replace(/\s/g,"").toUpperCase();if(c)got.push([o,c]);else miss.push(o.name);});
   if(!got.length){document.getElementById("mvWhMsg").textContent="코드를 하나 이상 넣어 주세요.";return;}
-  var badC=got.filter(function(g){return !EC_WHS.some(function(w){return w[0]===g[1];});});   /* 이카운트에 없는 코드는 막는다(12/7 CHSH를 넣어 '이카운트 창고 이름을 모름'으로 다시 멈춤) */
+  var badC=got.filter(function(g){return !EC_WHS.some(function(w){return w[0]===g[1];})&&!(g[0].kind==="so"&&g[0].side==="to"&&ORDER_STORES.some(function(x){return String(x.code||"").toUpperCase()===g[1];}));});   /* 이카운트에 없는 코드는 막는다(12/7 CHSH를 넣어 '이카운트 창고 이름을 모름'으로 다시 멈춤) */
   if(badC.length){document.getElementById("mvWhMsg").textContent="이카운트 창고 목록에 없는 코드입니다: "+badC.map(function(g){return g[1];}).join(", ")+" — 목록에서 골라 주세요(없으면 이카운트 [창고등록]에 먼저 만들어야 합니다).";return;}
-  if(!mvFix||typeof mvFix!=="object")mvFix={};
   var me=_saipMe(),now=new Date().toISOString(),dates={};
-  got.forEach(function(g){g[0].rows.forEach(function(r){var D=mvFix[r.date]=mvFix[r.date]||{},cur=Object.assign({},D[r.key]||{});cur[r.side]=g[1];cur.by=me;cur.at=now;D[r.key]=cur;dates[r.date]=1;});});
-  wsSetItem("mvFix",JSON.stringify(mvFix));
+  got.forEach(function(g){var K=WH_ASK_KINDS[g[0].kind],F=K.fix();if(!F||typeof F!=="object"){F={};K.set(F);}
+    g[0].rows.forEach(function(r){var D=F[r.date]=F[r.date]||{},cur=Object.assign({},D[r.key]||{});cur[r.side]=g[1];cur.by=me;cur.at=now;D[r.key]=cur;(dates[g[0].kind]=dates[g[0].kind]||{})[r.date]=1;});});
+  Object.keys(dates).forEach(function(k){wsSetItem(WH_ASK_KINDS[k].key,JSON.stringify(WH_ASK_KINDS[k].fix()));});
   if(document.getElementById("mvWhKeep").checked&&!WS_LOCAL_ONLY&&(_authState==="member"||_authState==="open")){
     try{var up={};got.forEach(function(g){var k=g[0].name.replace(/[.#$\[\]\/\s]/g,"_");up["ws/whAlias/"+k]={name:g[0].name,code:g[1],by:me,at:now};});fbDB.ref().update(up);}catch(e){console.warn("whAlias 저장 오류",e);}
   }
   var d=document.getElementById("mvWhDlg");if(d)d.remove();
   if(miss.length)try{sessionStorage.setItem("mvWhLater","");}catch(e){}
-  var ds=Object.keys(dates).sort();
-  if(_saipReqBusy((saipReq||{}).mv)){alert("창고코드를 저장했습니다.\n\n창고간이동 검사가 이미 진행 중이라, 끝난 뒤 [🔍 모든 날짜 검사]를 눌러 주세요.");try{renderSaipAuto();}catch(e){}setTimeout(a2rRender,0);return;}
-  a2rSaipAllGo("mv",ds,true);
+  var busy=[];
+  Object.keys(dates).forEach(function(k){
+    if(_saipReqBusy((saipReq||{})[k])){busy.push(WH_ASK_KINDS[k].lab);return;}
+    a2rSaipAllGo(k,Object.keys(dates[k]).sort(),true);
+  });
+  if(busy.length){alert("코드를 저장했습니다.\n\n"+busy.join("·")+" 검사가 이미 진행 중이라, 끝난 뒤 [🔍 모든 날짜 검사]를 눌러 주세요.");try{renderSaipAuto();}catch(e){}setTimeout(a2rRender,0);}
 }
 /* 고친 값이 그 날짜 확인보다 늦으면 다시 확인해야 한다 */
 function _mvFixStale(it){
