@@ -2062,7 +2062,7 @@ label{font-size:14px!important}
       <button onclick="cdCostAll()" class="bs" style="padding:5px 12px;font-size:12px" title="상품명으로 상품데이터의 사전원가를 찾아 원가(원/개) 칸을 바꿉니다 — 코스트코 세트 상품은 ÷구성수량, 바꾸기 전에 확인 창">🔄 사전원가 가져오기</button>
       <button onclick="cdExport()" class="bs" style="padding:5px 12px;font-size:12px">📥 엑셀</button>
       <button onclick="cdReset()" class="bs" style="padding:5px 12px;font-size:12px" title="중우산·600AIR 기본값으로 되돌립니다(지금 입력값은 지워집니다)">↩ 기본값</button>
-      <span style="font-size:11px;color:#5b6675">직매입 — <b>판매가만 VAT 포함</b>이고, 나머지 금액과 공급가·총원가·이익금은 모두 <b>VAT 별도</b>입니다. 입고비는 <b>부가세를 뺀 판매가의 4%</b>로 자동 계산합니다. 원가·스트랩은 <b>구성수량</b>만큼 곱합니다(600AIR=2개세트). <b>수수료율은 상품(줄)마다</b> 넣으면 수수료(원) = 판매가 × 수수료율 ÷ 1.1로 자동 계산합니다(비우면 기본 수수료율). 미정값은 비워 두세요.</span>
+      <span style="font-size:11px;color:#5b6675">직매입 — <b>판매가만 VAT 포함</b>이고, 나머지 금액과 공급가·총원가·이익금은 모두 <b>VAT 별도</b>입니다. 입고비는 <b>부가세를 뺀 판매가의 4%</b>로 자동 계산합니다. 쿠폰비용은 비워 두면 <b>부가세를 뺀 판매가의 10%</b>가 자동으로 들어갑니다(적으면 그 값). 원가·스트랩은 <b>구성수량</b>만큼 곱합니다(600AIR=2개세트). <b>수수료율은 상품(줄)마다</b> 넣으면 수수료(원) = 판매가 × 수수료율 ÷ 1.1로 자동 계산합니다(비우면 기본 수수료율). 미정값은 비워 두세요.</span>
     </div>
     <div id="cdWrap" style="overflow-x:auto"></div>
   </div>
@@ -26338,7 +26338,7 @@ var CD_COLS=[
   {k:"rrp",lab:"RRP박스(원)",w:92,in:1,money:1},
   {k:"logi",lab:"물류·관세(원)",w:94,in:1,money:1},
   {k:"inbound",lab:"입고비(4%)",w:84},
-  {k:"coupon",lab:"쿠폰비용(원)",w:92,in:1,money:1},
+  {k:"coupon",lab:"쿠폰비용(10%)",w:96,in:1,money:1},
   {k:"extra",lab:"추가비용(원)",w:92,in:1,money:1},
   {k:"supply",lab:"공급가(원)",w:88},
   {k:"cost",lab:"총원가(원)",w:88},
@@ -26353,9 +26353,10 @@ function _cdCalc(r){
   var sale=_cdN(r.sale),qty=_cdN(r.qty)||1;
   var supplyNet=sale*(1-fee)/1.1;               /* 공급가(매출) = 판매가 − 수수료, 부가세 별도(2026-11-02 영업2팀) */
   var inbound=sale/1.1*0.04;                    /* 입고비 = VAT 별도 판매가의 4% */
-  var cost=(_cdN(r.won)+_cdN(r.strap))*qty+_cdN(r.pack)+_cdN(r.rrp)+_cdN(r.logi)+inbound+_cdN(r.coupon)+_cdN(r.extra);   /* 원가·스트랩은 ×구성, 나머지는 세트 */
+  var cpAuto=String(r.coupon==null?"":r.coupon).replace(/,/g,"").trim()==="",coupon=cpAuto?sale/1.1*0.1:_cdN(r.coupon);   /* 쿠폰비용 = 비면 VAT 별도 판매가의 10% 자동(2026-12-07 영업2팀), 적으면 그 값 */
+  var cost=(_cdN(r.won)+_cdN(r.strap))*qty+_cdN(r.pack)+_cdN(r.rrp)+_cdN(r.logi)+inbound+coupon+_cdN(r.extra);   /* 원가·스트랩은 ×구성, 나머지는 세트 */
   var profit=supplyNet-cost;
-  return {feePct:feePct,feeAmt:sale*fee/1.1,supplyNet:supplyNet,inbound:inbound,cost:cost,profit:profit,
+  return {feePct:feePct,feeAmt:sale*fee/1.1,supplyNet:supplyNet,inbound:inbound,coupon:coupon,cpAuto:cpAuto,cost:cost,profit:profit,
     rate:supplyNet>0?profit/supplyNet:null,cRate:cost>0?profit/cost:null,has:sale>0};   /* 원가대비 = 이익금÷총원가(원가대비 이익률, 2026-12-02 영업2팀 — 예전엔 총원가÷공급가=원가율이었다) */
 }
 function _cdCell(k,c){
@@ -26371,6 +26372,7 @@ function _cdCell(k,c){
 }
 function _cdPaint(i){
   var r=cdDB.rows[i];if(!r)return;var c=_cdCalc(r);
+  var ce=document.getElementById("cdi_"+i+"_coupon");if(ce)ce.placeholder=c.has?"자동 "+Math.round(c.coupon).toLocaleString():"판매가 10%";   /* 비어 있으면 흐린 글자로 자동값(VAT 별도 판매가×10%) */
   ["feeAmt","inbound","supply","cost","profit","rate","cRate"].forEach(function(k){
     var el=document.getElementById("cd_"+i+"_"+k);if(!el)return;
     el.textContent=_cdCell(k,c);
@@ -26397,7 +26399,7 @@ function cdRender(){
         var ph=col.k==="fee"?String(cdDB.fee==null?"":cdDB.fee):(col.k==="strap"||col.k==="pack"||col.k==="rrp"||col.k==="logi"||col.k==="coupon"||col.k==="extra")?"미정":"";
         h+='<td style="border:1px solid #e1e6ee;padding:2px"><input id="cdi_'+i+'_'+col.k+'" value="'+_escX(v)+'"'
           +(col.txt?' placeholder="상품명" title="'+_escX(v)+'"':' inputmode="decimal" placeholder="'+ph+'"')
-          +' oninput="cdInput('+i+',\''+col.k+'\',this.value)" onchange="saveCd()" onkeydown="cdKey(event,'+i+',\''+col.k+'\')"'
+          +' oninput="cdInput('+i+',\''+col.k+'\',this.value)" onchange="saveCd()" onkeydown="cdKey(event,'+i+',\''+col.k+'\')" onmousedown="this.dataset.cdEdit=1" onblur="this.dataset.cdEdit=\'\'"'
           +' style="width:100%;box-sizing:border-box;border:none;outline:none;padding:5px 6px;font-size:13px;background:transparent;'+(col.txt?'':'text-align:right')+'"></td>';
       }else{
         h+='<td id="cd_'+i+'_'+col.k+'" style="border:1px solid #e1e6ee;padding:5px 8px;text-align:right;background:#f1f5f9;font-weight:700;white-space:nowrap"></td>';
@@ -26458,18 +26460,25 @@ function cdCostAll(){
 /* 방향키·엔터로 칸 이동(2026-12-07 영업2팀) — ↑↓ 위아래 줄, ←→ 글자 맨 앞/끝(또는 전체 선택)에서 옆 입력칸(계산 칸은 건너뜀),
    Enter = 아래 줄(Shift+Enter 위 줄, 마지막 줄이면 칸에서 빠져나와 저장). 한글 조합 중에는 움직이지 않는다 */
 function cdKey(ev,i,k){
-  if(ev.isComposing||ev.keyCode===229||ev.altKey||ev.ctrlKey||ev.metaKey)return;
-  var el=ev.target,cols=CD_COLS.filter(function(c){return c.in;}).map(function(c){return c.k;}),ci=cols.indexOf(k),n=cdDB.rows.length,ti=i,tk=k;
-  var len=String(el.value||"").length,s=el.selectionStart,e=el.selectionEnd,all=s===0&&e===len;
-  if(ev.key==="ArrowDown"||(ev.key==="Enter"&&!ev.shiftKey))ti=i+1;
-  else if(ev.key==="ArrowUp"||(ev.key==="Enter"&&ev.shiftKey))ti=i-1;
-  else if(ev.key==="ArrowLeft"){if(!(all||(s===0&&e===0)))return;tk=cols[ci-1];}
-  else if(ev.key==="ArrowRight"){if(!(all||(s===len&&e===len)))return;tk=cols[ci+1];}
+  if(ev.altKey||ev.ctrlKey||ev.metaKey)return;
+  var el=ev.target,comp=ev.isComposing||ev.keyCode===229,K=ev.key==="Process"||ev.key==="Unidentified"||comp?(ev.code==="NumpadEnter"?"Enter":ev.code):ev.key;
+  if(K==="F2"){ev.preventDefault();el.dataset.cdEdit="1";var L=String(el.value||"").length;try{el.setSelectionRange(L,L);}catch(x){}return;}   /* F2 = 칸 안에서 고치기(엑셀처럼) */
+  if(K==="Escape"){el.dataset.cdEdit="";try{el.select();}catch(x){}return;}
+  var cols=CD_COLS.filter(function(c){return c.in;}).map(function(c){return c.k;}),ci=cols.indexOf(k),n=cdDB.rows.length,ti=i,tk=k;
+  var edit=el.dataset.cdEdit==="1",len=String(el.value||"").length,s=el.selectionStart,e=el.selectionEnd;
+  if(K==="ArrowDown"||(K==="Enter"&&!ev.shiftKey))ti=i+1;
+  else if(K==="ArrowUp"||(K==="Enter"&&ev.shiftKey))ti=i-1;
+  else if(K==="ArrowLeft"){if(comp||(edit&&!(s===0&&e===0)))return;tk=cols[ci-1];}    /* 고치기 모드(F2·마우스로 들어감)면 글자 맨 앞에서만 옆 칸 */
+  else if(K==="ArrowRight"){if(comp||(edit&&!(s===len&&e===len)))return;tk=cols[ci+1];}
   else return;
-  ev.preventDefault();
-  if(ev.key==="Enter"&&ti>=n){el.blur();return;}
-  if(ti<0||ti>=n||!tk)return;
-  var t=document.getElementById("cdi_"+ti+"_"+tk);if(t){t.focus();try{t.select();}catch(x){}}
+  if(!comp)ev.preventDefault();
+  var go=function(){
+    if(K==="Enter"&&ti>=n){el.blur();return;}
+    if(ti<0||ti>=n||!tk)return;
+    var t=document.getElementById("cdi_"+ti+"_"+tk);if(t){t.focus();t.dataset.cdEdit="";try{t.select();}catch(x){}}
+  };
+  /* 한글 조합 중(입력 직후 ↓·Enter)이면 조합이 끝난 뒤 옮긴다 — 예전엔 첫 누름이 조합 끝내기에 쓰여 이동이 안 됐다(2026-12-07 영업2팀 "입력후 아래 방향키로 이동이 안되요") */
+  if(comp)setTimeout(go,0);else go();
 }
 function cdSet(k,v){cdDB[k]=(k==="vat")?!!v:String(v);
   if(k==="fee")cdDB.rows.forEach(function(r,i){var el=document.getElementById("cdi_"+i+"_fee");if(el)el.placeholder=String(v);});   /* 빈 줄 수수료율 칸의 흐린 값 */
@@ -26491,7 +26500,7 @@ function cdExport(){
   var aoa=[["상품명","구성(개)","판매가(VAT포함)","수수료율","수수료(원)","원가(원/개)","스트랩(원/개)","패키지(원)","RRP박스(원)","물류·관세(원)","입고비(4%)","쿠폰비용(원)","추가비용(원)","공급가(원)","총원가(원)","이익금(원)","이익률","원가대비","비고"]];
   cdDB.rows.forEach(function(r){var c=_cdCalc(r);
     aoa.push([r.name||"",_cdN(r.qty)||1,_cdN(r.sale)||"",c.feePct+"%",c.has?Math.round(c.feeAmt):"",_cdN(r.won)||"",_cdN(r.strap)||"",_cdN(r.pack)||"",_cdN(r.rrp)||"",_cdN(r.logi)||"",
-      c.has?Math.round(c.inbound):"",_cdN(r.coupon)||"",_cdN(r.extra)||"",
+      c.has?Math.round(c.inbound):"",c.has?Math.round(c.coupon):(_cdN(r.coupon)||""),_cdN(r.extra)||"",
       c.has?Math.round(c.supplyNet):"",c.has?Math.round(c.cost):"",c.has?Math.round(c.profit):"",
       c.rate==null?"":(c.rate*100).toFixed(1)+"%",c.cRate==null?"":(c.cRate*100).toFixed(1)+"%",""]);
   });
