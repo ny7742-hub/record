@@ -20764,12 +20764,18 @@ function dsWriteImport(byMonth,storeName,count){
    🏪 팝업 탭 일정(popupDB) 중 이 달과 겹치고 매장 이름이 같은 것(_dsNormStoreName, _popEdiSum과 같은 맞춤). 협의중은 뺀다.
    헤더에 🎪 12/1~12/14, 그 기간 날짜는 매장 첫 칸 왼쪽 띠를 주황으로. 팝업 탭에 없으면 예전처럼 손으로 적은 s.period */
 function _dsMD(iso){var m=/^\d{4}-(\d{2})-(\d{2})$/.exec(iso||"");return m?(+m[1])+"/"+(+m[2]):String(iso||"");}
+/* 끝난 팝업(2026-12-08 영업2팀 "팝업이 종료된거는 안보이게") — 구분이 종료·완료이거나 종료일이 오늘보다 앞 */
+function _dsPopEnded(r){
+  if(r.status==="종료"||r.status==="완료")return true;
+  var t=new Date(),td=t.getFullYear()+"-"+String(t.getMonth()+1).padStart(2,"0")+"-"+String(t.getDate()).padStart(2,"0");
+  return !!(r.end&&/^\d{4}-\d{2}-\d{2}$/.test(r.end)&&r.end<td);
+}
 function _dsPopPeriods(name,mk){
   if(typeof popupDB==="undefined"||!Array.isArray(popupDB))return [];
   var key=_dsNormStoreName(name),p=mk.split("-"),ms=mk+"-01",me=mk+"-"+String(new Date(+p[0],+p[1],0).getDate()).padStart(2,"0");
   return popupDB.filter(function(r){
     if(!r||!r.store||!/^\d{4}-\d{2}-\d{2}$/.test(r.start||""))return false;
-    if(r.status==="협의중"||r.status==="협의")return false;
+    if(r.status==="협의중"||r.status==="협의"||_dsPopEnded(r))return false;
     if(_dsNormStoreName(r.store)!==key)return false;
     return r.start<=me&&(!r.end||r.end>=ms);
   }).sort(function(a,b){return a.start<b.start?-1:1;});
@@ -20786,9 +20792,13 @@ function _dsAddPopStores(mk){
   if(typeof popupDB==="undefined"||!Array.isArray(popupDB)||!dailySalesDB)return;
   var list=dsStores(mk),skip=((dailySalesDB.popSkip||{})[mk])||[],p=mk.split("-");
   var ms=mk+"-01",me=mk+"-"+String(new Date(+p[0],+p[1],0).getDate()).padStart(2,"0"),add=0;
+  var md=dailySalesDB.data&&dailySalesDB.data[mk]||{};
+  for(var i=list.length-1;i>=0;i--){var x=list[i];if(!x.pop||_dsPopPeriods(x.name,mk).length)continue;
+    var has=Object.keys(md).some(function(d){var c=md[d]&&md[d][x.name];return c&&Object.keys(c).some(function(k){return k.charAt(0)!=="_"&&c[k]!==""&&c[k]!=null;});});
+    if(!has){list.splice(i,1);add++;}}   /* 끝난 팝업 매장 — 자동으로 넣었고 매출이 없으면 뺀다(2026-12-08) */
   popupDB.forEach(function(r){
     if(!r||!r.store||!/^\d{4}-\d{2}-\d{2}$/.test(r.start||""))return;
-    if(r.status==="협의중"||r.status==="협의")return;
+    if(r.status==="협의중"||r.status==="협의"||_dsPopEnded(r))return;
     if(!(r.start<=me&&(!r.end||r.end>=ms)))return;
     var nm=String(r.store).replace(/ /g," ").replace(/\s+/g," ").trim(),key=_dsNormStoreName(nm);
     if(!key||skip.indexOf(key)>=0)return;
