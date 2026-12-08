@@ -43566,8 +43566,11 @@ function chParts(P,C,t,evs){
           rr=function(o,a0){var sq=0,rq=0;
           (S.rows||[]).forEach(function(r){if(r[1]!=="홈쇼핑"||r[2]!==nm||r[0]<a0||r[0]>P.b||shortProd(r[3]||"")!==o.n)return;if(r[5]>0)sq+=r[5];else rq-=r[5];});
           return {sq:sq,rq:rq};};
-        var rt=function(o){var B=bcOf(o),wk="이번 주 반품 "+Math.abs(o.q).toLocaleString()+"개 "+man(o.a)+"원",x=B.length?rr(o,B[0]):{sq:0,rq:0};
-          return x.sq>0&&x.rq>0?o.n+" 방송 "+B.map(md).join("·")+" 출고 "+x.sq.toLocaleString()+"개 · 전체 반품 "+x.rq.toLocaleString()+"개(반품율 "+(x.rq/x.sq*100).toFixed(1)+"%)":o.n+" 반품 "+o.q.toLocaleString()+"개 "+man(o.a)+"원";};
+        /* 방송을 못 찾으면 묻는다(2026-12-08 영업2팀 "방송일정 모르면 물어보세요") — 회의 화면 ❓ 칸에 적은 방송일(팀 공유 ws/wkMtgBc[홈사|상품])을 먼저 쓴다 */
+        var rt=function(o){var bk=bcKey(hn,o.n),man0=String((S.bcMan||{})[bk]||"").split(",").filter(Boolean).sort(),B=man0.length?man0:bcOf(o),x=B.length?rr(o,B[0]):{sq:0,rq:0};
+          if(x.sq>0&&x.rq>0)return o.n+" 방송 "+B.map(md).join("·")+" 출고 "+x.sq.toLocaleString()+"개 · 전체 반품 "+x.rq.toLocaleString()+"개(반품율 "+(x.rq/x.sq*100).toFixed(1)+"%)";
+          if(S.bcAsk&&!S.bcAsk.some(function(a){return a.k===bk;}))S.bcAsk.push({k:bk,hs:hn,prod:o.n,had:B.join(",")});
+          return o.n+" 반품 "+o.q.toLocaleString()+"개 "+man(o.a)+"원(방송일 몰라 반품율 못 냄 — 아래 ❓ 칸에 적어 주세요)";};
         hl.push({w:ret.reduce(function(v,o){return v+Math.abs(o.a);},0),t:hn+" "+ret.map(rt).join(", ")});
       }else if(s.c>=1000000){
         var tp=pr.filter(function(o){return o.a>0;}).sort(function(x,y){return y.a-x.a;})[0];
@@ -43616,7 +43619,29 @@ function listenMemo(){
   if(S.listening||typeof fbDB==="undefined")return;S.listening=true;
   try{fbDB.ref("ws/wkMtg").on("value",function(s){S.memo=s.val()||{};paintMemo();},function(){});}catch(e){}
   try{fbDB.ref("ws/wkMtgMark").on("value",function(s){S.marks=s.val()||{};if(S.st==="ok")render();},function(){});}catch(e){}
+  try{fbDB.ref("ws/wkMtgBc").on("value",function(s){S.bcMan=s.val()||{};if(S.st==="ok")render();},function(){});}catch(e){}
 }
+/* ❓ 방송일 묻기(2026-12-08) — 반품율을 낼 방송을 못 찾은 홈쇼핑 상품. 적은 날짜는 팀 공유 ws/wkMtgBc[열쇠]="2026-11-20,2026-12-04" */
+function bcKey(hs,prod){return String(hs+"|"+prod).replace(/[.#$\[\]\/]/g,"_");}
+function bcAskCard(){
+  var L=S.bcAsk||[];if(!L.length)return "";
+  return card("❓ 방송일을 알려 주세요 <span style=\"font-size:12px;font-weight:600;color:#5b6675\">홈쇼핑 탭 방송 목록에서 못 찾아 반품율을 못 냈어요 — 이 상품 방송 날짜를 적으면 팀 모두에게 반영돼요</span>",
+    L.map(function(a,i){var v=(a.had||"").split(",").filter(Boolean).map(md).join(", ");
+      return '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0;font-size:13px"><b style="min-width:220px">'+esc(a.hs)+' · '+esc(a.prod)+'</b>'
+        +'<input id="wkmBc'+i+'" value="'+esc(v)+'" placeholder="예: 11/20, 12/4" style="width:180px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px">'
+        +'<button '+BTN+' onclick="wkmBcSave('+i+')">저장</button>'
+        +(a.had&&(S.bcMan||{})[a.k]?'<span style="font-size:12px;color:#b45309">적은 날짜 뒤로 출고·반품이 없어요 — 날짜를 확인해 주세요</span>':'')+'</div>';}).join(""));
+}
+window.wkmBcSave=function(i){
+  var a=(S.bcAsk||[])[i],el=document.getElementById("wkmBc"+i);if(!a||!el)return;
+  if(_authState!=="member"&&_authState!=="open"){alert("로그인 후 저장할 수 있습니다.");return;}
+  var P=periods(),end=S.mode==="week"?P.week.b:P.month.b,ey=+end.slice(0,4),em=+end.slice(5,7),bad=[];
+  var D=el.value.split(/[,\s·]+/).filter(Boolean).map(function(t){
+    var m=t.match(/^(?:(\d{4})[-.\/])?(\d{1,2})[-.\/](\d{1,2})$/);if(!m){bad.push(t);return "";}
+    var y=m[1]?+m[1]:(+m[2]>em?ey-1:ey);return y+"-"+p2(+m[2])+"-"+p2(+m[3]);}).filter(Boolean);
+  if(bad.length){alert("날짜를 읽지 못했어요: "+bad.join(", ")+"\n예: 11/20, 12/4");return;}
+  fbDB.ref("ws/wkMtgBc/"+a.k).set(D.length?D.filter(function(d,j){return D.indexOf(d)===j;}).sort().join(","):null).catch(function(e){alert("저장 실패: "+e.message);});
+};
 function paintMemo(){
   var ta=document.getElementById("wkmMemo");if(!ta||document.activeElement===ta)return;
   var m=S.memo[ta.dataset.key]||{};ta.value=m.text||"";
@@ -43843,11 +43868,12 @@ function render(){
     box.innerHTML=h+card("📊 매출",'<div style="font-size:13px;color:'+(S.st==="err"?"#dc2626":"#5b6675")+';padding:20px;text-align:center">'+(S.st==="err"?esc(S.err)+(S.errAuth?'':' — 🔄 새로고침을 눌러 다시 시도하세요'):'자동화 PC가 올린 영업2팀 매출(작년 1월~오늘)을 불러오는 중입니다…')+'</div>');
     return;
   }
-  var copy="";
+  var copy="";S.bcAsk=[];
   if(wk){
     var W=P.week,C=cmp(W),ev=calIn(W.a,W.b),evR=calIn(ymd(addD(pd(W.a),-7)),W.b,W.a);
     var L=reasons(W,C,evR);
     h+=card("📊 지난주 매출 <span style=\"font-size:12px;font-weight:600;color:#5b6675\">vs 전년 같은 주차(월~일)</span>",kpis(W,C,"지난주 매출","전년 동주")+chRows([{C:C,P:W,evs:evR,label:"지난주",plabel:"전년 동주"}]));
+    h+=bcAskCard();
     h+=card("💬 증감 사유 <span style=\"font-size:12px;font-weight:600;color:#5b6675\">자동 작성 — 매장·상품 증감 + 공유캘린더 + 자비스 홈쇼핑 일정</span>",reasonBox(L));
     h+=card("✅ 지난주 업무 <span style=\"font-size:12px;font-weight:600;color:#5b6675\">매체별 · 공유캘린더 "+md(W.a)+"~"+md(W.b)+"</span>",mediaBox(W.a,W.b));
     h+=card("📅 이번주 예정 <span style=\"font-size:12px;font-weight:600;color:#5b6675\">매체별 · "+md(P.thisWeek.a)+"~"+md(P.thisWeek.b)+"</span>",mediaBox(P.thisWeek.a,P.thisWeek.b));
@@ -43861,6 +43887,7 @@ function render(){
     h+=card("📊 지난달 · 올해 누계 매출",kpis(M,CM,"지난달 ("+M.label+")","전년 동월")+kpis(Yr,CY,"올해 누계","전년 동기간")
       +'<div style="font-size:12.5px;color:#5b6675;margin:-4px 0 10px">전년 연간 합계 '+man(pf.tot)+'원 · 올해 진도율 '+(pf.tot?(CY.cur.tot/pf.tot*100).toFixed(1):"-")+'%</div>'
       +chRows([{C:CM,P:M,evs:evM,label:"지난달",plabel:"전년 동월"},{C:CY,P:Yr,evs:[],label:"올해 누계",plabel:"전년 동기"}]));
+    h+=bcAskCard();
     h+=card("💬 지난달 증감 사유 <span style=\"font-size:12px;font-weight:600;color:#5b6675\">자동 작성</span>",reasonBox(LM));
     h+=card("💬 올해 누계 증감 <span style=\"font-size:12px;font-weight:600;color:#5b6675\">채널별</span>",reasonBox(LY));
     var td2=(S.cal&&S.cal.todo[M.a.slice(0,7)])||[],NM=nextMonth(M);
