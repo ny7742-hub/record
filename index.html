@@ -12466,8 +12466,12 @@ function _a2rX(k,day){
   else ws2={st:"bad",txt:"없음 ("+_a2rF(P.ra)+"원 올릴 것)"};
   if(A2R_WS_FIRST[k]){   /* 세매 먼저(2026-11-26) — 판매일보를 기다리지 않고 반품리스트·PlayMD 등록 기록 줄로 */
     var WR=_a2rWsRows(k,day),WL=_a2rWsLogOf(k),wl=0,wla=0,wn=0,wa=0;
+    var wnL=0,waL=0;   /* 반품리스트 줄 중 세매 등록 기록에 없는 것(2026-12-08 영업2팀 — 12/4 홈앤쇼핑 11개가 세매에 없는데 그 날 다른 반품이 있어 100%로 보였다) */
     WR.forEach(function(x){if(WL[x.key]){wl++;wla+=+WL[x.key].a||0;}else{wn++;wa-=(x.price>0?x.price:0)*x.qty;}});
-    if(W&&W.r<0)ws2={st:"ok",txt:"반품 "+_a2rF(W.r)+"원 있음"};
+    /* 홈쇼핑사별로 세매 금액 ≥ 세매 등록 기록 + 남은 줄이면 그 줄은 세매에 이미 있는 것(시트에서 안 지운 예전 줄 — 11/16 롯데 29,900)으로 본다 */
+    var byS=_a2rWsLeftBy(k,day,WR);Object.keys(byS).forEach(function(n){var B=byS[n];if(B.cov)return;wnL+=B.q;waL+=B.a;});
+    if(W&&W.r<0&&wnL)ws2={st:"warn",part:1,txt:"반품 "+_a2rF(W.r)+"원 있음 · 세매 전 "+wnL+"개 -"+_a2rF(Math.round(waL))+"원"};
+    else if(W&&W.r<0)ws2={st:"ok",txt:"반품 "+_a2rF(W.r)+"원 있음"};
     else if(wl&&!wn)ws2={st:"ok",txt:"세매 등록 "+wl+"줄 · "+_a2rF(Math.round(wla))+"원 (자비스)"};
     else if(wn)ws2=W?{st:"bad",txt:"없음 ("+wn+"줄 · "+_a2rF(Math.round(wa))+"원 올릴 것)"}:{st:"",txt:"올릴 것 "+wn+"줄 · 확인 못 함(최신화 전)"};
     else if(W)ws2={st:"",txt:"반품 줄 없음"};
@@ -12676,13 +12680,23 @@ function _a2rMvEcList(k,day,it){
 }
 /* 날짜를 펼친 리스트 — PlayMD 없이(2026-12-02 영업2팀 "플레이엠디 관련 코드는 삭제") : 세매에 올릴 줄(② 고치기 표와 같은 표 — 여기서도 고침) + 세매·이카운트 중복 확인 */
 /* 날짜 펼침의 반품 상품 목록(2026-12-08 영업2팀 "상품명이 나왔으면 · 홈쇼핑 반품도") — 반품리스트·PlayMD 기록(_a2rWsRows) + 세매 등록 기록(_a2rWsLogOf), 줄 열쇠로 겹침 뺌 */
+/* 세매 등록 기록에 없는 반품리스트 줄을 홈쇼핑사별로 — 세매 그 홈쇼핑사 금액 ≥ 등록 기록 + 남은 줄이면 cov(이미 세매에 있음, 시트에서 안 지운 예전 줄 — 11/16 롯데 29,900) (2026-12-08) */
+function _a2rWsLeftBy(k,day,WR){
+  var WL=_a2rWsLogOf(k),WD=(wssalesDays||{})[day+"|"+A2R_RET_CH[k].ws],RST=WD&&WD.rst,byS={},nmOf=function(c){return ((A2R_WS_STORE||{})[c]||[])[1]||c;};
+  (WR||_a2rWsRows(k,day)).forEach(function(x){if(WL[x.key]||x.src!=="list")return;var n=nmOf(x.store);(byS[n]=byS[n]||{q:0,a:0,wl:0}).q+=x.qty;byS[n].a+=(x.price>0?x.price:0)*x.qty;});
+  Object.keys(WL).forEach(function(key){var w=WL[key];if(!w||w.d!==day||w.ws==="already")return;var n=nmOf(w.s);if(byS[n])byS[n].wl+=Math.abs(+w.a||0);});
+  (WR||_a2rWsRows(k,day)).forEach(function(x){if(WL[x.key]||x.src!=="pm")return;var n=nmOf(x.store);if(byS[n])byS[n].wl+=(x.price>0?x.price:0)*x.qty;});   /* 12/1 전 PlayMD 등록 줄(세매로 송신됨)도 이미 있는 금액 */
+  Object.keys(byS).forEach(function(n){var B=byS[n];B.cov=!!(RST&&Math.abs(+RST[n]||0)>=B.wl+B.a-1);});
+  return byS;
+}
 function _a2rRetItems(k,day){
   var e=_escX,f=_a2rF,seen={},L=[],WL=_a2rWsLogOf(k)||{};
   var nmOf=function(c,prod){var mc=c?_saipModelColor({code:c}):"";var raw=c&&typeof _wdsRawOf==="function"?_wdsRawOf(c):null;
     var full=prod||(raw?String(raw[2]||"")+" "+String(raw[4]||""):"");return {s:(mc&&mc!==c?mc:"")||String(full).replace(/^\[[^\]]*\]\s*/,"")||c||"?",t:full||c||""};};
   /* 세매 등록 기록 중 ws "already"(세매에 이미 있어 안 올린 줄)는 뺀다 — 12/1 홈쇼핑 up 97줄 합 = 세매 -4,250,300, already 54줄은 겹침 */
   Object.keys(WL).forEach(function(key){var w=WL[key];if(!w||w.d!==day||w.ws==="already")return;seen[key]=1;L.push({c:w.c,q:+w.q||0,a:Math.abs(+w.a||0),p:"",s:k==="cr"?"COSO":(w.st||w.s||""),ok:1});});
-  _a2rWsRows(k,day).forEach(function(x){if(seen[x.key]||(WL[x.key]&&WL[x.key].ws==="already"))return;seen[x.key]=1;L.push({c:x.code,q:x.qty,a:x.price>0?x.price*x.qty:NaN,p:x.prod,s:x.store,ok:x.src==="pm"?1:0});});
+  var LB=_a2rWsLeftBy(k,day);
+  _a2rWsRows(k,day).forEach(function(x){if(seen[x.key]||(WL[x.key]&&WL[x.key].ws==="already"))return;seen[x.key]=1;var cv=(LB[((A2R_WS_STORE||{})[x.store]||[])[1]||x.store]||{}).cov;L.push({c:x.code,q:x.qty,a:x.price>0?x.price*x.qty:NaN,p:x.prod,s:x.store,ok:x.src==="pm"||cv?1:0});});
   if(!L.length)return "";
   /* 같은 홈쇼핑사·상품·세매 여부는 한 줄로(수량·금액 더함) */
   var G={},GL=[];L.forEach(function(x){var gk=x.s+"|"+x.c+"|"+x.ok;if(!G[gk]){G[gk]={c:x.c,q:0,a:0,p:x.p,s:x.s,ok:x.ok};GL.push(G[gk]);}G[gk].q+=x.q;G[gk].a+=x.a;if(!G[gk].p&&x.p)G[gk].p=x.p;});
@@ -12999,7 +13013,7 @@ var _a2rHrSel={};
 function _a2rRetStoreMap(k,day){var M=(ecSalSrc||{})[day.slice(0,7)],D=M&&M.d&&M.d[day.slice(8,10)],o={},ch=A2R_RET_CH[k].ch;if(!D)return o;
   Object.keys(D).forEach(function(c){var S=D[c];if(!S||S.c!==ch||!S.i)return;Object.keys(S.i).forEach(function(ic){if(!/~r$/.test(ic))return;var cd=ic.replace(/~r$/,"").toUpperCase();o[cd]=o[cd]&&o[cd]!==c?"?":c;});});
   Object.keys(o).forEach(function(cd){if(o[cd]==="?")o[cd]="";});return o;}
-function _a2rHrDone(d,X){X=X||_a2rX("hr",d);return X.gray!=null?"na":X.ec.st==="ok"?"done":"todo";}
+function _a2rHrDone(d,X){X=X||_a2rX("hr",d);return X.gray!=null?"na":X.ws&&X.ws.part?"todo":X.ec.st==="ok"?"done":"todo";}   /* 세매 전 줄이 남은 날은 미완료(2026-12-08) */
 function _a2rHrDoneCell(d,X){
   var st=_a2rHrDone(d,X),td='padding:3px 6px;border-top:1px solid #eef2f7;white-space:nowrap;font-weight:800';
   if(st==="done")return '<td style="'+td+';color:#047857">✅ 완료</td>';
