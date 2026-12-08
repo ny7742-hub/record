@@ -15716,11 +15716,12 @@ window.fpLook=function(R3){
       ch=true;
       var col=a.color.clone();if(P.col&&P.col[col.getHex()]!=null)col.setHex(P.col[col.getHex()]);
       col.getHSL(hsl);
-      var glass=a.transparent&&a.opacity<0.9,metal=!a.map&&hsl.s<0.14&&hsl.l>0.55&&hsl.l<0.84;
+      var mir=a.userData&&a.userData.mirror;if(mir)col.setHex(0xd8e5ec);   /* 거울: 반만 금속 + 옅은 푸른 유리색 — 완전 금속이면 낮은 각도에서 빛 지도의 어두운 쪽이 비쳐 검게 보였다 */
+      var glass=a.transparent&&a.opacity<0.9,metal=mir||!a.map&&hsl.s<0.14&&hsl.l>0.55&&hsl.l<0.84;   /* mirror = 거울(매장이 비치게) */
       var s=new T.MeshStandardMaterial({color:col,map:a.map,alphaMap:a.alphaMap,transparent:a.transparent,opacity:a.opacity,side:a.side,alphaTest:a.alphaTest,
         depthWrite:a.depthWrite,emissive:a.emissive,emissiveIntensity:a.emissiveIntensity,emissiveMap:a.emissiveMap,vertexColors:a.vertexColors,
         polygonOffset:a.polygonOffset,polygonOffsetFactor:a.polygonOffsetFactor,polygonOffsetUnits:a.polygonOffsetUnits,
-        roughness:glass?0.06:a.map?0.7:metal?0.32:hsl.l>0.86?0.42:0.6,metalness:metal?0.65:0,envMap:env||null,envMapIntensity:glass?L.glassEnv:L.env});
+        roughness:mir?0.12:glass?0.06:a.map?0.7:metal?0.32:hsl.l>0.86?0.42:0.6,metalness:mir?0.6:metal?0.65:0,envMap:env||null,envMapIntensity:mir?1.4:glass?L.glassEnv:L.env});
       s.userData=a.userData;s.name=a.name;
       return s;
     });
@@ -38481,7 +38482,7 @@ function wsLogoDraw(g,I,x,y,s,col){var t=document.createElement("canvas");t.widt
 if(!window.FX_REAL){window.FX_REAL_V=1;window.FX_REAL={};"shelfImg shelfMir gShelf12 gShelf10 logoTbl t7A1 t7A2 t7B1 t7B2 t7B3 t7C1 t7C2 wooyang counter stdMir curveL curveR pegAcrylic pegWood step2 cjRound cjTable cjCubeW cjCubeM cjCounter cj3Acr evtCart tbl900 tbl700 acrTbl pegStand rrpPallet pedestal ped500 ped300".split(" ").forEach(function(k){window.FX_REAL[k]=1;});}
 var DEF={
   shelfImg:{n:"선반집기 이미지형",s:"선반(이미지)",w:1200,d:600,h:1800,c:"#85B7EB",k:"shelf",p:1,pc:0x85B7EB,inv:8,disp:2,est:false},
-  shelfMir:{n:"선반집기 거울형",s:"선반(거울)",w:1200,d:600,h:1800,c:"#A8CBDD",k:"shelf",p:-1,pc:0xcfe3ee,inv:9,disp:1,est:false},
+  shelfMir:{n:"선반집기 거울형",s:"선반(거울)",w:1200,d:600,h:1800,c:"#A8CBDD",k:"shelf",p:-1,pc:0xcfe3ee,mbox:1,inv:9,disp:1,est:false},
   /* 유리 선반집기(2026-10-22 영업2팀 매장 사진 3장) — 아래 흰 수납장(높이 34%) 위에 가는 흰 틀 + 유리 선반 2단(가운데 · 맨 위), 뒤는 트여 있다.
      dr 1 = 수납장 앞 여닫이문 2짝 + 손잡이(2번 사진), 0 = 민짜 앞판(1번 사진 — 3개 붙인 것). off = 처음엔 체크 안 함 */
   gShelf12:{n:"선반집기(1200)",s:"선반1200",w:1200,d:400,h:1520,c:"#F1EFEA",k:"gshelf",dr:0,inv:2,disp:2,est:false,off:1},
@@ -40285,8 +40286,14 @@ function buildItem(it,bad){
     mk(g,w,0.55,d,0,0.275,0,WH);
     [-w/2+0.015,w/2-0.015].forEach(function(cx){mk(g,0.03,h-0.55,0.03,cx,0.55+(h-0.55)/2,d/2-0.02,WH);mk(g,0.03,h-0.55,0.03,cx,0.55+(h-0.55)/2,-d/2+0.02,WH);});
     [0.6,0.95,1.3,h-0.02].forEach(function(y){if(y<h)mk(g,w*2/3,0.02,d-0.02,sx,y,0,WH);});
+    if(c.mbox){   /* 거울형(2026-12-08 영업2팀 "거울 있는 공간도 박스 형태로 앞쪽 문에 거울") — 1/3 칸을 흰 상자로 막고 앞문 = 거울(fpLook이 금속 반사 재질로) */
+      var bw=w/3-0.02,bh=h-0.55,by=0.55+bh/2;
+      mk(g,bw,bh,d-0.02,px,by,-0.005,WH);
+      var mr=mk(g,bw-0.03,bh-0.04,0.008,px,by,d/2-0.01,c.pc);mr.material.userData.mirror=1;
+    }else{
     mk(g,w/3-0.02,h-0.6,0.05,px,0.6+(h-0.6)/2,0,c.pc);
     mk(g,w/3-0.02,0.02,d-0.02,px,h-0.01,0,WH);
+    }
   }else if(c.k==="gshelf"){
     /* 유리 선반집기(2026-10-22 영업2팀 사진) — 흰 수납장(높이 34%, 바닥 걸레받이) 위 네 모서리 기둥 · 가운데와 맨 위 테두리 틀에 유리 선반. 뒤는 트임.
        틀은 35mm — 30mm 이하면 mk가 테두리 선을 빼서 흰 틀이 배경에 묻혔다 */
@@ -40902,7 +40909,7 @@ window.renderFloorPage=function(){
 if(!window.FX_REAL){window.FX_REAL_V=1;window.FX_REAL={};"shelfImg shelfMir gShelf12 gShelf10 logoTbl t7A1 t7A2 t7B1 t7B2 t7B3 t7C1 t7C2 wooyang counter stdMir curveL curveR pegAcrylic pegWood step2 cjRound cjTable cjCubeW cjCubeM cjCounter cj3Acr evtCart tbl900 tbl700 acrTbl pegStand rrpPallet pedestal ped500 ped300".split(" ").forEach(function(k){window.FX_REAL[k]=1;});}
 var DEF={
   shelfImg:{n:"선반집기 이미지형",s:"선반(이미지)",w:1200,d:600,h:1800,c:"#85B7EB",k:"shelf",p:1,pc:0x85B7EB,inv:8,disp:2,est:false},
-  shelfMir:{n:"선반집기 거울형",s:"선반(거울)",w:1200,d:600,h:1800,c:"#A8CBDD",k:"shelf",p:-1,pc:0xcfe3ee,inv:9,disp:1,est:false},
+  shelfMir:{n:"선반집기 거울형",s:"선반(거울)",w:1200,d:600,h:1800,c:"#A8CBDD",k:"shelf",p:-1,pc:0xcfe3ee,mbox:1,inv:9,disp:1,est:false},
   /* 유리 선반집기(2026-10-22 영업2팀 매장 사진 3장) — 아래 흰 수납장(높이 34%) 위에 가는 흰 틀 + 유리 선반 2단(가운데 · 맨 위), 뒤는 트여 있다.
      dr 1 = 수납장 앞 여닫이문 2짝 + 손잡이(2번 사진), 0 = 민짜 앞판(1번 사진 — 3개 붙인 것). off = 처음엔 체크 안 함 */
   gShelf12:{n:"선반집기(1200)",s:"선반1200",w:1200,d:400,h:1520,c:"#F1EFEA",k:"gshelf",dr:0,inv:2,disp:2,est:false,off:1},
@@ -42706,8 +42713,14 @@ function buildItem(it,bad){
     mk(g,w,0.55,d,0,0.275,0,WH);
     [-w/2+0.015,w/2-0.015].forEach(function(cx){mk(g,0.03,h-0.55,0.03,cx,0.55+(h-0.55)/2,d/2-0.02,WH);mk(g,0.03,h-0.55,0.03,cx,0.55+(h-0.55)/2,-d/2+0.02,WH);});
     [0.6,0.95,1.3,h-0.02].forEach(function(y){if(y<h)mk(g,w*2/3,0.02,d-0.02,sx,y,0,WH);});
+    if(c.mbox){   /* 거울형(2026-12-08 영업2팀 "거울 있는 공간도 박스 형태로 앞쪽 문에 거울") — 1/3 칸을 흰 상자로 막고 앞문 = 거울(fpLook이 금속 반사 재질로) */
+      var bw=w/3-0.02,bh=h-0.55,by=0.55+bh/2;
+      mk(g,bw,bh,d-0.02,px,by,-0.005,WH);
+      var mr=mk(g,bw-0.03,bh-0.04,0.008,px,by,d/2-0.01,c.pc);mr.material.userData.mirror=1;
+    }else{
     mk(g,w/3-0.02,h-0.6,0.05,px,0.6+(h-0.6)/2,0,c.pc);
     mk(g,w/3-0.02,0.02,d-0.02,px,h-0.01,0,WH);
+    }
   }else if(c.k==="gshelf"){
     /* 유리 선반집기(2026-10-22 영업2팀 사진) — 흰 수납장(높이 34%, 바닥 걸레받이) 위 네 모서리 기둥 · 가운데와 맨 위 테두리 틀에 유리 선반. 뒤는 트임.
        틀은 35mm — 30mm 이하면 mk가 테두리 선을 빼서 흰 틀이 배경에 묻혔다 */
