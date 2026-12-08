@@ -20803,7 +20803,7 @@ function _dsAddPopStores(mk){
     var nm=String(r.store).replace(/ /g," ").replace(/\s+/g," ").trim(),key=_dsNormStoreName(nm);
     if(!key||skip.indexOf(key)>=0)return;
     if(list.some(function(x){return _dsNormStoreName(x.name)===key;}))return;
-    var cd=_dsStoreCode({name:nm})?"":((typeof storeNameToCode==="function"&&storeNameToCode(nm))||"");
+    var cd=_dsStoreCode({name:nm})?"":((r.code&&String(r.code).trim().toUpperCase())||(typeof storeNameToCode==="function"&&storeNameToCode(nm))||"");   /* 팝업 탭 매장코드 먼저 */
     list.push({name:nm,target:"",prevYear:"",period:"",code:cd,pop:1});add++;
   });
   if(add)saveDaily();
@@ -36667,7 +36667,9 @@ function renderPopupPage(){
     });
     h+='</select></td>';
     /* 매장 */
-    h+='<td class="pop-fix" style="left:152px;padding:5px 3px"><input type="text" value="'+_esc(row.store||"")+'" title="'+_esc(row.store||"")+'" list="popStoreDL" autocomplete="off" onchange="popupStoreEdit('+i+',this.value)" style="width:100%;border:1px solid #e5e7eb;border-radius:6px;padding:5px 4px;font-size:16px;box-sizing:border-box">'
+    /* 매장코드(2026-12-08 영업2팀 "팝업탭에 매장명 위에 매장코드 기재") — 손으로 적은 row.code → STORE_MAP → 일별매출 같은 이름 매장 코드 순. 고치면 row.code에 저장 */
+    var _pcG=_popCodeOf(row),_pcOwn=!!(row.code&&String(row.code).trim());
+    h+='<td class="pop-fix" style="left:152px;padding:5px 3px"><input type="text" class="xl-off" value="'+_esc(_pcG)+'" placeholder="매장코드" title="'+(_pcOwn?'손으로 적은 매장코드':_pcG?'매장 이름으로 찾은 매장코드 — 다르면 고쳐 적으세요':'매장코드를 못 찾았습니다 — 적어 두면 일별매출에 자동으로 넣을 때 씁니다')+'" onchange="popupEdit('+i+',\'code\',this.value.trim().toUpperCase())" style="display:block;width:76px;margin:0 auto 3px;border:1px solid '+(_pcG?'#e5e7eb':'#fdba74')+';border-radius:6px;padding:2px 4px;font-size:12.5px;font-weight:800;text-align:center;color:#1b6e82;box-sizing:border-box;letter-spacing:.5px"><input type="text" value="'+_esc(row.store||"")+'" title="'+_esc(row.store||"")+'" list="popStoreDL" autocomplete="off" onchange="popupStoreEdit('+i+',this.value)" style="width:100%;border:1px solid #e5e7eb;border-radius:6px;padding:5px 4px;font-size:16px;box-sizing:border-box">'
       +(_popSmartNeed(row)?(row.smartDone
         ?'<div onclick="popSmartToggle('+i+')" title="스마트플레이스 등록 완료 — 누르면 등록요망으로 되돌립니다" style="margin-top:4px;display:inline-block;cursor:pointer;font-size:11.5px;font-weight:800;color:#047857;background:#ecfdf5;border:1px solid #6ee7b7;border-radius:10px;padding:1px 7px;white-space:nowrap">✅ 스마트플레이스 등록완료</div>'
         :'<div onclick="popSmartToggle('+i+')" title="일정이 2주 이상 — 네이버 스마트플레이스에 매장 등록이 필요합니다. 등록했으면 누르세요" style="margin-top:4px;display:inline-block;cursor:pointer;font-size:11.5px;font-weight:800;color:#b45309;background:#fff7ed;border:1px solid #fdba74;border-radius:10px;padding:1px 7px;white-space:nowrap">📍 스마트플레이스 등록요망</div>'):'')
@@ -37010,6 +37012,14 @@ function _popStoreDL(){
   dl.innerHTML=h;
 }
 /* 매장명을 바꾸면 주소가 비어 있거나 예전 매장으로 자동 입력된 주소일 때만 새 주소로 채운다(직접 고친 주소는 그대로) */
+function _popCodeOf(row){
+  if(!row)return "";
+  if(row.code&&String(row.code).trim())return String(row.code).trim().toUpperCase();
+  var c=typeof storeNameToCode==="function"?storeNameToCode(row.store||""):"";if(c)return c;
+  try{if(row.store&&typeof dailySalesDB==="object"&&dailySalesDB){var key=_dsNormStoreName(row.store),ms=dailySalesDB.monthStores||{},ks=Object.keys(ms).sort().reverse();
+    for(var i=0;i<ks.length;i++){var st=(ms[ks[i]]||[]).filter(function(x){return _dsNormStoreName(x.name)===key;})[0];if(st&&_dsStoreCode(st))return String(_dsStoreCode(st)).toUpperCase();}}}catch(e){}
+  return "";
+}
 function popupStoreEdit(i,val){
   var r=popupDB[i];if(!r)return;
   var old=r.store||"",cur=String(r.addr||"").trim();
@@ -37025,6 +37035,7 @@ function popupStoreEdit(i,val){
   }
   savePopupDB();
   _popStoreDL();
+  try{var _ci=document.querySelector("#poprow-"+i+" input.xl-off");if(_ci&&document.activeElement!==_ci)_ci.value=_popCodeOf(r);}catch(e){}   /* 매장 이름 바뀌면 매장코드도 다시(2026-12-08) */
   if(r.status==="진행중"||r.status==="진행")_popEnsureStores(r);
 }
 function popupEdit(i,field,val){
