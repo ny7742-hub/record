@@ -15677,7 +15677,7 @@ var FP_PHOTO={amb:0.75,hemi:0.9,sun:1.25,sunPos:[-0.55,1,0.3],shadow:0.45,line:0
    · MeshLambert → MeshStandard(흰 칠 판 roughness .42 · 무늬 판 .7 · 은색 봉 금속 · 반투명 아크릴·유리 매끈) + 매장 조명 반사 환경맵(R3.lk.env, 천장 조명 판 있는 방을 PMREM으로)
    · 테두리 선은 옅게(그림 같은 검은 윤곽 대신 모서리 느낌) · 공간 밖 복도 바닥·바닥 반사(R3.env)는 숨김(저장본처럼 흰 바탕)
    두 3D 집기 탭의 render3d가 그리기 직전 부른다. 이게 걸린 화면(R3.lk)은 fpPhotoShot이 빛·선·색을 다시 바꾸지 않고 그대로 찍는다 → 화면 = 저장본 */
-var FP_LOOK={amb:0.25,hemi:0.26,sun:0.85,edge:0.6,env:0.15,glassEnv:0.7,filter:"brightness(1.03) contrast(1.06)",floor:0xbdbdbb};   /* 2026-12-08 영업2팀 "너무 밝아서 형태가 안 보입니다" — 빛·반사를 낮추고 선을 진하게(처음 값 amb .32·hemi .3·sun .8·env .22·유리 1·선 .32·밝기 1.08) */   /* 빛은 곱하기가 아니라 이 값으로(환경맵이 빛을 더해 예전 사진 모드 배율이면 하얗게 날아감) */
+var FP_LOOK={amb:0.25,hemi:0.26,sun:0.85,edge:0.6,env:0.15,glassEnv:0.7,filter:"brightness(1.03) contrast(1.06)",floor:0xdcdcda,shadow:0.12};   /* 2026-12-08 영업2팀 "팝업 공간 바닥을 더 밝게 · 그림자 없애기/살짝" — floor 예전 #bdbdbb, shadow = 바닥 그림자 진하기(0 = 그림자·구석 그늘 없음, 예전 .45) */   /* 2026-12-08 영업2팀 "너무 밝아서 형태가 안 보입니다" — 빛·반사를 낮추고 선을 진하게(처음 값 amb .32·hemi .3·sun .8·env .22·유리 1·선 .32·밝기 1.08) */   /* 빛은 곱하기가 아니라 이 값으로(환경맵이 빛을 더해 예전 사진 모드 배율이면 하얗게 날아감) */
 function _fpLookRoom(T){
   var s=new T.Scene(),bx=new T.Mesh(new T.BoxGeometry(12,6,12),new T.MeshBasicMaterial({color:0xefebe4,side:T.BackSide}));bx.position.y=2.4;s.add(bx);
   var fl=new T.Mesh(new T.PlaneGeometry(12,12),new T.MeshBasicMaterial({color:0x9c968c}));fl.rotation.x=-Math.PI/2;fl.position.y=-0.55;s.add(fl);
@@ -15697,7 +15697,7 @@ window.fpLook=function(R3){
   }
   if(!R3.lk.env||(T.RoomEnvironment&&!R3.lk.room))_fpLookEnv(R3,T);
   var sun=R3.sun;
-  if(sun){sun.position.set(P.sunPos[0],P.sunPos[1],P.sunPos[2]).normalize().multiplyScalar(8.3);if(sun.shadow&&sun.shadow.radius!==5)sun.shadow.radius=5;}
+  if(sun){sun.position.set(P.sunPos[0],P.sunPos[1],P.sunPos[2]).normalize().multiplyScalar(8.3);if(sun.shadow&&sun.shadow.radius!==5)sun.shadow.radius=5;if(sun.castShadow!==(L.shadow>0))sun.castShadow=L.shadow>0;}
   var env=R3.lk.env,to=new T.Color(P.lineTo),hsl={};
   sc.children.forEach(function(n){if(P.white&&n.userData&&n.userData.fpEnv)n.visible=false;});
   sc.traverse(function(n){
@@ -15708,8 +15708,8 @@ window.fpLook=function(R3){
       return;
     }
     if(!n.isMesh)return;
-    if(m.isShadowMaterial){m.opacity=P.shadow;return;}
-    if(m.isMeshPhongMaterial&&m.map&&!m.userData.lk){m.userData.lk=1;m.color.setHex(L.floor);}   /* 매장 바닥 = 실제 팝업 사진처럼 무채색 밝은 회색 돌(#b6b6b4 안팎), 예전 베이지 대리석 #b0aea9 */
+    if(m.isShadowMaterial){m.opacity=L.shadow;return;}
+    if(m.isMeshPhongMaterial&&m.map){if(m.color.getHex()!==L.floor)m.color.setHex(L.floor);n.receiveShadow=false;}   /* 바닥은 그림자를 받지 않고 그 위 그림자 판(ShadowMaterial)이 L.shadow 진하기로만 */   /* 매장 바닥 = 실제 팝업 사진처럼 무채색 밝은 회색 돌(#b6b6b4 안팎), 예전 베이지 대리석 #b0aea9 */
     var arr=[].concat(m),ch=false;
     arr=arr.map(function(a){
       if(!a||!a.isMeshLambertMaterial)return a;
@@ -15758,7 +15758,7 @@ window.fpRoundGeo=function(w,h,d){
    유리·아크릴(반투명 .85 미만)·그림자판·선은 그늘 계산에서 빼 유리 뒤에 회색 테두리가 생기지 않게. 카메라 far를 장면에 맞게 줄여 깊이 정밀도를 확보 */
 var FP_AO={on:true,radius:0.12,min:0.00025,max:0.004,maxW:4096};   /* radius = 그늘 찾는 거리(m), max = 깊이 차 한도(far 대비) — 크면 집기 둘레에 번짐이 생긴다 */
 window.fpAORender=function(R3){
-  var T=window.THREE;if(R3)R3.aoOn=false;if(!FP_AO.on||!T||!T.SSAOPass||!R3||!R3.ren||!R3.cam||!R3.scene)return false;
+  var T=window.THREE;if(R3)R3.aoOn=false;if(!FP_AO.on||!(FP_LOOK.shadow>0)||!T||!T.SSAOPass||!R3||!R3.ren||!R3.cam||!R3.scene)return false;
   var ren=R3.ren,cam=R3.cam,sz=ren.getDrawingBufferSize(new T.Vector2()),w=sz.x,h=sz.y;
   if(!w||!h||w>FP_AO.maxW||h>FP_AO.maxW)return false;
   try{
