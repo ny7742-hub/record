@@ -229,6 +229,13 @@
   같은 날 영업2팀 "너무 밝아서 형태가 안 보입니다" — 처음 값(amb .32 · hemi .3 · sun .8 · 반사 .22 · 유리 1 · 선 .32 · 밝기 1.08 · 대비 1.1)에서 지금 값으로 낮췄다. 윗면은 밝고 옆면은 회색으로 갈려야 형태가 보인다.
   이게 걸린 화면(`R3.lk`)은 `fpPhotoShot`이 빛·선·색을 다시 바꾸지 않고 그림자만 4096으로 곱게 해서 찍고 같은 `FP_LOOK.filter`로 보정한다 → 화면과 저장본이 같다(4K라 1px 선은 저장본에서 더 가늘게 보인다).
   밝기를 고치려면 `FP_LOOK`만 고친다.
+- **3D 부품 — 둥근 모서리 · 매장 빛 지도 · 구석 그늘**(2026-12-08 영업2팀 "3D에 도움 되는 것 모두", 3D 집기·3D 집기2): `window.fpAddons()`가 Three.js **r128용 공식 부품**(jsdelivr `three@0.128.0/examples/js/` — RoundedBoxGeometry · RoomEnvironment · EffectComposer(Pass·FullScreenQuad) · CopyShader · SimplexNoise · SSAOShader · SSAOPass)을 한 번만 차례로 받고, 두 탭 `init3d`가 받으면 `rebuild3d`. 못 받으면 부품 없이 예전처럼.
+  · **둥근 모서리**(`fpRoundGeo`, `mk`): 두께 30mm 넘는 상자만, 반지름 10mm와 가장 짧은 변 25% 중 작은 값. 테두리 선은 같은 크기 네모 상자에서 뽑는다(둥근 면에서 뽑으면 계단 선).
+  · **매장 빛 지도**(`_fpLookEnv`): RoomEnvironment를 PMREM으로 — 받기 전엔 직접 만든 방(`_fpLookRoom`).
+  · **구석 그늘(SSAO)**(`fpAORender`, `FP_AO` radius .12 · max .004): render3d가 `R3.ren.render` 대신 부름. 본 그림은 MSAA 타깃, 유리·아크릴(반투명 .85 미만)·그림자판·선은 그늘 계산에서 뺌, 카메라 far를 (카메라 거리 + 20)으로 줄여 깊이 정밀도 확보, 바탕은 불투명 흰색(투명 바탕이면 반투명 바닥이 밝게 번졌다).
+    캔버스가 4096px 넘으면 그늘 없이 — 그래서 저장(shot3d)은 그늘이 있을 때 다시 찍는 크기를 4096까지로, 자르기는 `R3.aoOn`이면 흰색이 아닌 곳 기준. radius·max를 키우면 집기 둘레에 번짐이 생긴다.
+  · Three.js 새 버전(r150~)은 이 앱이 쓰는 전역 `three.min.js`·`examples/js`를 없앴고 빛 단위도 바뀌어 올리지 않았다. N8AO는 새 버전 전용 모듈이라 같은 효과의 SSAOPass를 쓴다. Poly Haven HDRI 파일은 받지 않았다(RoomEnvironment로 대신).
+- **3D에는 빨간(분홍) 경고색을 칠하지 않는다**(2026-12-08 영업2팀 "핑크색 없는데 넣지 말아주세요", `buildItem`): 겹침·공간 밖 집기는 평면도 빨강·경고 줄로만 본다. 고른 집기 파란 빛은 그대로.
 - **힉스필드 실사 저장은 뺐다**(2026-12-08 영업2팀 "힉스필드 하지말고"): `fpPng`·`fp2Png`가 `fpRealSave`를 부르지 않고 화면과 같은 사진 모드 그림을 바로 `화이트샌즈_3D집기_가로x세로.jpg`로 저장한다. `fpRealSave`·`FP_REAL_PROMPT`·자동화 PC 쪽 코드는 남겨 두었다(다시 넣으려면 두 함수에 한 줄).
 - **힉스필드 실사 저장 다시 넣음**(2026-11-16 영업2팀 "힉스필드 실사처럼", 11/11 넣음 → 11/12 뺌 → 다시): `🖼 3D 이미지 저장`(3D 집기 · 3D 집기2)을 누르면
   `fpRealSave(3D 그림, 이름, msg, download, 사진 모드 그림)`가 3D 그림(선 있는 예전 그림, 긴 변 1600 JPEG)을 참고 이미지로 `ws/hgGen/{id}`에 요청(`kind:"fp"` · Grok Image 2.0 · 2K, 문구 `FP_REAL_PROMPT`) →
