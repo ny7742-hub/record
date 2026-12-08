@@ -24891,7 +24891,8 @@ function hsSetImg(i){
 function hsClearImg(i,ev){
   if(ev)ev.stopPropagation();
   if(!homeshoppingDB[i])return;
-  homeshoppingDB[i].img="";saveHomeshopping();renderHomeshopping();
+  homeshoppingDB[i].img="";homeshoppingDB[i].imgNo=1;   /* 지운 줄은 자동 이미지(_hsAutoImg)로 다시 채우지 않는다 */
+  saveHomeshopping();renderHomeshopping();
 }
 /* 붙여넣은 이미지를 캔버스로 축소(최대 260px, JPEG) → 저장 용량 절감 */
 function _hsImgResize(blob,cb){
@@ -25029,6 +25030,27 @@ function _hsxShow(col,row){
 }
 /* 방송관리 표 정리(2026-12-04 영업2팀 "날짜순서로 정렬") — 그릴 때마다 방송일·시간 순(날짜 없는 줄은 맨 아래, 같으면 원래 순서),
    옛 구분 값(라이브확정·녹화확정)을 라이브·송출로. 바뀐 게 있으면 저장하고, 고르던 줄은 따라간다 */
+/* 이미지 없는 줄 자동 채우기(2026-12-08 영업2팀) — ① 같은 상품명의 다른 방송 줄 이미지 ② 상품데이터에서 상품명이 맞는 상품의
+   자사몰 이미지(ws/mallLink) · 베스트 이미지(_bestImgFor). 이미지를 일부러 지운 줄(imgNo)은 건너뛴다 */
+function _hsAutoImg(){
+  var db=homeshoppingDB,ch=false;if(!Array.isArray(db)||!db.length)return false;
+  var key=function(n){return _bestNameKey(n).toLowerCase();};
+  var own={};db.forEach(function(r){if(r&&r.img&&r.name){var k=key(r.name);if(k&&!own[k])own[k]=r.img;}});
+  var L=null,imgOf=function(o){var M=((mallLinkDB||{}).codes||{})[o.code]||null;return M&&M.i?MALL+"/web/product/medium/"+M.i:_bestImgFor(o.code,o.name);};
+  db.forEach(function(r){
+    if(!r||r.img||r.imgNo||!r.name)return;
+    var k=key(r.name);if(k.length<3)return;
+    var src=own[k]||"";
+    if(!src){
+      try{if(!L)L=_hpsIndex().list.map(function(o){return {o:o,k:key(o.name)};});}catch(e){L=[];}
+      var hit=L.filter(function(x){return x.k===k;});
+      if(!hit.length&&k.length>=5)hit=L.filter(function(x){return x.k.indexOf(k)>=0;});
+      for(var j=0;j<hit.length&&!src;j++)src=imgOf(hit[j].o)||"";
+    }
+    if(src){r.img=src;own[k]=own[k]||src;ch=true;}
+  });
+  return ch;
+}
 function _hsTidy(){
   var db=homeshoppingDB,ch=false;if(!Array.isArray(db)||!db.length)return;
   db.forEach(function(r){if(r&&HS_STAGE_OLD[r.stage]){r.stage=HS_STAGE_OLD[r.stage];ch=true;}});
@@ -25047,6 +25069,7 @@ function renderHomeshopping(){
   if(S.mode==="edit"){S.pending=true;return;}   /* 고치는 중에 팀 자료가 들어오면 끝난 뒤 그린다 */
   S.pending=false;hsSelImgIdx=null;
   _hsTidy();
+  if(_hsAutoImg())saveHomeshopping();
   var hadFocus=!!(S.ta&&document.activeElement===S.ta),sl=wrap.scrollLeft,st=wrap.scrollTop;
   var n=homeshoppingDB.length,C=HS_COLS.length;
   S.r=Math.max(0,Math.min(S.r,n-1));S.er=Math.max(0,Math.min(S.er,n-1));S.c=Math.min(S.c,C-1);S.ec=Math.min(S.ec,C-1);
@@ -25055,7 +25078,6 @@ function renderHomeshopping(){
     +'#hsTableWrap td[data-c]{'+bd+'padding:5px 8px;color:#000;cursor:cell;height:24px}'
     +'#hsTableWrap tr.hsDropOver td{border-top:2px solid #2563eb !important}'
     +'#hsTableWrap tr.hsPast td{background:#e6eaf0 !important;color:#000 !important}'
-    +'#hsTableWrap tr.hsPast td img{opacity:.55}'
     +'#hsTableWrap td.hsxIn,#hsTableWrap tr.hsPast td.hsxIn{background:#dbeafe !important}'
     +'#hsTableWrap td.hsxAct{box-shadow:inset 0 0 0 2px #2563eb}'
     +'#hsTableWrap th[data-c]{cursor:s-resize}'
