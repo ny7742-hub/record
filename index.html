@@ -16668,7 +16668,7 @@ function a2sRefRender(){
   if(act)h='<span style="color:#1d4ed8;font-weight:700">⏳ '+(R.state==="요청"?"최신화 요청됨"+(_saipWatchOk()?"":" — 자동화 PC 신호 없음"):"최신화 중")+' ('+_escX(R.by||"?")+' · '+_escX(R.from+" ~ "+R.to)+')</span>'+(R.state==="처리중"&&R.progress?' <span style="color:#475569">▸ '+_escX(String(R.progress).slice(0,90))+'</span>':'');
   if(A&&A.steps&&(act?A.id===(R||{}).id:true)){
     h+=(h?'<br>':'')+(act?'':'<b style="color:#0f4c5c">마지막 최신화</b> '+_escX(fa(A.end||A.at))+' · '+_escX(A.by||"")+' · '+_escX(A.from+" ~ "+A.to)+' &nbsp; ')+
-      [stepH("pm","PlayMD"),stepH("ws","세매"),stepH("ec","이카운트"),stepH("mv","창고이동")].join(' &nbsp;·&nbsp; ');
+      [stepH("ws","세매"),stepH("ec","이카운트"),stepH("mv","창고이동")].join(' &nbsp;·&nbsp; ');
   }
   if(!act&&R&&R.state==="실패"&&!(A&&A.id===R.id))h+=(h?'<br>':'')+'<span style="color:#b91c1c">✖ 최신화 실패'+(R.error?' — '+_escX(R.error):'')+' · '+_escX(fa(R.endedAt))+'</span>';
   el.style.display=h?"":"none";el.innerHTML=h;
@@ -16691,11 +16691,35 @@ function _a2sEcView(day,scList,st){
   });
   return {amt:tot,n:n,miss:miss,at:V.at};
 }
+/* 판매일보가 없는 날 매장별 금액(2026-12-08) — ① 세매 ws/wssalesDays[날|종류] (코스트코: 코코 온라인→COSO·직매입→COS, 그 밖: st 매장명별)
+   ② 세매 기록이 없으면 이카운트(최신화 ecSalView → 넣은 기록 ecSalLog) — 표에 이미 있는 매장 열만. 돌려주는 것 {src, tot, cells:{열키:금액}, names} 또는 null */
+function _a2sAltDay(c,day,st,noNew){
+  var nk=function(s){return String(s||"").replace(/\s+/g,"");},cells={},names={},tot=0,known=false;
+  var byName={};Object.keys(st).forEach(function(k){byName[nk(st[k].sn0||st[k].sn)]=k;});
+  var put=function(k,v,nm){if(!v)return;cells[k]=(cells[k]||0)+v;if(nm)names[k]=nm;};
+  var types=c==="코스트코"?["코코 온라인","코코 직매입"]:c==="백화점"||c==="홈쇼핑"?[c]:[];
+  types.forEach(function(t){
+    var v=(wssalesDays||{})[day+"|"+t];if(!v||v.d==null)return;known=true;var d=+v.d||0;tot+=d;
+    if(c==="코스트코"){var k=t==="코코 온라인"?"COSO":(Object.keys(st).filter(function(x){return x!=="COSO";})[0]||"COS");put(k,d,st[k]?"":(t==="코코 온라인"?"코스트코 온라인":"코스트코 직매입"));return;}
+    var rest=d;
+    Object.keys(v.st||{}).forEach(function(n){var a=+v.st[n]||0,k=byName[nk(n)];if(!k){if(noNew)return;k="ws:"+nk(n);}put(k,a,st[k]?"":n);rest-=a;});
+    if(Math.abs(rest)>1&&!noNew)put("ws:?"+t,rest,t+" (매장 모름)");
+  });
+  if(known)return {src:"세매",tot:tot,cells:cells,names:names};
+  Object.keys(st).forEach(function(k){
+    var base=String(k).split("~")[0],v=0,V=ecSalView;
+    if(V&&V.s&&V.from&&day>=V.from&&day<=V.to){if(/~on$/.test(k))return;(V.s[day+"_"+_ecSalCust(base)]||[]).forEach(function(x){v+=+x[0]||0;});}
+    else{var lg=(ecSalLog||{})[day+"_"+k];if(lg&&lg.amt!=null)v=+lg.amt;}
+    if(v){put(k,v);tot+=v;}
+  });
+  return tot?{src:"이카운트",tot:tot,cells:cells,names:names}:null;
+}
 function _a2sChTables(CL,R){
   var nf=function(n){return Math.round(n).toLocaleString();},wm=_a2sWsMap(),out='',wk="일월화수목금토";
   var th='padding:7px 10px;background:#f1f5f9;border-bottom:1px solid #e2e8f0;font-size:13px;font-weight:800;white-space:nowrap;text-align:left;position:sticky;top:0',td='padding:6px 10px;border-bottom:1px solid #eef2f6;font-size:13px;white-space:nowrap';
   A2S_CH.forEach(function(c){
-    var L=CL.filter(function(x){return x.ch===c;});if(!L.length)return;
+    var L=CL.filter(function(x){return x.ch===c;});
+    if(!L.length&&!(R&&R[0]&&R[1]&&["백화점","홈쇼핑","코스트코"].indexOf(c)>=0))return;   /* 판매일보 줄이 없어도 세매 채널은 세매 금액으로 */
     var st={},days={},cell={};
     /* 온라인·오프라인으로 나눈 매장(청량리)은 이 표에서는 한 열로 합쳐 보인다(2026-11-19 영업2팀 "청량리는 온라인과 오프라인 합계로") —
        열 키 = 원래 매장코드(sc0), 이름 = 원래 매장명(sn0). 이카운트·세매 칸도 매장 전체로 본다. 온라인/오프라인 한쪽만 골랐을 때(CL._sv)는 그대로 나눠 둔다 */
@@ -16707,7 +16731,16 @@ function _a2sChTables(CL,R){
       var d=days[x.day]||(days[x.day]={amt:0,qty:0,slips:{},slipAmt:{},pm:0,pmAmt:0,scs:{}});d.amt+=x.amt;d.qty+=x.qty;d.slips[sk]=1;d.slipAmt[sk]=(d.slipAmt[sk]||0)+x.amt;d.scs[ck]=1;if(x.pm){d.pm++;d.pmAmt+=x.amt;}
       var k=x.day+"_"+ck;cell[k]=(cell[k]||0)+x.amt;
     });
-    var scs=Object.keys(st).sort(function(a,b){return st[b].amt-st[a].amt;}),tot=L.reduce(function(a,x){return a+x.amt;},0),T={pm:0,ec:0,ws:0};
+    /* PlayMD 판매일보가 없는 날(2026-12-02 PlayMD 끔 뒤) — 매장 칸·일 합계를 세매(없으면 이카운트) 금액으로 채운다(2026-12-08 영업2팀 "여기 매출 기재가 안되는 이유는?") */
+    var dayList=R&&R[0]&&R[1]?_a2sDays(R):[];Object.keys(days).forEach(function(k){if(dayList.indexOf(k)<0)dayList.push(k);});
+    dayList.forEach(function(day){
+      if(days[day])return;
+      var A=_a2sAltDay(c,day,st,!!(CL._sv||CL._q));if(!A||!Math.round(A.tot))return;
+      var d=days[day]={amt:A.tot,qty:0,slips:{},slipAmt:{},pm:0,pmAmt:0,scs:{},alt:A.src};
+      Object.keys(A.cells).forEach(function(ck){var s=st[ck]||(st[ck]={sn:A.names[ck]||ck,amt:0});s.amt+=A.cells[ck];cell[day+"_"+ck]=(cell[day+"_"+ck]||0)+A.cells[ck];d.scs[ck]=1;d.slips[day+"_"+ck]=1;d.slipAmt[day+"_"+ck]=A.cells[ck];});
+    });
+    if(!Object.keys(st).length)return;
+    var scs=Object.keys(st).sort(function(a,b){return st[b].amt-st[a].amt;}),tot=Object.keys(st).reduce(function(a,k){return a+st[k].amt;},0),T={ec:0,ws:0};
     /* 홈쇼핑 비고(2026-11-18 영업2팀 "비고에 상품별 매출 1,2,3 홈쇼핑사, 상품명") — 그날 홈쇼핑사×상품명(칼라 합침)별 금액 큰 순 3개 */
     var hsNote=c==="홈쇼핑",top={};
     if(hsNote){var pa={};L.forEach(function(x){var p=x.pn||String(x.name||"").trim()||"?",k=x.day+"|"+x.sc+"|"+p,o=pa[k]||(pa[k]={day:x.day,sn:(st[x.sc]||{}).sn||x.sn,p:p,amt:0});o.amt+=x.amt;});
@@ -16716,23 +16749,20 @@ function _a2sChTables(CL,R){
     var h='<div style="margin:4px 0 14px"><div style="font-weight:800;font-size:14px;color:#0f4c5c;margin:6px 2px">'+_escX(_ecSalChLab(c))+' <span style="font-weight:600;color:#5b6675;font-size:12.5px">'+scs.length+'개 매장 · '+nf(tot)+'원</span></div>';
     h+='<div style="overflow:auto;border:1px solid #e2e8f0;border-radius:8px;max-height:520px;width:fit-content;max-width:100%"><table style="border-collapse:collapse;width:auto"><thead><tr><th style="'+th+'">일자</th>';
     scs.forEach(function(sc){h+='<th style="'+th+'" title="'+_escX(sc)+'">'+_escX(st[sc].sn)+'</th>';});
-    h+='<th style="'+th+'">일 합계</th><th style="'+th+';text-align:right">PlayMD</th><th style="'+th+';text-align:right">이카운트</th><th style="'+th+';text-align:right">세매</th>'+(hsNote?'<th style="'+th+'" title="그날 상품별 판매금액 1~3위 (홈쇼핑사 · 상품명 · 금액)">비고 <span style="font-weight:600;color:#5b6675;font-size:11.5px">상품별 매출 1~3위</span></th>':'')+'</tr></thead><tbody>';
+    h+='<th style="'+th+'">일 합계</th><th style="'+th+';text-align:right">이카운트</th><th style="'+th+';text-align:right">세매</th>'+(hsNote?'<th style="'+th+'" title="그날 상품별 판매금액 1~3위 (홈쇼핑사 · 상품명 · 금액)">비고 <span style="font-weight:600;color:#5b6675;font-size:11.5px">상품별 매출 1~3위</span></th>':'')+'</tr></thead><tbody>';
     /* 판매 없는 날도 한 줄(2026-11-23 영업2팀 "코스트코 매출 등록이 안 보이는 날짜 11/20 · 토 일도 나오게") — 기간 안 모든 날(오늘까지).
        판매 없는 날은 매장 칸 –, 이카운트·세매는 그날 들어간 금액이 있으면 보인다(판매 없는데 등록된 것 확인용) */
-    var dayList=R&&R[0]&&R[1]?_a2sDays(R):[];Object.keys(days).forEach(function(k){if(dayList.indexOf(k)<0)dayList.push(k);});
     dayList.sort().forEach(function(day){
       var d=days[day]||{amt:0,qty:0,slips:{},slipAmt:{},pm:0,pmAmt:0,scs:{},none:true},w=new Date(day+"T00:00:00").getDay();
       if(d.none){var nscs={};scs.forEach(function(sc){nscs[sc]=1;});d.scs=nscs;}   /* 세매 종류(코코 온라인/직매입)는 표의 매장으로 */
       h+='<tr><td style="'+td+(w===0?';color:#b91c1c':w===6?';color:#1d4ed8':'')+'">'+(+day.slice(5,7))+'/'+(+day.slice(8,10))+' <span style="font-size:11px">('+wk[w]+')</span></td>';
       scs.forEach(function(sc){var k=day+"_"+sc,v=cell[k];
-        h+=v==null?'<td style="'+td+';color:#5b6675">–</td>':'<td style="'+td+';cursor:pointer'+(v<0?';color:#b91c1c':'')+'" onclick="a2sGo(\''+_escX(sc)+'\',\''+day+'\')" title="'+_escX(st[sc].sn)+' '+day+' 상품 보기">'+nf(v)+'</td>';});
-      h+=d.none?'<td style="'+td+';color:#5b6675" title="판매일보에 이 날 판매가 없습니다">판매 없음</td>':'<td style="'+td+';font-weight:800">'+nf(d.amt)+'</td>';
+        h+=v==null?'<td style="'+td+';color:#5b6675">–</td>':d.alt?'<td style="'+td+(v<0?';color:#b91c1c':'')+'" title="'+_escX(st[sc].sn+' '+day+' — '+d.alt+' 금액(판매일보 없음, 상품 상세 없음)')+'">'+nf(v)+'</td>':'<td style="'+td+';cursor:pointer'+(v<0?';color:#b91c1c':'')+'" onclick="a2sGo(\''+_escX(sc)+'\',\''+day+'\')" title="'+_escX(st[sc].sn)+' '+day+' 상품 보기">'+nf(v)+'</td>';});
+      h+=d.none?'<td style="'+td+';color:#5b6675" title="판매일보·세매·이카운트에 이 날 판매가 없습니다">판매 없음</td>':'<td style="'+td+';font-weight:800"'+(d.alt?' title="'+_escX(d.alt+' 금액으로 채움 — PlayMD 판매일보는 12/2부터 받지 않습니다')+'"':'')+'>'+nf(d.amt)+(d.alt?' <span style="font-size:10.5px;font-weight:600;color:#5b6675">'+_escX(d.alt)+'</span>':'')+'</td>';
       /* 등록 금액(2026-11-17 영업2팀 "등록여부가 아닌 등록금액") — 일 합계와 같으면 초록, 다르면 주황, 0이면 빨강, 기록 없음 ?, 해당 없음 – */
       var amtTd=function(v,tip){if(v==null)return null;if(d.none&&!Math.round(v))return '<td style="'+td+';text-align:right;color:#5b6675" title="'+_escX(tip)+' — 0원">–</td>';var df=Math.round(v)-Math.round(d.amt),col=Math.abs(df)<=1000?'#047857':v?'#b45309':'#b91c1c';
         return '<td style="'+td+';text-align:right;font-weight:700;color:'+col+'" title="'+_escX(tip+(Math.abs(df)>1000?' · 일 합계와 차이 '+nf(df)+'원':''))+'">'+nf(v)+'</td>';};
-      /* PlayMD = 판매일보(ecSalSrc)에 있는 금액 */
-      h+=d.pm?amtTd(d.pmAmt,"PlayMD 매장판매일보 금액"):'<td style="'+td+';text-align:right;color:#5b6675" title="PlayMD 판매일보에 없는 판매(매장 판매등록·트래블메이트)">–</td>';
-      if(d.pm)T.pm+=d.pmAmt;
+      /* PlayMD 칸은 2026-12-08 뺐다(영업2팀 "플레이엠디는 삭제") */
       /* 이카운트 = 넣은 전표 금액(ecSalLog.amt, 없으면 그 전표 줄 합) */
       var ks=Object.keys(d.slips),ea=0,en=0,EV=_a2sEcView(day,scs,st);
       if(EV){ea=EV.amt;h+=amtTd(ea,"이카운트 판매조회 전표 "+EV.n+"장 (최신화 "+String(new Date(EV.at).toLocaleString("sv-SE")).slice(5,16)+")"+(EV.miss.length?" — 전표 없는 매장: "+EV.miss.join(", "):""));}
@@ -16765,7 +16795,7 @@ function _a2sChTables(CL,R){
     });
     h+='<tr style="background:#f6fafb"><td style="'+td+';font-weight:800">합계</td>';
     scs.forEach(function(sc){h+='<td style="'+td+';font-weight:800">'+nf(st[sc].amt)+'</td>';});
-    h+='<td style="'+td+';font-weight:800">'+nf(tot)+'</td>'+[T.pm,T.ec,T.ws].map(function(v){return '<td style="'+td+';font-weight:800;text-align:right">'+nf(v)+'</td>';}).join('')+(hsNote?'<td style="'+td+'"></td>':'')+'</tr></tbody></table></div></div>';
+    h+='<td style="'+td+';font-weight:800">'+nf(tot)+'</td>'+[T.ec,T.ws].map(function(v){return '<td style="'+td+';font-weight:800;text-align:right">'+nf(v)+'</td>';}).join('')+(hsNote?'<td style="'+td+'"></td>':'')+'</tr></tbody></table></div></div>';
     out+=h;
   });
   return out;
