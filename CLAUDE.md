@@ -91,6 +91,7 @@
 - 바로가기(`#qcBar`)는 **맨 아래로 옮기고**(`_qcPlace`, 자리표시 `#qcBarHome`, resize·DOMContentLoaded에서 다시 판단) **한 줄에 3개** 격자.
 
 ## 화면 색
+- **2026-12-08부터 Claude·Linear 디자인 보정**(`index.html` 끝 `<style id="dsCL">`, 크림 `#faf9f5`·코랄 주 단추·먹색 탭 줄·상태 칸 왼쪽 띠) — 기준과 새 화면 규칙은 [`docs/design/README.md`](docs/design/README.md). 아래 `#fbf6ec` 크림 설명은 그 전 기준.
 - **어두운 톤은 꺼 두었다**(2026-10-13 영업2팀 "원래대로") — 지금은 예전 밝은 화면(홈 대시보드 `#homeDash`는 2026-11-17 홈에서 뺐다 — 그 자리에 `🧾 이카운트 판매조회` `#homeA2s`, 상세 `docs/ecount.md`).
   다시 켜려면 `<body class="jv-dark">`(홈 대시보드 색 `#05070D` · 판 `#0B0F17` · 강조 `#007EEC`, 홈·모든 탭).
   인라인 색은 `_jvFix`(index.html, `switchTab` 바로 위)가 화면을 읽어 바꾼다 — 밝은 배경→어두운 판, 어두운 글자→밝은 글자, 청록→파랑.
