@@ -4289,6 +4289,10 @@ function fbListen(){
     function(d){if(d&&typeof d==="object")retWsLog=d;},
     function(){try{a2rRender();}catch(e){}}
   );
+  apply("ws/retWsAdj","retWsAdj",   /* 세매 반품 상쇄 줄(2026-12-08) */
+    function(d){if(d&&typeof d==="object")retWsAdj=d;},
+    function(){try{a2rRender();}catch(e){}}
+  );
   apply("ws/retWsStatus","retWsStatus",
     function(d){if(d&&typeof d==="object")retWsStatus=d;},
     function(){try{a2rRender();}catch(e){}}
@@ -12408,7 +12412,7 @@ function _a2rRetEc(k,day,P){
   var netEq=codes.length&&Object.keys(src).every(function(cu){return Math.abs((ecn[cu]||0)-src[cu])<1000;});
   return {neg:neg,log:logR||logNet,netEq:!!netEq,at:V.at};
 }
-function _a2rRetWs(k,day){var W=(wssalesDays||{})[day+"|"+A2R_RET_CH[k].ws];return W&&W.r!=null?{r:+W.r||0,fr:W.fr,at:W.rat||W.at}:null;}
+function _a2rRetWs(k,day){var W=(wssalesDays||{})[day+"|"+A2R_RET_CH[k].ws];if(!(W&&W.r!=null))return null;var A=((retWsAdj||{})[k]||{})[day],ad=A?+A.a||0:0;return {r:(+W.r||0)+ad,fr:W.fr,at:W.rat||W.at,adj:ad};}   /* 세매 r = 음수 거래만 → 상쇄 줄(retWsAdj, +)을 더한다 */
 /* 한 날짜의 세 곳 상태 — {pm:{st,txt}, ec:{st,txt}, ws:{st,txt}, …} · st: ok · bad · warn · na(해당 없음) · ''(확인 못 함) */
 /* 그 날 아직 남은 못 읽은 줄 수 — 표에서 뺀 줄(mvFix del)은 셈에서 뺀다. 고친 값이 있어도 다시 검사 전까지는 남은 것으로 본다 */
 function _a2rBadLeft(k,it){if(!it||(k!=="so"&&k!=="mv"))return 0;var FX=((k==="mv"?mvFix:soFix)||{})[it.date]||{},n=0;(it.badRows||[]).forEach(function(r){if(k==="mv"&&!_a2rMvRowTeam(r))return;if(r.key&&FX[r.key]&&FX[r.key].del)return;n++;});return n;}
@@ -12992,7 +12996,7 @@ function a2rWsRetGo(k,day){
    예전엔 PlayMD 판매일보에 반품 줄이 생겨야(PlayMD 저장 → 세 곳 다시 확인) 세매에 올릴 수 있어 막혔다. 이제 그 날 줄을 바로 판매일보 53칸으로 만든다:
    PlayMD 등록 기록(retLog: 코드·공급가) + 미리보기 줄 + 반품리스트 남은 줄(코드·공급가 매칭, retFix 먼저) → ws/drWsJob/{id}{src:'cr'} · ws/saipReq.crw →
    자동화 PC dr-ws-upload.mjs --kind=crw: 세매에 이미 같은 반품(날짜·매장·상품·칼라명·금액)이 있으면 빼고 올린 뒤 다시 읽어 확인 → ws/retWsLog/cr/{줄 열쇠} · 결과 ws/retWsStatus */
-var A2R_WS_FIRST={cr:1,hr:1},retWsLog={},retWsStatus=null;
+var A2R_WS_FIRST={cr:1,hr:1},retWsLog={},retWsStatus=null,retWsAdj={};   /* retWsAdj[k][day]={a,q,note} — 세매 반품을 지울 수 없어 넣은 상쇄 줄(+), 반품 합계에 더한다(2026-12-08) */
 /* AUTO 탭 안에서 끝내기(2026-11-30 영업2팀 "열기 누르면 홈쇼핑반품등록으로 가는데 오토탭에서 독립적으로") — ↗ 열기·미리보기 표 보기(다른 탭 이동) 뺌, 모든 날짜 검사, 끝난 날 숨김, 열 순서 세매→이카운트→PlayMD */
 var A2R_RET_SOLO={hr:1};
 /* 홈쇼핑 반품 시트 정리(2026-12-02 영업2팀 "홈쇼핑탭에 완료되면 온라인(완료)로 이동" · 1번 = 예전처럼 옮기고 지움) —
