@@ -12302,8 +12302,31 @@ function _a2rMvEc(k,day,it){
   var need=0;R.forEach(function(x){need+=x.qty;});
   if(!V||!V.s||!V.from||day<V.from||day>V.to)return {q:null,need:need,log:Lg,at:V&&V.at||""};
   var q=0,nos=[],used={},DLx=V.s[day]||[];
+  if(k==="so"){var SO=_a2rSoOnly(day,R,V);if(SO)return {q:SO.q,need:need,nos:SO.nos,log:Lg,at:V.at};}
   _a2rRouteSlips(DLx,R,used).forEach(function(ix){ix.forEach(function(i){q+=+DLx[i][3]||0;nos.push(DLx[i][0]);});});
   return {q:q,need:need,nos:nos,log:Lg,at:V.at};
+}
+/* 매장출고 = 원드라이브 파일 품목만(2026-12-08 영업2팀 "온드라이브에 올라온거만 하면 됩니다. 도매발주서와 합치면 안됩니다") —
+   그 날·다음 날 같은 경로 전표 중 품목 줄이 모두 원본 품목(상품컬러코드로 시작·수량 이하)인 전표만 센다. 도매 발주 전표(같은 매장·같은 상품이 섞인 큰 전표)는 뺀다.
+   12/7 센텀: 원본 3줄은 이카운트 20261208-4(다음 날)로 들어갔고, 도매 20261207-11(48개)·추가 -17(3개)은 매장출고가 아니다. 품목 자료(최근 21일)가 없으면 null → 예전 경로 합계 */
+function _a2rSoOnly(day,R,V){
+  if(!V.it)return null;
+  var t=new Date(day+"T00:00:00Z");t.setUTCDate(t.getUTCDate()+1);var d2=t.toISOString().slice(0,10);
+  var SL=[];[day,d2].forEach(function(d){if(d<V.from||d>V.to)return;(V.s[d]||[]).forEach(function(sl){SL.push(sl);});});
+  var anyL=false,q=0,nos=[],used={};
+  R.forEach(function(x){
+    var left=x.items.map(function(it){return {c:String(it.code||"").toUpperCase(),q:+it.qty||0};});
+    SL.forEach(function(sl){
+      if(used[sl[0]]||!_a2rNameHit(sl[1],x.fn,"")||!_a2rNameHit(sl[2],x.tn,x.lab))return;
+      var e=V.it[sl[0]];if(!e||!e.L||!e.L.length)return;anyL=true;
+      var L2=left.map(function(a){return {c:a.c,q:a.q};});
+      var ok=e.L.every(function(l){var cu=String(l[0]||"").toUpperCase(),n=+l[1]||0,g=L2.find(function(a){return a.c&&cu.indexOf(a.c)===0&&a.q>=n;});if(!g)return false;g.q-=n;return true;});
+      if(!ok)return;
+      left=L2;used[sl[0]]=1;nos.push(sl[0]);e.L.forEach(function(l){q+=+l[1]||0;});
+    });
+  });
+  if(!anyL&&!nos.length)return null;
+  return {q:q,nos:nos};
 }
 function _a2rMvPm(k,day){
   var L=_saipLogOf(k,day),it=_saipItemOf(k,day);
@@ -13324,8 +13347,7 @@ function _a2rSaip(k,dv,pct){   /* pct = 날짜별 % 계산용(_a2rDayPct) — �
     else if(X.ec.st==="ok"){s5="ok";b5=e(X.ec.txt)+(X.E&&X.E.nos&&X.E.nos.length?' · 전표 '+e(X.E.nos.join(", ")):'');}
     else if(X.ec.st==="na"){s5="";b5="원본 없음 — 넣을 것 없음";}
     else if(it&&(it.status==="preview"||it.status==="already")&&X.ec.st==="warn"){s5="warn";   /* 이카운트에 비슷한 전표가 있음 — 막지는 않고 확인 뒤 넣기 */
-      b5='<b style="color:#b45309">⚠ 이카운트에 이미 있을 수 있습니다 — '+e(X.ec.txt)+'</b> · 겹치지 않는 게 확실할 때만 넣으세요'
-        +'<div style="margin-top:5px"><button class="a2-btn sub" onclick="a2rEcMoveGo(\''+k+'\',\''+v+'\')">그래도 이카운트 창고이동 저장</button></div>';}
+      b5='<b style="color:#b45309">⚠ 이카운트에 이미 있을 수 있습니다 — '+e(X.ec.txt)+'</b> · 이카운트에서 직접 확인해 주세요';}   /* '그래도 저장' 단추는 뺐다(2026-12-08 영업2팀) */
     else if(it&&(it.status==="preview"||it.status==="already")){s5="wait";   /* PlayMD와 따로(2026-11-23) — PlayMD 저장 전이어도 원본 줄로 넣는다 */
       if(k==="mv"&&!dv)b5=e(X.ec.txt)+' — 위 [🔍 미리보기 · 선택 등록]에서 고른 품목만 이카운트 창고이동에 넣습니다'   /* 창고간이동은 미리보기에서 고른 것만(2026-12-03 영업2팀) */
         +'<div style="margin-top:5px"><button class="a2-btn'+(X.ec.st==="bad"&&!_a2rMvPrev?' whs-blink':'')+'" onclick="_a2rMvPrev=true;a2rRender()">🔍 미리보기 · 선택 등록</button></div>';
