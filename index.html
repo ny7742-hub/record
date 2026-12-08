@@ -20758,6 +20758,24 @@ function dsWriteImport(byMonth,storeName,count){
   var msg=document.getElementById("dsMsg");
   if(msg){msg.textContent="✔ "+storeName+" "+count+"일 반영 (PLAY MD 유지)";setTimeout(function(){msg.textContent="";},4000);}
 }
+/* 매장별 일별매출 팝업기간(2026-12-08 영업2팀 "일별매출에 팝업기간 표시해주세요 · 팝업탭에서 일정 있어요") —
+   🏪 팝업 탭 일정(popupDB) 중 이 달과 겹치고 매장 이름이 같은 것(_dsNormStoreName, _popEdiSum과 같은 맞춤). 협의중은 뺀다.
+   헤더에 🎪 12/1~12/14, 그 기간 날짜는 매장 첫 칸 왼쪽 띠를 주황으로. 팝업 탭에 없으면 예전처럼 손으로 적은 s.period */
+function _dsMD(iso){var m=/^\d{4}-(\d{2})-(\d{2})$/.exec(iso||"");return m?(+m[1])+"/"+(+m[2]):String(iso||"");}
+function _dsPopPeriods(name,mk){
+  if(typeof popupDB==="undefined"||!Array.isArray(popupDB))return [];
+  var key=_dsNormStoreName(name),p=mk.split("-"),ms=mk+"-01",me=mk+"-"+String(new Date(+p[0],+p[1],0).getDate()).padStart(2,"0");
+  return popupDB.filter(function(r){
+    if(!r||!r.store||!/^\d{4}-\d{2}-\d{2}$/.test(r.start||""))return false;
+    if(r.status==="협의중"||r.status==="협의")return false;
+    if(_dsNormStoreName(r.store)!==key)return false;
+    return r.start<=me&&(!r.end||r.end>=ms);
+  }).sort(function(a,b){return a.start<b.start?-1:1;});
+}
+function _dsInPop(name,mk,d){
+  var ymd=mk+"-"+String(d).padStart(2,"0");
+  return _dsPopPeriods(name,mk).some(function(r){return r.start<=ymd&&(!r.end||ymd<=r.end);});
+}
 function renderDaily(){
   try{_dsEdiInfo();}catch(e){}
   try{var _pb=document.getElementById("dsPmsBtn");if(_pb){var _ec=_dsEcMonth(dsKey());
@@ -20779,7 +20797,9 @@ function renderDaily(){
   if(!mobileMode)h+=achTh;
   stores.forEach(function(s,si){
     h+='<th colspan="'+_dsFldsOf(s.name,mk).length+'" data-dssi="'+si+'" ondragover="dsHeadDragOver(event,this)" ondragleave="dsHeadDragLeave(event,this)" ondrop="dsHeadDrop(event,this)" style="'+thb+';padding:5px 6px;vertical-align:top;border-left:3px solid #1b6e82">';
-    var _dsPopupBanner=s.period?'<span style="font-size:12px;color:#ea580c;font-weight:700;white-space:nowrap;cursor:pointer" onclick="var el=document.getElementById(\'dsPeriod_'+si+'\');if(el){el.focus();el.select();}" title="클릭하여 팝업기간 수정">🎪'+_esc(s.period)+'</span>':'';
+    var _dsPP=_dsPopPeriods(s.name,mk);   /* 팝업 탭 일정(2026-12-08 영업2팀 "일별매출에 팝업기간 표시") */
+    var _dsPopupBanner=_dsPP.length?'<span style="font-size:12px;color:#ea580c;font-weight:700;white-space:nowrap;cursor:pointer" onclick="switchTab(\'popup\')" title="🏪 팝업 탭 일정 — 누르면 팝업 탭으로 갑니다&#10;'+_esc(_dsPP.map(function(x){return x.store+" "+x.start+" ~ "+(x.end||"")+" ("+x.status+")";}).join("&#10;"))+'">🎪'+_dsPP.map(function(x){return _dsMD(x.start)+"~"+(x.end?_dsMD(x.end):"");}).join(", ")+'</span>'
+      :(s.period?'<span style="font-size:12px;color:#ea580c;font-weight:700;white-space:nowrap" title="팝업기간(손으로 적은 값)">🎪'+_esc(s.period)+'</span>':'');
     var _dsUpBtn='<label title="파일 업로드 (판매수량·총매출) — 매장 이름칸에 파일을 끌어다 놓아도 됩니다" style="cursor:pointer;font-size:12px;line-height:1;user-select:none">📁<input type="file" accept=".xlsx,.xls" style="display:none" onchange="dsLoadStoreFile(event,'+si+')"></label>';
     /* 삭제(✕)는 업로드(📁) 바로 옆이면 잘못 눌러 매장이 지워지므로, 헤더 오른쪽 끝으로 떼어 놓는다 */
     h+='<div style="position:relative;display:flex;align-items:center;gap:4px;justify-content:center;margin-bottom:3px;padding:0 18px"><span contenteditable="true" onblur="dsRenameStore('+si+',this.textContent)" style="outline:none;min-width:40px;font-weight:700;font-size:13px">'+_esc(s.name)+'</span>'
@@ -20829,6 +20849,7 @@ function renderDaily(){
     var _col=0;
     stores.forEach(function(s,si){
       var c=dsCell(mk,d,s.name);
+      var _inPop=_dsInPop(s.name,mk,d);
       var mism=!_dsPlaymdOnly(s.name)&&_dsHasEdi(c)&&_dsN(c.edi)!==_dsN(c.playmd);
       _dsFldsOf(s.name,mk).forEach(function(f,fi){
         var red=(mism&&f.k==="playmd");
@@ -20838,7 +20859,7 @@ function renderDaily(){
         var isQ=/Q$/.test(f.k)?"1":"0";
         var noteTxt=(c._notes&&c._notes[f.k])||"";
         var noteFlag=noteTxt?'<span style="position:absolute;top:0;right:0;width:0;height:0;border-style:solid;border-width:0 7px 7px 0;border-color:transparent #f59e0b transparent transparent;pointer-events:none" title="메모 있음"></span>':"";
-        h+='<td class="ds-sel-able" data-dsrow="'+d+'" data-dscol="'+_col+'" data-dsval="'+_dsN(c[f.k])+'" data-dsq="'+isQ+'" oncontextmenu="return dsOpenNote(event,this)" title="'+_esc(noteTxt)+'" style="position:relative;border:1px solid #e1e6ee;padding:0;'+(fi===0?"border-left:3px solid #1b6e82;":"")+(red?"background:#fee2e2;":(closed?"background:#e6eaf0;":(foc?"background:#fef3c7;":"")))+'">'+_dsInput((/^online/.test(f.k)&&String(c[f.k])==="0")?"0":_dsFmt(_dsN(c[f.k])),"this.value=dsEdit("+d+","+si+",'"+f.k+"',this.value)","dsIn_"+d+"_"+si+"_"+f.k,red)+noteFlag+'</td>';
+        h+='<td class="ds-sel-able" data-dsrow="'+d+'" data-dscol="'+_col+'" data-dsval="'+_dsN(c[f.k])+'" data-dsq="'+isQ+'" oncontextmenu="return dsOpenNote(event,this)" title="'+_esc(noteTxt||(_inPop&&fi===0?"🎪 팝업 기간":""))+'" style="position:relative;border:1px solid #e1e6ee;padding:0;'+(fi===0?(_inPop?"border-left:4px solid #ea580c;":"border-left:3px solid #1b6e82;"):"")+(red?"background:#fee2e2;":(closed?"background:#e6eaf0;":(foc?"background:#fef3c7;":"")))+'">'+_dsInput((/^online/.test(f.k)&&String(c[f.k])==="0")?"0":_dsFmt(_dsN(c[f.k])),"this.value=dsEdit("+d+","+si+",'"+f.k+"',this.value)","dsIn_"+d+"_"+si+"_"+f.k,red)+noteFlag+'</td>';
         _col++;
       });
     });
