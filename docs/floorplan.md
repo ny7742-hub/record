@@ -242,6 +242,10 @@
   이제 그 칸을 수납장 위부터 맨 위까지 흰 상자로 막고 앞면에 거울 문(`material.userData.mirror`). `fpLook`이 거울을 반 금속(metalness .6 · roughness .12 · 반사 1.4 · 색 #d8e5ec)으로 바꾼다 — 완전 금속이면 낮은 각도에서 빛 지도의 어두운 쪽이 비쳐 검게 보였다.
   **이미지형(`shelfImg`)도 같은 상자**(2026-12-08 영업2팀 "이미지형도 똑같고 거울 대신 이미지"): `mbox:2` — 앞문이 거울 대신 파란 이미지 판(`pc` #85B7EB, 거울 표시 없음). 표의 집기 그림(실사 사진 `fx-img/shelfImg.jpg`·`shelfMir.jpg`)은 예전 모양 그대로다.
 - **팝업 공간 바닥 밝게 · 그림자 살짝**(2026-12-08 영업2팀, 없음/살짝 비교 사진 중 '살짝'을 고름): `FP_LOOK.floor` #dcdcda(예전 #bdbdbb) · `FP_LOOK.shadow` .12(예전 .45). 바닥은 그림자를 직접 받지 않고(`receiveShadow=false`) 위의 그림자 판(ShadowMaterial)이 이 진하기로만 그린다. `shadow:0`이면 해 그림자와 구석 그늘(SSAO)을 모두 끈다.
+- **블렌더 집기 모델**(2026-12-09 영업2팀 "블렌더로 진행"): 선반집기(이미지형·거울형)·카운터·로고테이블·원형 집기(750·500·300)는 블렌더로 만든 모델 `fx-glb/shelf·counter·table·ped.glb`를 쓴다(모서리 둥글림 · 걸레받이 · 흰 각관 틀 · 카운터 윗판).
+  만들기: `automation/blender/fx_models.py`를 블렌더 5.3(이 PC에 winget으로 설치)으로 `blender -b --factory-startup -P automation/blender/fx_models.py -- fx-glb` — 모양을 고치면 다시 돌리고 `FP_GLB_V`를 올린다.
+  웹: `fpAddons`가 GLTFLoader까지 받은 뒤 `fpGlbLoad`가 모델을 받고, `buildItem` 맨 앞 `fpGlbPut`이 크기(가로·높이·깊이)에 맞춰 늘려 넣는다. 재질 이름 WHITE·KICK·FRAME·DOOR·DARK — DOOR는 이미지형이면 `c.pc` 색, 거울형(`mbox:1`)이면 거울. 선반 모델은 상자 칸이 오른쪽이라 거울형(p -1)·좌우반전은 뒤집는다.
+  모델을 못 받으면 예전 코드 모양 그대로. 다른 집기도 같은 방법으로: 스크립트에 함수 하나 + `FP_GLB_MAP`(c.k → 파일)·`FP_GLB_DIM`(기본 크기 m)에 한 줄.
 - **3D에는 빨간(분홍) 경고색을 칠하지 않는다**(2026-12-08 영업2팀 "핑크색 없는데 넣지 말아주세요", `buildItem`): 겹침·공간 밖 집기는 평면도 빨강·경고 줄로만 본다. 고른 집기 파란 빛은 그대로.
 - **힉스필드 실사 저장은 뺐다**(2026-12-08 영업2팀 "힉스필드 하지말고"): `fpPng`·`fp2Png`가 `fpRealSave`를 부르지 않고 화면과 같은 사진 모드 그림을 바로 `화이트샌즈_3D집기_가로x세로.jpg`로 저장한다. `fpRealSave`·`FP_REAL_PROMPT`·자동화 PC 쪽 코드는 남겨 두었다(다시 넣으려면 두 함수에 한 줄).
 - **힉스필드 실사 저장 다시 넣음**(2026-11-16 영업2팀 "힉스필드 실사처럼", 11/11 넣음 → 11/12 뺌 → 다시): `🖼 3D 이미지 저장`(3D 집기 · 3D 집기2)을 누르면

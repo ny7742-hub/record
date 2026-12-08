@@ -15710,6 +15710,7 @@ window.fpLook=function(R3){
     if(!n.isMesh)return;
     if(m.isShadowMaterial){m.opacity=L.shadow;return;}
     if(m.isMeshPhongMaterial&&m.map){if(m.color.getHex()!==L.floor)m.color.setHex(L.floor);n.receiveShadow=false;}   /* 바닥은 그림자를 받지 않고 그 위 그림자 판(ShadowMaterial)이 L.shadow 진하기로만 */   /* 매장 바닥 = 실제 팝업 사진처럼 무채색 밝은 회색 돌(#b6b6b4 안팎), 예전 베이지 대리석 #b0aea9 */
+    if(m.userData&&m.userData.glb&&env&&m.envMap!==env){m.envMap=env;m.envMapIntensity=m.userData.mirror?1.4:L.env;m.needsUpdate=true;}   /* 블렌더 모델 재질도 매장 빛 지도 반사 */
     var arr=[].concat(m),ch=false;
     arr=arr.map(function(a){
       if(!a||!a.isMeshLambertMaterial)return a;
@@ -15736,11 +15737,11 @@ window.fpLook=function(R3){
 window.fpAddons=function(){
   if(window._fpAdd)return window._fpAdd;
   var B="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/",
-      L=["geometries/RoundedBoxGeometry.js","environments/RoomEnvironment.js","postprocessing/EffectComposer.js","shaders/CopyShader.js","math/SimplexNoise.js","shaders/SSAOShader.js","postprocessing/SSAOPass.js"];
+      L=["geometries/RoundedBoxGeometry.js","environments/RoomEnvironment.js","postprocessing/EffectComposer.js","shaders/CopyShader.js","math/SimplexNoise.js","shaders/SSAOShader.js","postprocessing/SSAOPass.js","loaders/GLTFLoader.js"];
   window._fpAdd=new Promise(function(res){
     var i=0;
     (function next(){
-      if(i>=L.length||!window.THREE){res(!!window.THREE);return;}
+      if(i>=L.length||!window.THREE){if(window.THREE&&window.fpGlbLoad)window.fpGlbLoad().then(function(){res(true);});else res(!!window.THREE);return;}
       var s=document.createElement("script");s.src=B+L[i++];
       s.onload=next;s.onerror=function(){console.warn("3D 부품을 못 받음",s.src);next();};
       document.head.appendChild(s);
@@ -15749,6 +15750,34 @@ window.fpAddons=function(){
   return window._fpAdd;
 };
 /* 둥근 모서리 상자 — 두께 30mm 이하 판·봉은 그대로 네모(가는 판까지 깎으면 뭉개진다), 반지름은 10mm와 가장 짧은 변의 25% 중 작은 값 */
+/* ── 블렌더 집기 모델(2026-12-09 영업2팀 "블렌더로 진행") ──
+   automation/blender/fx_models.py를 블렌더로 돌려 만든 fx-glb/<이름>.glb(단위 m · 바닥 가운데 원점 · 앞 = +Z). 받으면 buildItem이 네모 상자 대신 이 모델을 크기에 맞춰 늘려 쓴다.
+   못 받으면 예전 모양 그대로. 재질 이름이 약속: WHITE · KICK(걸레받이) · FRAME(흰 금속 틀) · DOOR(앞문 — 이미지형 c.pc 색, 거울형 c.mbox 1 = 거울) · DARK */
+var FP_GLB_V=2,FP_GLB_MAP={shelf:"shelf",counter:"counter",table:"table",ped:"ped"},FP_GLB_DIM={shelf:[1.2,1.8,0.6],counter:[1,1,0.8],table:[1,0.75,0.6],ped:[0.55,0.75,0.55]},
+    FP_GLB_COL={WHITE:0xf4f2ec,KICK:0xdedbd3,FRAME:0xeeeeec,DARK:0x3a3a38};
+window.fpGlbLoad=function(){
+  if(window._fpGlb)return window._fpGlb;
+  var T=window.THREE;window.FP_GLB={};
+  if(!T||!T.GLTFLoader)return window._fpGlb=Promise.resolve(false);
+  var ld=new T.GLTFLoader(),ks={};Object.keys(FP_GLB_MAP).forEach(function(k){ks[FP_GLB_MAP[k]]=1;});
+  return window._fpGlb=Promise.all(Object.keys(ks).map(function(f){
+    return new Promise(function(r){ld.load("fx-glb/"+f+".glb?v="+FP_GLB_V,function(gl){FP_GLB[f]=gl.scene;r();},null,function(e){console.warn("집기 모델을 못 받음",f,e);r();});});
+  }));
+};
+window.fpGlbPut=function(g,c,it,w,d,h){
+  var f=FP_GLB_MAP[c.k],src=f&&window.FP_GLB&&FP_GLB[f];if(!src)return false;
+  var D0=FP_GLB_DIM[f],o=src.clone(true),sx=w/D0[0];
+  if(c.k==="shelf")sx*=(it.f?-1:1)*(c.p||1);   /* 모델은 상자 칸이 오른쪽 — 거울형(p -1)·좌우반전은 뒤집는다 */
+  o.scale.set(sx,h/D0[1],d/D0[2]);
+  o.traverse(function(n){
+    if(!n.isMesh||!n.material)return;
+    var m=n.material.clone(),nm=n.material.name;m.userData={glb:1};
+    if(nm==="DOOR"){if(c.mbox===1){m.color.setHex(0xd8e5ec);m.metalness=0.6;m.roughness=0.12;m.userData.mirror=1;}else m.color.setHex(c.pc||0x85B7EB);}
+    else if(FP_GLB_COL[nm]!=null)m.color.setHex(FP_GLB_COL[nm]);
+    n.material=m;
+  });
+  g.add(o);return true;
+};
 window.fpRoundGeo=function(w,h,d){
   var T=window.THREE;if(!T||!T.RoundedBoxGeometry)return null;
   var m=Math.min(w,h,d);if(m<=0.03)return null;
@@ -40346,7 +40375,8 @@ function buildItem(it,bad){
   var c=CAT[it.t],g=new THREE.Group(),dm=dimOf(it),w=dm.w/1000,d=dm.d/1000,h=c.h/1000,WH=0xf4f2ec;
   g.position.set((it.x-ST.W/2)/1000,0,(it.z-ST.D/2)/1000);
   g.rotation.y=it.r*Math.PI/180;
-  if(c.k==="shelf"){
+  if(window.fpGlbPut&&window.fpGlbPut(g,c,it,w,d,h)){   /* 블렌더 모델(2026-12-09) — 선반집기·카운터·로고테이블·원형 집기 */
+  }else if(c.k==="shelf"){
     var side=(it.f?-1:1)*c.p,sx=-side*w/6,px=side*w/3;
     mk(g,w,0.55,d,0,0.275,0,WH);
     [-w/2+0.015,w/2-0.015].forEach(function(cx){mk(g,0.03,h-0.55,0.03,cx,0.55+(h-0.55)/2,d/2-0.02,WH);mk(g,0.03,h-0.55,0.03,cx,0.55+(h-0.55)/2,-d/2+0.02,WH);});
@@ -42773,7 +42803,8 @@ function buildItem(it,bad){
   var c=CAT[it.t],g=new THREE.Group(),dm=dimOf(it),w=dm.w/1000,d=dm.d/1000,h=c.h/1000,WH=0xf4f2ec;
   g.position.set((it.x-ST.W/2)/1000,0,(it.z-ST.D/2)/1000);
   g.rotation.y=it.r*Math.PI/180;
-  if(c.k==="shelf"){
+  if(window.fpGlbPut&&window.fpGlbPut(g,c,it,w,d,h)){   /* 블렌더 모델(2026-12-09) — 선반집기·카운터·로고테이블·원형 집기 */
+  }else if(c.k==="shelf"){
     var side=(it.f?-1:1)*c.p,sx=-side*w/6,px=side*w/3;
     mk(g,w,0.55,d,0,0.275,0,WH);
     [-w/2+0.015,w/2-0.015].forEach(function(cx){mk(g,0.03,h-0.55,0.03,cx,0.55+(h-0.55)/2,d/2-0.02,WH);mk(g,0.03,h-0.55,0.03,cx,0.55+(h-0.55)/2,-d/2+0.02,WH);});
