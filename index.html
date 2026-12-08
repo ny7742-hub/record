@@ -43854,6 +43854,44 @@ document.addEventListener("keydown",function(ev){
   var a=document.activeElement;if(a&&(/INPUT|TEXTAREA|SELECT/.test(a.tagName)||a.isContentEditable))return;
   var ks=_selItems();if(!ks.length)return;ev.preventDefault();window.getSelection().removeAllRanges();wkmMark(ks,"d",true);
 });
+/* 📺 홈쇼핑 녹화·라이브 일정(2026-12-08 영업2팀 "주간회의탭에 지난주·이번주 홈쇼핑 녹화·라이브 일정 · 전체회의때도") —
+   ① 📺 홈쇼핑 탭 방송 목록(homeshoppingDB): 구분 라이브 → 🔴 라이브 · 송출 → 📺 녹화 방송 · Btv확정 → 📡 BTV(탈락·제안·검토중은 뺌). 같은 날·시간·홈사는 상품을 + 로 한 줄.
+   ② 공유캘린더에서 '녹화'·'LIVE·라이브'가 든 일정(미팅은 뺌) — 녹화 촬영일은 캘린더에만 있다. 홈쇼핑 탭에 같은 날 같은 홈사 라이브가 있으면 캘린더 LIVE 줄은 겹쳐서 뺀다.
+   주간 = 지난주·이번주, 전체 = 지난달·이번달. 복사 자료에도 넣는다(hsSchedText). */
+var HS_KIND={"라이브":["🔴","라이브"],"송출":["📺","녹화 방송"],"Btv확정":["📡","BTV"]};
+function hsSched(a,b){
+  var out=[],seen={};
+  if(typeof homeshoppingDB!=="undefined"&&Array.isArray(homeshoppingDB))homeshoppingDB.forEach(function(r){
+    var d=String(r&&r.date||"");if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||d<a||d>b)return;
+    var K=HS_KIND[r.stage];if(!K)return;
+    var co=String(r.company||"").trim(),tm=String(r.time||"").trim(),nm=String(r.name||"").replace(/\[[^\]]*\]\s*/g,"").trim().split(/\s+/).pop();
+    var key=d+"|"+tm+"|"+hsCo(co)+"|"+K[1],o=seen[key];
+    if(!o){o=seen[key]={d:d,tm:tm,ic:K[0],kind:K[1],co:co,nm:[],pgm:String(r.pgm||"").trim(),src:"hs"};out.push(o);}
+    if(nm&&o.nm.indexOf(nm)<0)o.nm.push(nm);
+  });
+  calIn(a,b).forEach(function(e){
+    var t=String(e.t||"");if(!/녹화|live|라이브/i.test(t)||/미팅/.test(t))return;
+    mediaOf(t);   /* 홈쇼핑 상품 이름 목록(S._hsKeys)을 만든다 — 아울렛·백화점 라이브방송은 빼고 홈사·홈쇼핑 상품 이름이 든 일정만 */
+    if(/아울렛|백화점|팝업/.test(t)||!(/홈쇼핑|홈앤|GS ?샵|GS|CJ|KT ?알파|쇼핑엔티|공영|BTV/i.test(t)||(S._hsKeys||[]).some(function(k){return t.indexOf(k)>=0;})))return;
+    var live=/live|라이브/i.test(t)&&!/녹화/.test(t),n=hsNrm(t);
+    if(live&&out.some(function(o){return o.src==="hs"&&o.d===e.d&&o.kind==="라이브"&&o.co&&n.indexOf(hsCo(o.co))>=0;}))return;
+    var m=/(^|\s)(\d{1,2}:\d{2})(\s|$)/.exec(t);
+    out.push({d:e.d,tm:m?m[2]:"",ic:live?"🔴":"🎬",kind:live?"라이브":"녹화",t:(m?t.replace(m[0]," "):t).replace(/\/\/.*$/,"").replace(/\s+/g," ").trim(),src:"cal"});
+  });
+  return out.sort(function(x,y){return (x.d+" "+(x.tm||"99")).localeCompare(y.d+" "+(y.tm||"99"));});
+}
+function hsSchedLine(o){return o.src==="hs"?(o.co+" "+o.nm.join("+")+(o.pgm?" ("+o.pgm+")":"")):o.t;}
+function hsSchedBox(cols){
+  var KC={"라이브":"#c64545","녹화":"#a9583e","녹화 방송":"#3d3d3a","BTV":"#6c6a64"};
+  return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px">'+cols.map(function(c){
+    var L=hsSched(c.a,c.b);
+    return '<div style="border:1px solid #e6dfd8;border-radius:10px;padding:8px 10px;background:#fff"><div style="font-size:13px;font-weight:800;margin-bottom:4px">'+esc(c.label)+' <span style="color:#5b6675;font-weight:600">'+md(c.a)+'~'+md(c.b)+' · '+L.length+'건</span></div>'
+      +(L.length?L.map(function(o){return '<div style="display:flex;gap:8px;align-items:baseline;padding:4px 0;border-top:1px dashed #ebe6df;font-size:13px;line-height:1.5"><span style="flex:none;min-width:92px;color:#5b6675">'+mdw(o.d)+(o.tm?' '+esc(o.tm):'')+'</span>'
+        +'<span style="flex:none;font-size:11.5px;font-weight:800;color:'+(KC[o.kind]||"#3d3d3a")+';white-space:nowrap">'+o.ic+' '+esc(o.kind)+'</span><span style="flex:1;min-width:0">'+esc(hsSchedLine(o))+'</span></div>';}).join("")
+        :'<div style="font-size:13px;color:#5b6675;padding:4px 0">녹화·라이브 일정 없음</div>')+'</div>';
+  }).join("")+'</div><div style="font-size:11.5px;color:#5b6675;margin-top:6px">자료: 📺 홈쇼핑 탭 방송(라이브·송출·BTV) + 공유캘린더 녹화·LIVE 일정</div>';
+}
+function hsSchedText(a,b){var L=hsSched(a,b);return L.length?L.map(function(o){return "- "+md(o.d)+(o.tm?" "+o.tm:"")+" ["+o.kind+"] "+hsSchedLine(o);}).join("\n"):"- 일정 없음";}
 function card(title,body,extra){return '<div class="card" style="margin-bottom:14px"><div class="sec-title" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">'+title+(extra||"")+'</div>'+body+'</div>';}
 function memoCard(key,auto){
   window._wkmAutoText=auto;
@@ -43905,10 +43943,12 @@ function render(){
     h+=card("💬 증감 사유 <span style=\"font-size:12px;font-weight:600;color:#5b6675\">자동 작성 — 매장·상품 증감 + 공유캘린더 + 자비스 홈쇼핑 일정</span>",reasonBox(L));
     h+=card("✅ 지난주 업무 <span style=\"font-size:12px;font-weight:600;color:#5b6675\">매체별 · 공유캘린더 "+md(W.a)+"~"+md(W.b)+"</span>",mediaBox(W.a,W.b));
     h+=card("📅 이번주 예정 <span style=\"font-size:12px;font-weight:600;color:#5b6675\">매체별 · "+md(P.thisWeek.a)+"~"+md(P.thisWeek.b)+"</span>",mediaBox(P.thisWeek.a,P.thisWeek.b));
+    h+=card("📺 홈쇼핑 녹화·라이브 일정 <span style=\"font-size:12px;font-weight:600;color:#5b6675\">지난주 · 이번주</span>",hsSchedBox([{label:"지난주",a:W.a,b:W.b},{label:"이번주",a:P.thisWeek.a,b:P.thisWeek.b}]));
     h+=memoCard(W.key,L.join("\n"));
     copy="[영업2팀 주간회의] "+W.label+"\n"+plainTable(C,W,"■ 지난주 매출",evR)+"\n■ 증감 사유\n"+L.map(function(l){return "- "+l;}).join("\n")
       +"\n\n■ 지난주 주요 업무\n"+mediaText(W.a,W.b)
-      +"\n\n■ 이번주 예정\n"+mediaText(P.thisWeek.a,P.thisWeek.b);
+      +"\n\n■ 이번주 예정\n"+mediaText(P.thisWeek.a,P.thisWeek.b)
+      +"\n\n■ 홈쇼핑 녹화·라이브 — 지난주\n"+hsSchedText(W.a,W.b)+"\n\n■ 홈쇼핑 녹화·라이브 — 이번주\n"+hsSchedText(P.thisWeek.a,P.thisWeek.b);
   }else{
     var M=P.month,Yr=P.year,CM=cmp(M),CY=cmp(Yr),pf=agg(Yr.pfa,Yr.pfb);
     var evM=calIn(ymd(addD(pd(M.a),-7)),M.b,M.a),LM=reasons(M,CM,evM),LY=reasons(Yr,CY,[]).filter(function(l){return !/^베스트|^주요 일정/.test(l);});
@@ -43922,10 +43962,12 @@ function render(){
     h+=card("✅ 지난달 주요 업무 <span style=\"font-size:12px;font-weight:600;color:#5b6675\">매체별 · 공유캘린더 "+esc(M.label)+"</span>",mediaBox(M.a,M.b)
       +(td2.length?'<div style="margin-top:10px;font-size:13px"><b>TO-DO</b>'+td2.map(function(t){return '<div>· '+esc(t)+'</div>';}).join("")+'</div>':''));
     h+=card("📅 이번달 계획 <span style=\"font-size:12px;font-weight:600;color:#5b6675\">매체별 · 공유캘린더 "+esc(NM.label)+"</span>",mediaBox(NM.a,NM.b));
+    h+=card("📺 홈쇼핑 녹화·라이브 일정 <span style=\"font-size:12px;font-weight:600;color:#5b6675\">지난달 · 이번달</span>",hsSchedBox([{label:"지난달 ("+M.label+")",a:M.a,b:M.b},{label:"이번달 ("+NM.label+")",a:NM.a,b:NM.b}]));
     h+=memoCard(M.key,LM.join("\n")+"\n\n[올해 누계]\n"+LY.join("\n"));
     copy="[영업2팀 전체회의] "+M.label+"\n"+plainTable(CM,M,"■ 지난달 매출",evM)+"\n"+plainTable(CY,Yr,"■ 올해 누계")+"- 전년 연간 "+won(pf.tot)+"원\n\n■ 지난달 증감 사유\n"+LM.map(function(l){return "- "+l;}).join("\n")
       +"\n\n■ 올해 누계\n"+LY.map(function(l){return "- "+l;}).join("\n")
-      +"\n\n■ 지난달 주요 업무\n"+mediaText(M.a,M.b)+"\n\n■ 이번달 계획 ("+NM.label+")\n"+mediaText(NM.a,NM.b);
+      +"\n\n■ 지난달 주요 업무\n"+mediaText(M.a,M.b)+"\n\n■ 이번달 계획 ("+NM.label+")\n"+mediaText(NM.a,NM.b)
+      +"\n\n■ 홈쇼핑 녹화·라이브 — 지난달\n"+hsSchedText(M.a,M.b)+"\n\n■ 홈쇼핑 녹화·라이브 — 이번달 ("+NM.label+")\n"+hsSchedText(NM.a,NM.b);
   }
   window._wkmCopyText=copy;
   var ota=document.getElementById("wkmMemo"),keep=ota&&{k:ota.dataset.key,v:ota.value,f:document.activeElement===ota,start:ota.selectionStart,end:ota.selectionEnd};
