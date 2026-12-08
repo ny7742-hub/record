@@ -20517,6 +20517,8 @@ function dsDelStore(i){
   var mk=dsKey(),list=dsStores(mk),st=list[i];if(!st)return;var nm=st.name;
   if(!confirm("'"+nm+"' 매장을 ["+mk+"]에서만 삭제할까요?\n(다른 월은 그대로 유지됩니다)"))return;
   list.splice(i,1);
+  /* 팝업 탭에 일정이 있는 매장도 지운 달에는 다시 자동으로 넣지 않는다(_dsAddPopStores) */
+  if(_dsPopPeriods(nm,mk).length){if(!dailySalesDB.popSkip)dailySalesDB.popSkip={};var _sk=dailySalesDB.popSkip[mk]||(dailySalesDB.popSkip[mk]=[]);if(_sk.indexOf(_dsNormStoreName(nm))<0)_sk.push(_dsNormStoreName(nm));}
   var md=dailySalesDB.data[mk]||{};
   Object.keys(md).forEach(function(d){if(md[d][nm])delete md[d][nm];});
   saveDaily();renderDaily();
@@ -20776,12 +20778,33 @@ function _dsInPop(name,mk,d){
   var ymd=mk+"-"+String(d).padStart(2,"0");
   return _dsPopPeriods(name,mk).some(function(r){return r.start<=ymd&&(!r.end||ymd<=r.end);});
 }
+/* 그 달 팝업 매장 자동 추가(2026-12-08 영업2팀 "팝업탭에 그달에 팝업이 있으면 추가해주세요") —
+   🏪 팝업 탭 일정 중 이 달과 겹치는 매장(협의중 빼고)이 이 달 매장 목록에 없으면(이름 맞춤 _dsNormStoreName) 맨 뒤에 넣는다.
+   코드는 dsAddStore처럼 STORE_MAP으로 짐작. 이 달 목록에만 넣고 기본 목록(stores)은 건드리지 않는다.
+   ✕로 지운 팝업 매장은 dailySalesDB.popSkip[달]에 적어 다시 넣지 않는다. */
+function _dsAddPopStores(mk){
+  if(typeof popupDB==="undefined"||!Array.isArray(popupDB)||!dailySalesDB)return;
+  var list=dsStores(mk),skip=((dailySalesDB.popSkip||{})[mk])||[],p=mk.split("-");
+  var ms=mk+"-01",me=mk+"-"+String(new Date(+p[0],+p[1],0).getDate()).padStart(2,"0"),add=0;
+  popupDB.forEach(function(r){
+    if(!r||!r.store||!/^\d{4}-\d{2}-\d{2}$/.test(r.start||""))return;
+    if(r.status==="협의중"||r.status==="협의")return;
+    if(!(r.start<=me&&(!r.end||r.end>=ms)))return;
+    var nm=String(r.store).replace(/ /g," ").replace(/\s+/g," ").trim(),key=_dsNormStoreName(nm);
+    if(!key||skip.indexOf(key)>=0)return;
+    if(list.some(function(x){return _dsNormStoreName(x.name)===key;}))return;
+    var cd=_dsStoreCode({name:nm})?"":((typeof storeNameToCode==="function"&&storeNameToCode(nm))||"");
+    list.push({name:nm,target:"",prevYear:"",period:"",code:cd,pop:1});add++;
+  });
+  if(add)saveDaily();
+}
 function renderDaily(){
   try{_dsEdiInfo();}catch(e){}
   try{var _pb=document.getElementById("dsPmsBtn");if(_pb){var _ec=_dsEcMonth(dsKey());
     _pb.textContent=_ec?"📥 이카운트 판매조회 → 이카운트":"📥 PlayMD 판매일보 → PLAY MD";_pb.style.display=(!_ec&&typeof PM_OFF!=="undefined"&&PM_OFF)?"none":"";   /* PlayMD 안 씀(2026-12-02) */
     _pb.title=_ec?"자동화 PC가 이카운트 판매조회를 이 달 1일~오늘로 다시 읽어(3~6분) 매장코드(=이카운트 거래처)가 같은 매장의 이카운트 칸을 채웁니다 — 손으로 고친 칸은 그대로":"자동화 PC가 PlayMD에서 이 달 매장판매일보를 바로 받아(2~4분) 매장코드가 같은 매장의 PLAY MD 칸을 채웁니다 — 이미 적힌 값과 다른 칸은 받은 뒤 따로 묻습니다";}}catch(e){}
   dsSyncOrderFromDept();
+  try{_dsAddPopStores(dsKey());}catch(e){}   /* 그 달 팝업 매장 자동 추가(2026-12-08) */
   dsFillSelectors();
   var wrap=document.getElementById("dailyTableWrap");if(!wrap)return;
   var mk=dsKey(),p=mk.split("-"),Y=+p[0],M=+p[1],lastDay=new Date(Y,M,0).getDate();
