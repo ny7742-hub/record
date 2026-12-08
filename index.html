@@ -12675,6 +12675,25 @@ function _a2rMvEcList(k,day,it){
     +rows+'<tr style="font-weight:800;background:#f8fafc"><td style="'+td+'" colspan="3">합계 '+nShow+'장</td><td style="'+td+';text-align:right">'+f(tq)+'</td><td style="'+td+'"></td></tr></table></div>';
 }
 /* 날짜를 펼친 리스트 — PlayMD 없이(2026-12-02 영업2팀 "플레이엠디 관련 코드는 삭제") : 세매에 올릴 줄(② 고치기 표와 같은 표 — 여기서도 고침) + 세매·이카운트 중복 확인 */
+/* 날짜 펼침의 반품 상품 목록(2026-12-08 영업2팀 "상품명이 나왔으면 · 홈쇼핑 반품도") — 반품리스트·PlayMD 기록(_a2rWsRows) + 세매 등록 기록(_a2rWsLogOf), 줄 열쇠로 겹침 뺌 */
+function _a2rRetItems(k,day){
+  var e=_escX,f=_a2rF,seen={},L=[],WL=_a2rWsLogOf(k)||{};
+  var nmOf=function(c,prod){var mc=c?_saipModelColor({code:c}):"";var raw=c&&typeof _wdsRawOf==="function"?_wdsRawOf(c):null;
+    var full=prod||(raw?String(raw[2]||"")+" "+String(raw[4]||""):"");return {s:(mc&&mc!==c?mc:"")||String(full).replace(/^\[[^\]]*\]\s*/,"")||c||"?",t:full||c||""};};
+  /* 세매 등록 기록 중 ws "already"(세매에 이미 있어 안 올린 줄)는 뺀다 — 12/1 홈쇼핑 up 97줄 합 = 세매 -4,250,300, already 54줄은 겹침 */
+  Object.keys(WL).forEach(function(key){var w=WL[key];if(!w||w.d!==day||w.ws==="already")return;seen[key]=1;L.push({c:w.c,q:+w.q||0,a:Math.abs(+w.a||0),p:"",s:k==="cr"?"COSO":(w.st||w.s||""),ok:1});});
+  _a2rWsRows(k,day).forEach(function(x){if(seen[x.key]||(WL[x.key]&&WL[x.key].ws==="already"))return;seen[x.key]=1;L.push({c:x.code,q:x.qty,a:x.price>0?x.price*x.qty:NaN,p:x.prod,s:x.store,ok:x.src==="pm"?1:0});});
+  if(!L.length)return "";
+  /* 같은 홈쇼핑사·상품·세매 여부는 한 줄로(수량·금액 더함) */
+  var G={},GL=[];L.forEach(function(x){var gk=x.s+"|"+x.c+"|"+x.ok;if(!G[gk]){G[gk]={c:x.c,q:0,a:0,p:x.p,s:x.s,ok:x.ok};GL.push(G[gk]);}G[gk].q+=x.q;G[gk].a+=x.a;if(!G[gk].p&&x.p)G[gk].p=x.p;});
+  L=GL.sort(function(a,b){return (b.ok-a.ok)||(a.s<b.s?-1:a.s>b.s?1:0)||(a.c<b.c?-1:a.c>b.c?1:0);});
+  var anyTodo=L.some(function(x){return !x.ok;});
+  var hs=k!=="cr",td='padding:2px 6px;border-top:1px solid rgba(20,20,19,.12)',tq=0,ta=0;
+  var rows=L.map(function(x){var n=nmOf(x.c,x.p),S=(A2R_WS_STORE||{})[x.s];tq+=x.q;if(isFinite(x.a))ta+=x.a;
+    return '<tr>'+(hs?'<td style="'+td+';white-space:nowrap">'+e(S?S[1]:(x.s||"–"))+'</td>':'')+'<td style="'+td+'" title="'+e(n.t)+'">'+e(n.s)+'</td><td style="'+td+';white-space:nowrap">'+e(x.c||"")+'</td><td style="'+td+';text-align:right">'+f(x.q)+'</td><td style="'+td+';text-align:right;white-space:nowrap">'+(isFinite(x.a)?'-'+f(x.a):'–')+'</td>'+(anyTodo?'<td style="'+td+';white-space:nowrap">'+(x.ok?'세매 ✅':'세매 전')+'</td>':'')+'</tr>';}).join("");
+  return '<div style="margin-top:5px;overflow-x:auto"><table class="xl-off" style="border-collapse:collapse;font-size:12px;min-width:0;width:auto!important"><thead><tr style="font-weight:700">'+(hs?'<td style="padding:2px 6px">홈쇼핑</td>':'')+'<td style="padding:2px 6px">상품명</td><td style="padding:2px 6px">코드</td><td style="padding:2px 6px;text-align:right">수량</td><td style="padding:2px 6px;text-align:right">금액</td>'+(anyTodo?'<td style="padding:2px 6px"></td>':'')+'</tr></thead><tbody>'+rows
+    +'<tr style="font-weight:700"><td style="'+td+'" colspan="'+(hs?3:2)+'">합계</td><td style="'+td+';text-align:right">'+f(tq)+'</td><td style="'+td+';text-align:right">-'+f(ta)+'</td>'+(anyTodo?'<td style="'+td+'"></td>':'')+'</tr></tbody></table></div>';
+}
 function _a2rRetListWs(k,day,X){
   var e=_escX,f=_a2rF,md=_a2rMd(day),WT=_a2rWsTodo(k,day),RLw=_a2rReqLine(k+"w",k,day),bt="",tbl="";
   if(RLw&&RLw.st==="run")bt='<span style="color:#1d4ed8;font-weight:700">⏳ 세매 등록 중…</span>';
@@ -12687,7 +12706,7 @@ function _a2rRetListWs(k,day,X){
     tbl='<div style="font-size:12.5px">'+md+' 세매에 올릴 '+f(q0)+'개 · -'+f(a0)+'원'+(nb0?' · <b style="color:#b91c1c">고칠 줄 '+nb0+'개</b>':'')+' <span style="color:#5b6675">— 고치기·빼기는 아래 ② 칸에서</span></div>';}
   else if(X.ws.st!=="ok")tbl='<div style="color:#5b6675">'+md+' 세매에 올릴 반품 줄이 없습니다</div>';
   var W=X.W,ws=W?(W.r<0?'<b style="color:#047857">반품 '+f(W.r)+'원 있음</b>':'<b style="color:#b91c1c">반품 없음</b>'):'❔ 최신화 전';
-  return (bt?'<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:5px">'+bt+'</div>':'')+tbl
+  return (bt?'<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:5px">'+bt+'</div>':'')+tbl+_a2rRetItems(k,day)
     +'<div style="margin-top:5px;font-size:12px;line-height:1.6"><div><b>🔎 중복 확인</b> — 세매 '+_a2rXIc(X.ws)+' · 이카운트 '+_a2rXIc(X.ec)+'</div>'
     +'<div>· 세매: '+ws+'</div><div>· 이카운트: '+e(X.ec.txt||"")+'</div></div>';
 }
