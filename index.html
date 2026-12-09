@@ -44201,7 +44201,7 @@ window.renderCcProp=function(){listen();listenImg();cppRender();};
 (function(){
 var ID="13XVEK2GNDjNfddaMcRfwpuwlyh0gyynha-yGI9xqNCc",GID="1131579574";
 var URL_EDIT="https://docs.google.com/spreadsheets/d/"+ID+"/edit#gid="+GID;
-var T={st:"idle",err:"",cal:null,at:0,ym:"",reqs:{},watch:null,listening:false,edit:null,seen:null,reloadT:0};
+var T={st:"idle",err:"",cal:null,at:0,ym:"",reqs:{},watch:null,listening:false,edit:null,seen:null,reloadT:0,view:(function(){try{return localStorage.getItem("tcView")||"month";}catch(e){return "month";}})(),wk:""};
 window._tcState=T;
 function p2(n){return String(n).padStart(2,"0");}
 function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
@@ -44282,6 +44282,7 @@ function listen(){
 
 /* ── 고치기 ── */
 window.tcGo=function(n){
+  if(T.view==="week"){T.wk=n===0?weekStart(today()):addDays(T.wk,7*n);T.ym=addDays(T.wk,3).slice(0,7);render();return;}
   if(n===0){T.ym=today().slice(0,7);}
   else{var y=+T.ym.slice(0,4),m=+T.ym.slice(5,7)+n;if(m<1){m=12;y--;}if(m>12){m=1;y++;}T.ym=y+"-"+p2(m);}
   render();
@@ -44306,7 +44307,34 @@ window.tcDel=function(d,s){var L=dayView(d),it=L&&L[s];if(!it||!it.t)return;if(!
 window.tcAddKey=function(e,el,d){if(e.key==="Enter"&&!e.isComposing){e.preventDefault();var v=cs(el.value);if(!v)return;el.value="";T.keepAdd=d;send({act:"add",date:d,t:v});}};
 window.tcFailDel=function(id){if(typeof fbDB!=="undefined")fbDB.ref("ws/calReq/"+id).remove();};
 
-/* ── 그리기 ── */
+/* ── 그리기 — 노션 느낌 월간·주간·목록(2026-12-09 영업2팀 "노션 느낌으로 · 세가지 한번에") ──
+   보기는 이 브라우저에 기억(localStorage tcView). 일정 종류는 글로 짐작해 점 색만 다르게(kind). 고치기·체크·지우기는 세 보기 모두 같은 함수 */
+var WD="일월화수목금토";
+function kind(t){t=String(t||"");
+  if(/연차|반차|휴가|휴무|오프|병가|경조|대휴/.test(t))return ["off","휴가"];
+  if(/회의|미팅|보고|면담|교육|워크샵/.test(t))return ["mtg","회의"];
+  if(/외근|출장|방문|팝업|행사|입점|오픈|철수|박람/.test(t))return ["out","외근·행사"];
+  if(/마감|발주|등록|정산|재고|입고|출고|반품|송장|체크/.test(t))return ["job","업무"];
+  return ["etc","기타"];}
+function addDays(d,n){var x=new Date(d+"T00:00:00");x.setDate(x.getDate()+n);return x.getFullYear()+"-"+p2(x.getMonth()+1)+"-"+p2(x.getDate());}
+function weekStart(d){var x=new Date(d+"T00:00:00");return addDays(d,-x.getDay());}
+function itemHtml(d,i,it,big){
+  var k=kind(it.t),ed=T.edit&&T.edit.d===d&&T.edit.s===i;
+  return '<div class="tc-it tc-k-'+k[0]+(it.c?' tc-done':'')+(it.pend?' tc-pend':'')+(big?' tc-big':'')+'">'
+    +(it.s==null?'<span class="tc-wait">…</span>':'<input type="checkbox" '+(it.c?'checked ':'')+'onchange="tcCheck(\''+d+'\','+i+',this)" title="완료">')
+    +(ed?'<textarea id="tcEdIn" data-tck="ed" rows="2" enterkeyhint="done" onkeydown="tcEditKey(event,this)" onblur="tcEditDone(this)">'+esc(it.t)+'</textarea>'
+        :'<span class="tc-tx"'+(it.s==null?'':' onclick="tcEditStart(\''+d+'\','+i+')"')+' title="눌러서 고치기">'+esc(it.t)+(it.pend&&it.s!=null?' <span class="tc-wait">· 쓰는 중</span>':'')+'</span>'
+         +(it.s==null?'':'<button class="tc-x" onclick="tcDel(\''+d+'\','+i+')" title="지우기">×</button>'))
+    +'</div>';}
+function dayCell(d,cls,showWd){
+  var td=today(),x=new Date(d+"T00:00:00"),wd=x.getDay(),L=dayView(d),h='';
+  h+='<div class="tc-day'+(cls?' '+cls:'')+(d===td?' tc-today':'')+'">'
+    +'<div class="tc-dh">'+(showWd?'<span class="tc-dwk'+(wd===0?' tc-sun':'')+'">'+WD.charAt(wd)+'</span>':'')
+    +'<span class="tc-dn'+(wd===0?' tc-sun':'')+'">'+(x.getDate()===1&&!showWd?(x.getMonth()+1)+'월 1일':x.getDate())+'</span><span class="tc-dw">'+WD.charAt(wd)+'요일</span></div>';
+  (L||[]).forEach(function(it,i){if(it.t)h+=itemHtml(d,i,it,!!showWd);});
+  if(L)h+='<input class="tc-add" enterkeyhint="done" data-tck="add'+d+'" placeholder="+ 새로 만들기" onkeydown="tcAddKey(event,this,\''+d+'\')">';
+  else h+='<div class="tc-none">시트에 없는 날</div>';
+  return h+'</div>';}
 function render(){
   var box=document.getElementById("tcBody");if(!box||document.getElementById("page-teamcal").style.display==="none")return;
   var ae=document.activeElement,keep=null;
@@ -44315,95 +44343,160 @@ function render(){
     keep={k:ae.dataset.tck,v:ae.value,s:ae.selectionStart};
   }
   if(T.keepAdd){keep={k:"add"+T.keepAdd,v:"",s:0};T.keepAdd=null;}
+  var V=T.view||"month";
   var y=+T.ym.slice(0,4)||new Date().getFullYear(),m=+T.ym.slice(5,7)||new Date().getMonth()+1,ym=y+"-"+p2(m),inSheet=T.cal&&T.cal.months.indexOf(ym)>=0;
+  if(!T.wk)T.wk=weekStart(ym===today().slice(0,7)?today():ym+"-01");
   var W=T.watch,wOk=W&&W.at&&Date.now()-Date.parse(W.at)<3*60*1000;
   var R=reqList(),pend=R.filter(function(q){return q.state==="요청"||q.state==="처리중";}),fail=R.filter(function(q){return q.state==="실패";});
-  var st=!W?"⏳ 시트 쓰기 연결 전 — 자비스에서 고친 내용은 쌓아 두었다가 연결되면 시트에 씁니다"
-    :!wOk?"⚠ 자동화 PC 신호 없음 — 켜지면 쌓인 내용을 시트에 씁니다"
-    :!W.ready?"⏳ 시트 웹 앱 설정 전(cal-sheet.json) — 고친 내용은 쌓아 두었다가 연결되면 시트에 씁니다"
-    :"✅ 시트 쓰기 연결됨";
-  var h='<div class="card" style="margin-bottom:12px;padding:12px 16px">'
-    +'<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">'
-    +'<b style="font-size:16px">📆 영업2팀 캘린더</b>'
-    +'<span class="tc-nav"><button class="bs" onclick="tcGo(-1)">◀</button><b style="font-size:15px;min-width:92px;text-align:center">'+y+'년 '+m+'월</b><button class="bs" onclick="tcGo(1)">▶</button>'
-    +'<button class="bs" onclick="tcGo(0)">오늘</button>'
-    +'<button class="bs" onclick="tcReload()" title="시트에서 새로 불러오기">🔄</button>'
-    +'<a class="bs" style="text-decoration:none" href="'+URL_EDIT+'" target="_blank" rel="noopener">↗ 시트</a></span>'
-    +'<span class="tc-st" style="margin-left:auto;font-size:12px;color:#5b6675">'+(T.st==="load"?"불러오는 중… ":T.at?"불러온 시각 "+new Date(T.at).toTimeString().slice(0,5)+" · ":"")+esc(st)+(pend.length?" · ⏳ 시트에 쓰는 중 "+pend.length+"건":"")+'</span>'
-    +'</div>'
-    +'<div class="tc-help-pc" style="font-size:12px;color:#5b6675;margin-top:6px">글을 누르면 고치기(Enter 저장 · Esc 취소 · 다 지우면 삭제) · 체크칸 = 완료 · 날짜 칸 아래 「+ 추가」에 쓰고 Enter. 시트에서 고친 내용은 🔄로 반영됩니다.</div>'
-    +'<div class="tc-help-m" style="font-size:12px;color:#5b6675;margin-top:6px;display:none">글을 누르면 고치기(다른 곳을 누르면 저장 · 다 지우면 삭제) · 체크칸 = 완료 · 「+ 추가」에 쓰고 완료.</div>'
-    +(T.st==="err"?'<div style="color:#dc2626;font-size:13px;margin-top:6px">❌ '+esc(T.err)+'</div>':'')
-    +fail.map(function(q){return '<div style="color:#dc2626;font-size:12.5px;margin-top:6px">❌ '+esc(q.date.slice(5).replace("-","/"))+' '+esc(q.act==="add"?"추가":q.act==="del"?"삭제":"고치기")+' 「'+esc(q.t!=null?q.t:q.expect||"")+'」 시트에 못 씀 — '+esc(q.msg||"")+' <button class="bs" style="padding:1px 8px;font-size:11px" onclick="tcFailDel(\''+esc(q.id)+'\')">닫기</button></div>';}).join("")
+  var st=!W?"시트 쓰기 연결 전 — 고친 내용은 쌓아 두었다가 연결되면 시트에 씁니다"
+    :!wOk?"자동화 PC 신호 없음 — 켜지면 쌓인 내용을 시트에 씁니다"
+    :!W.ready?"시트 웹 앱 설정 전 — 고친 내용은 쌓아 두었다가 연결되면 시트에 씁니다"
+    :"시트와 연결됨";
+  var we=addDays(T.wk,6),ttl=V==="week"?(+T.wk.slice(5,7))+"월 "+(+T.wk.slice(8))+"일 – "+(T.wk.slice(5,7)===we.slice(5,7)?"":(+we.slice(5,7))+"월 ")+(+we.slice(8))+"일":y+"년 "+m+"월";
+  var h='<div class="tc-head">'
+    +'<div class="tc-row1"><span class="tc-title">영업2팀 캘린더</span>'
+    +'<span class="tc-seg">'+[["month","월간"],["week","주간"],["list","목록"]].map(function(v){return '<button class="'+(V===v[0]?'on':'')+'" onclick="tcView(\''+v[0]+'\')">'+v[1]+'</button>';}).join("")+'</span>'
+    +'<span class="tc-st">'+(T.st==="load"?"불러오는 중… ":T.at?new Date(T.at).toTimeString().slice(0,5)+" 불러옴 · ":"")+esc(st)+(pend.length?" · 시트에 쓰는 중 "+pend.length+"건":"")+'</span></div>'
+    +'<div class="tc-nav"><span class="tc-ym">'+ttl+'</span>'
+    +'<button class="tc-b" onclick="tcGo(-1)" title="이전">‹</button><button class="tc-b" onclick="tcGo(0)">오늘</button><button class="tc-b" onclick="tcGo(1)" title="다음">›</button>'
+    +'<span style="flex:1"></span><button class="tc-b" onclick="tcReload()" title="시트에서 새로 불러오기">새로고침</button>'
+    +'<a class="tc-b" href="'+URL_EDIT+'" target="_blank" rel="noopener">시트 열기 ↗</a></div>'
+    +'<div class="tc-help">글을 누르면 고치기(Enter 저장 · Esc 취소 · 다 지우면 삭제) · 네모 = 완료 · 칸의 「+ 새로 만들기」에 쓰고 Enter · 시트에서 고친 내용은 새로고침</div>'
+    +(T.st==="err"?'<div class="tc-err">'+esc(T.err)+'</div>':'')
+    +fail.map(function(q){return '<div class="tc-err">'+esc(q.date.slice(5).replace("-","/"))+' '+esc(q.act==="add"?"추가":q.act==="del"?"삭제":"고치기")+' 「'+esc(q.t!=null?q.t:q.expect||"")+'」 시트에 못 씀 — '+esc(q.msg||"")+' <button class="tc-b" onclick="tcFailDel(\''+esc(q.id)+'\')">닫기</button></div>';}).join("")
     +'</div>';
-  if(!T.cal){h+='<div class="card" style="padding:20px;color:#5b6675">'+(T.st==="err"?"":"공유캘린더 불러오는 중…")+'</div>';box.innerHTML=h;return;}
-  if(!inSheet)h+='<div class="card" style="padding:10px 16px;margin-bottom:10px;color:#b45309;font-size:13px">이 달('+y+'년 '+m+'월)은 시트에 아직 없습니다 — 시트에 달을 먼저 만들어야 자비스에서 쓸 수 있습니다.</div>';
-  var td=today(),first=new Date(y,m-1,1).getDay(),last=new Date(y,m,0).getDate();
-  h+='<div id="tcGrid">';
-  "일월화수목금토".split("").forEach(function(w,i){h+='<div class="tc-wd'+(i===0?' tc-sun':i===6?' tc-sat':'')+'">'+w+'</div>';});
-  for(var b=0;b<first;b++)h+='<div class="tc-blank"></div>';
-  for(var dn=1;dn<=last;dn++){
-    var d=ym+"-"+p2(dn),wd=(first+dn-1)%7,L=dayView(d);
-    h+='<div class="tc-day'+(d===td?' tc-today':'')+'"><div class="tc-dn'+(wd===0?' tc-sun':wd===6?' tc-sat':'')+'">'+dn+'<span class="tc-dw">('+"일월화수목금토".charAt(wd)+')</span></div>';
-    (L||[]).forEach(function(it,i){
-      if(!it.t)return;
-      var ed=T.edit&&T.edit.d===d&&T.edit.s===i;
-      h+='<div class="tc-it'+(it.c?' tc-done':'')+(it.pend?' tc-pend':'')+'">'
-        +(it.s==null?'<span style="width:14px">⏳</span>':'<input type="checkbox" '+(it.c?'checked ':'')+'onchange="tcCheck(\''+d+'\','+i+',this)">')
-        +(ed?'<textarea id="tcEdIn" data-tck="ed" rows="2" enterkeyhint="done" onkeydown="tcEditKey(event,this)" onblur="tcEditDone(this)">'+esc(it.t)+'</textarea>'
-            :'<span class="tc-tx"'+(it.s==null?'':' onclick="tcEditStart(\''+d+'\','+i+')"')+' title="눌러서 고치기">'+esc(it.t)+(it.pend&&it.s!=null?' ⏳':'')+'</span>'
-             +(it.s==null?'':'<button class="tc-x" onclick="tcDel(\''+d+'\','+i+')" title="지우기">×</button>'))
-        +'</div>';
-    });
-    if(L)h+='<input class="tc-add" enterkeyhint="done" data-tck="add'+d+'" placeholder="+ 추가" onkeydown="tcAddKey(event,this,\''+d+'\')">';
+  if(!T.cal){h+='<div class="tc-empty">'+(T.st==="err"?"":"공유캘린더 불러오는 중…")+'</div>';box.innerHTML=h;return;}
+  if(V!=="week"&&!inSheet)h+='<div class="tc-warn">이 달('+y+'년 '+m+'월)은 시트에 아직 없습니다 — 시트에 달을 먼저 만들어야 자비스에서 쓸 수 있습니다.</div>';
+  var td=today();
+  if(V==="month"){
+    var first=new Date(y,m-1,1).getDay(),last=new Date(y,m,0).getDate(),cells=Math.ceil((first+last)/7)*7;
+    h+='<div id="tcGrid" class="tc-month">';
+    WD.split("").forEach(function(w,i){h+='<div class="tc-wd'+(i===0?' tc-sun':'')+'">'+w+'</div>';});
+    for(var c=0;c<cells;c++){var dn=c-first+1;
+      if(dn<1||dn>last){h+='<div class="tc-blank"></div>';continue;}
+      h+=dayCell(ym+"-"+p2(dn),"",false);}
     h+='</div>';
+  }else if(V==="week"){
+    h+='<div id="tcGrid" class="tc-week">';
+    for(var k=0;k<7;k++)h+=dayCell(addDays(T.wk,k),"",true);
+    h+='</div>';
+  }else{
+    var rows=[],last2=new Date(y,m,0).getDate();
+    for(var dd=1;dd<=last2;dd++){var d=ym+"-"+p2(dd),L=dayView(d);(L||[]).forEach(function(it,i){if(it.t)rows.push({d:d,i:i,it:it});});}
+    var opts='';for(var d2=1;d2<=last2;d2++){var dk=ym+"-"+p2(d2);if(dayView(dk))opts+='<option value="'+dk+'"'+(dk===(T.listD||td)?' selected':'')+'>'+m+'/'+d2+' ('+WD.charAt(new Date(dk+"T00:00:00").getDay())+')</option>';}
+    h+='<div id="tcGrid" class="tc-list"><table class="xl-off"><thead><tr><th style="width:96px">날짜</th><th>일정</th><th style="width:90px">종류</th><th style="width:56px">완료</th></tr></thead><tbody>';
+    if(opts)h+='<tr class="tc-lnew"><td><select onchange="T_listD(this.value)">'+opts+'</select></td><td colspan="3"><input class="tc-add" style="display:block" enterkeyhint="done" data-tck="addlist" placeholder="+ 새로 만들기 (날짜 고르고 쓰고 Enter)" onkeydown="tcListAdd(event,this)"></td></tr>';
+    var prev="";
+    rows.forEach(function(r){var x=new Date(r.d+"T00:00:00"),k2=kind(r.it.t),ed=T.edit&&T.edit.d===r.d&&T.edit.s===r.i;
+      h+='<tr class="'+(r.d===td?'tc-ltoday':'')+(r.d!==prev?' tc-lfirst':'')+'"><td class="tc-ld'+(x.getDay()===0?' tc-sun':'')+'">'+(r.d!==prev?(+r.d.slice(5,7))+'/'+(+r.d.slice(8))+' <span>'+WD.charAt(x.getDay())+'</span>':'')+'</td>'
+        +'<td>'+itemHtml(r.d,r.i,r.it,true).replace(/<input type="checkbox"[^>]*>/,'')+'</td>'
+        +'<td><span class="tc-tag tc-k-'+k2[0]+'">'+k2[1]+'</span></td>'
+        +'<td style="text-align:center">'+(r.it.s==null?'':'<input type="checkbox" '+(r.it.c?'checked ':'')+'onchange="tcCheck(\''+r.d+'\','+r.i+',this)">')+'</td></tr>';
+      prev=r.d;void ed;});
+    if(!rows.length)h+='<tr><td colspan="4" class="tc-empty">이 달 일정이 없습니다</td></tr>';
+    h+='</tbody></table></div>';
   }
-  h+='</div>';
   var todo=(T.cal.todo[ym]||[]);
-  if(todo.length)h+='<div class="card" style="margin-top:12px;padding:12px 16px"><b>TO-DO</b> <span style="font-size:12px;color:#5b6675">(시트 TO-DO 칸 · 고치기는 시트에서)</span><ul style="margin:6px 0 0 18px;padding:0;font-size:13px">'+todo.map(function(t){return '<li style="white-space:pre-wrap">'+esc(t)+'</li>';}).join("")+'</ul></div>';
+  if(todo.length&&V!=="week")h+='<div class="tc-todo"><b>TO-DO</b> <span>(시트 TO-DO 칸 · 고치기는 시트에서)</span><ul>'+todo.map(function(t){return '<li>'+esc(t)+'</li>';}).join("")+'</ul></div>';
   box.innerHTML=h;
-  if(!T.scrolled&&ym===td.slice(0,7)&&window.innerWidth<=700){T.scrolled=1;var tEl=box.querySelector(".tc-today");if(tEl)setTimeout(function(){tEl.scrollIntoView({block:"start"});window.scrollBy(0,-8);},50);}
+  if(!T.scrolled&&ym===td.slice(0,7)&&window.innerWidth<=700&&V==="month"){T.scrolled=1;var tEl=box.querySelector(".tc-today");if(tEl)setTimeout(function(){tEl.scrollIntoView({block:"start"});window.scrollBy(0,-8);},50);}
   if(keep){var el=box.querySelector('[data-tck="'+keep.k+'"]');if(el){el.value=keep.v;el.focus();try{el.setSelectionRange(keep.s,keep.s);}catch(e){}}}
 }
+window.tcView=function(v){T.view=v;try{localStorage.setItem("tcView",v);}catch(e){}if(v==="week")T.wk=weekStart(T.ym===today().slice(0,7)?today():T.ym+"-01");render();};
+window.T_listD=function(v){T.listD=v;};
+window.tcListAdd=function(e,el){if(e.key==="Enter"&&!e.isComposing){e.preventDefault();var v=cs(el.value),d=T.listD||el.closest("tr").querySelector("select").value;if(!v||!d)return;el.value="";T.keepAdd="list";send({act:"add",date:d,t:v});}};
 window.renderTeamCal=function(){listen();if(!T.cal||Date.now()-T.at>60*1000)load();else render();};
 })();
 </script>
 <style>
-#tcGrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
-#tcGrid .tc-wd{text-align:center;font-weight:700;font-size:12px;padding:4px 0;color:#141413}
-#tcGrid .tc-sun{color:#dc2626}#tcGrid .tc-sat{color:#2563eb}
-#tcGrid .tc-day{background:#fff;border:1px solid #e5e1d8;border-radius:6px;padding:5px 6px;min-height:110px;display:flex;flex-direction:column;gap:2px;min-width:0}
-#tcGrid .tc-today{border:2px solid #b85f3e}
-#tcGrid .tc-dn{font-weight:700;font-size:13px;margin-bottom:2px}
-#tcGrid .tc-dw{display:none;font-weight:500;margin-left:3px}
-#tcGrid .tc-it{display:flex;align-items:flex-start;gap:4px;font-size:12px;line-height:1.35}
-#tcGrid .tc-it input[type=checkbox]{margin:2px 0 0;flex:none;cursor:pointer;width:14px!important;height:14px!important;min-width:0!important;padding:0!important;display:inline-block!important}
-#tcGrid .tc-tx{flex:1;min-width:0;white-space:pre-wrap;word-break:break-all;cursor:text;border-radius:3px}
-#tcGrid .tc-tx:hover{background:#f5f0e8}
-#tcGrid .tc-done .tc-tx{text-decoration:line-through;opacity:.6}
+/* 📆 캘린더 — 노션 느낌(2026-12-09): 흰 바탕·얇은 선·작은 글자, 오늘은 코랄 동그라미, 일정은 크림 알약 + 종류 점 */
+#tcBody{color:#141413}
+#tcBody .tc-head{margin-bottom:10px}
+#tcBody .tc-row1{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+#tcBody .tc-title{font-size:22px;font-weight:800;letter-spacing:-.3px}
+#tcBody .tc-seg{display:inline-flex;background:rgba(20,20,19,.06);border-radius:7px;padding:2px}
+#tcBody .tc-seg button{border:0;background:none;padding:4px 12px;font-size:13px;border-radius:5px;cursor:pointer;color:rgba(20,20,19,.62);font-weight:600}
+#tcBody .tc-seg button.on{background:#fff;color:#141413;box-shadow:0 1px 2px rgba(20,20,19,.14)}
+#tcBody .tc-st{margin-left:auto;font-size:12px;color:rgba(20,20,19,.62)}
+#tcBody .tc-nav{display:flex;align-items:center;gap:4px;padding:6px 0;border-bottom:1px solid rgba(20,20,19,.1)}
+#tcBody .tc-ym{font-size:15px;font-weight:700;margin-right:8px;min-width:96px}
+#tcBody .tc-b{border:0;background:none;border-radius:5px;padding:3px 9px;font-size:13px;cursor:pointer;color:rgba(20,20,19,.75);text-decoration:none;line-height:20px}
+#tcBody .tc-b:hover{background:rgba(20,20,19,.06);color:#141413}
+#tcBody .tc-help{font-size:11.5px;color:rgba(20,20,19,.62);margin-top:6px}
+#tcBody .tc-err{color:#b85f3e;font-size:12.5px;margin-top:6px}
+#tcBody .tc-warn{font-size:12.5px;color:#b85f3e;margin:0 0 8px}
+#tcBody .tc-empty{padding:20px;color:rgba(20,20,19,.62);text-align:center}
+#tcGrid{background:#fff;border:1px solid rgba(20,20,19,.1);border-radius:8px;overflow:hidden}
+#tcGrid.tc-month,#tcGrid.tc-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+#tcGrid .tc-wd{font-size:12px;color:rgba(20,20,19,.62);padding:6px 8px;text-align:right;border-bottom:1px solid rgba(20,20,19,.1)}
+#tcGrid .tc-sun{color:#b85f3e}
+#tcGrid .tc-day,#tcGrid .tc-blank{border-right:1px solid rgba(20,20,19,.08);border-bottom:1px solid rgba(20,20,19,.08);min-width:0}
+#tcGrid.tc-month>div:nth-child(7n){border-right:0}
+#tcGrid .tc-blank{background:rgba(20,20,19,.025)}
+#tcGrid .tc-day{padding:4px 5px 6px;min-height:118px;display:flex;flex-direction:column;gap:3px;background:#fff}
+#tcGrid .tc-day:hover{background:rgba(20,20,19,.02)}
+#tcGrid .tc-dh{display:flex;justify-content:flex-end;align-items:center;gap:4px;height:24px}
+#tcGrid .tc-dn{font-size:12.5px;min-width:24px;height:24px;line-height:24px;text-align:center;border-radius:12px;padding:0 4px;box-sizing:border-box}
+#tcGrid .tc-today .tc-dn{background:#b85f3e;color:#fff;font-weight:700}
+#tcGrid .tc-dw{display:none}
+#tcGrid .tc-dwk{font-size:12px;color:rgba(20,20,19,.62);margin-right:auto}
+#tcGrid .tc-it{display:flex;align-items:flex-start;gap:5px;font-size:12px;line-height:1.4;background:#f5f0e8;border-radius:4px;padding:3px 5px;position:relative;border-left:3px solid rgba(20,20,19,.3)}
+#tcGrid .tc-it:hover{box-shadow:0 1px 3px rgba(20,20,19,.14)}
+#tcGrid .tc-k-off{border-left-color:#b85f3e}
+#tcGrid .tc-k-mtg{border-left-color:#141413}
+#tcGrid .tc-k-out{border-left-color:#15803d}
+#tcGrid .tc-k-job{border-left-color:rgba(20,20,19,.55)}
+#tcGrid .tc-it input[type=checkbox]{margin:2px 0 0;flex:none;cursor:pointer;width:13px!important;height:13px!important;min-width:0!important;padding:0!important;display:inline-block!important;accent-color:#15803d}
+#tcGrid .tc-tx{flex:1;min-width:0;white-space:pre-wrap;word-break:break-all;cursor:text}
+#tcGrid .tc-done{opacity:.55}
+#tcGrid .tc-done .tc-tx{text-decoration:line-through}
 #tcGrid .tc-pend{opacity:.7}
-#tcGrid .tc-x{flex:none;border:0;background:none;cursor:pointer;color:#5b6675;font-size:13px;line-height:1;padding:0 2px;visibility:hidden}
+#tcGrid .tc-wait{color:rgba(20,20,19,.62);font-size:11px}
+#tcGrid .tc-x{flex:none;border:0;background:none;cursor:pointer;color:rgba(20,20,19,.62);font-size:14px;line-height:1;padding:0 2px;visibility:hidden}
 #tcGrid .tc-it:hover .tc-x{visibility:visible}
-#tcGrid textarea{flex:1;min-width:0;font:inherit;font-size:12px;resize:vertical}
-#tcGrid .tc-add{margin-top:auto;border:1px dashed #d6d0c4;border-radius:4px;font-size:12px;padding:2px 4px;background:transparent;width:100%;box-sizing:border-box}
-#tcGrid .tc-add:focus{border-style:solid;background:#fff}
+#tcGrid textarea{flex:1;min-width:0;font:inherit;font-size:12px;resize:vertical;border:1px solid rgba(20,20,19,.2);border-radius:4px}
+#tcGrid .tc-add{margin-top:auto;border:0;border-radius:4px;font-size:12px;padding:3px 5px;background:transparent;width:100%;box-sizing:border-box;color:rgba(20,20,19,.62);opacity:0}
+#tcGrid .tc-day:hover .tc-add,#tcGrid .tc-add:focus,#tcGrid .tc-lnew .tc-add{opacity:1}
+#tcGrid .tc-add:focus{background:#fff;outline:1px solid rgba(20,20,19,.2);color:#141413}
+#tcGrid .tc-none{margin-top:auto;font-size:11px;color:rgba(20,20,19,.4)}
+#tcGrid.tc-week .tc-day{min-height:420px;padding:8px}
+#tcGrid.tc-week>div:nth-child(7n){border-right:0}
+#tcGrid.tc-week .tc-dh{justify-content:flex-start;height:28px;margin-bottom:4px}
+#tcGrid.tc-week .tc-dn{font-size:15px;font-weight:600}
+#tcGrid .tc-big{font-size:13px;padding:5px 7px}
+#tcGrid.tc-week .tc-add{opacity:1}
+#tcGrid.tc-list table{width:100%;border-collapse:collapse;font-size:13px}
+#tcGrid.tc-list th{text-align:left;font-weight:500;font-size:12px;color:rgba(20,20,19,.62);padding:7px 10px;border-bottom:1px solid rgba(20,20,19,.1)}
+#tcGrid.tc-list td{padding:4px 10px;border-bottom:1px solid rgba(20,20,19,.06);vertical-align:top}
+#tcGrid.tc-list tr:hover td{background:rgba(20,20,19,.02)}
+#tcGrid.tc-list .tc-lfirst td{border-top:1px solid rgba(20,20,19,.1)}
+#tcGrid.tc-list .tc-ld{font-weight:600;white-space:nowrap}
+#tcGrid.tc-list .tc-ld span{font-weight:400;color:rgba(20,20,19,.62);font-size:12px}
+#tcGrid.tc-list .tc-ltoday .tc-ld{color:#b85f3e}
+#tcGrid.tc-list .tc-it{background:none;border-left:0;padding:2px 0}
+#tcGrid.tc-list .tc-it:hover{box-shadow:none}
+#tcGrid.tc-list select{font-size:12.5px;border:1px solid rgba(20,20,19,.2);border-radius:4px;padding:2px 4px;background:#fff}
+#tcGrid.tc-list input[type=checkbox]{width:15px;height:15px;cursor:pointer;accent-color:#15803d}
+#tcGrid .tc-tag{display:inline-block;font-size:11.5px;padding:1px 7px;border-radius:4px;background:#f5f0e8;border-left:3px solid rgba(20,20,19,.3)}
+#tcBody .tc-todo{margin-top:12px;background:#fff;border:1px solid rgba(20,20,19,.1);border-radius:8px;padding:12px 16px;font-size:13px}
+#tcBody .tc-todo span{font-size:12px;color:rgba(20,20,19,.62)}
+#tcBody .tc-todo ul{margin:6px 0 0 18px;padding:0}
+#tcBody .tc-todo li{white-space:pre-wrap}
 @media(max-width:700px){
-  #tcGrid{grid-template-columns:1fr}
+  #tcBody .tc-title{font-size:18px}
+  #tcBody .tc-st{margin-left:0;width:100%}
+  #tcBody .tc-help{display:none}
+  #tcGrid.tc-month,#tcGrid.tc-week{grid-template-columns:1fr}
   #tcGrid .tc-wd,#tcGrid .tc-blank{display:none}
-  #tcGrid .tc-dw{display:inline}
-  #tcGrid .tc-day{min-height:0}
+  #tcGrid .tc-day,#tcGrid.tc-week .tc-day{min-height:0;border-right:0}
+  #tcGrid .tc-dh{justify-content:flex-start}
+  #tcGrid.tc-month .tc-dw{display:inline;font-size:12px;color:rgba(20,20,19,.62)}
   #tcGrid .tc-x{visibility:visible;font-size:18px;padding:0 6px}
-  #tcGrid .tc-it{font-size:14px;gap:8px;padding:3px 0}
+  #tcGrid .tc-it{font-size:14px;gap:8px;padding:5px 7px}
   #tcGrid .tc-it input[type=checkbox]{width:20px!important;height:20px!important;margin:0!important}
-  #tcGrid .tc-dn{font-size:14px}
-  #tcGrid .tc-add{font-size:14px;padding:7px 8px}
+  #tcGrid .tc-add{font-size:14px;padding:7px 8px;opacity:1}
   #tcGrid textarea{font-size:14px}
-  #tcBody .tc-nav{display:flex;flex-wrap:nowrap;gap:4px;align-items:center;width:100%}
-  #tcBody .tc-nav .bs{padding:5px 9px!important;font-size:13px!important;min-height:0!important;width:auto!important;flex:none;white-space:nowrap}
-  #tcBody .tc-nav b{min-width:0!important;flex:1;font-size:14px!important}
-  #tcBody .tc-st{margin-left:0!important}
-  #tcBody .tc-help-pc{display:none}
-  #tcBody .tc-help-m{display:block!important}
+  #tcGrid.tc-list th:nth-child(3),#tcGrid.tc-list td:nth-child(3){display:none}
 }
 </style>
 <script>
