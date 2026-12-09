@@ -10179,11 +10179,24 @@ function epAnInvOpen(){
     document.body.appendChild(ov);
   }
   ov.style.display="block";
-  if(!_anInv.day)_anInv.day=_anInvYmd(new Date());
+  /* 열 때마다 가장 최근 발주 메일 날짜로(2026-12-09 — 12/8 남해 발주를 12/9에 열면 '메일 없음'으로 나왔다). 오늘 온 게 있으면 오늘 */
+  var ds=_anInvDays();_anInv.day=ds.length?ds[0].day:_anInvYmd(new Date());_anInv.invDay="";
   _anInvLoad();
+}
+/* 최근 발주 메일 날짜(엑셀 첨부 있는 것) — 새것부터 [{day, label}] */
+function _anInvDays(){
+  var by={};
+  _epAnMailList().forEach(function(m){
+    if(!m||!m.no||!(m.files||[]).length)return;var d=_anInvDayOf(m.date);if(!d)return;
+    var st=_epAnGuessText((m.subject||"")+" "+(m.files||[]).map(function(f){return f.name;}).join(" "));
+    var o=by[d]||(by[d]={day:d,stores:[],n:0});o.n++;
+    var nm=st?String(((_ordStoreByCode(st)||{}).name)||st).replace(/^아난티\s*/,""):"";if(nm&&o.stores.indexOf(nm)<0)o.stores.push(nm);
+  });
+  return Object.keys(by).sort().reverse().map(function(k){return by[k];});
 }
 function epAnInvClose(){var ov=document.getElementById("anInvPop");if(ov)ov.style.display="none";}
 function anInvDay(v){_anInv.day=v||_anInvYmd(new Date());_anInvLoad();}
+function anInvInvDay(v){_anInv.invDay=(v&&v!==_anInv.day)?v:"";_anInvPaint();}
 function _anInvLoad(){
   var day=_anInv.day,seq=++_anInv.seq;
   var mails=_epAnMailList().filter(function(m){return m&&m.no&&_anInvDayOf(m.date)===day;});
@@ -10214,8 +10227,16 @@ function _anInvPaint(){
     +'<b style="font-size:16px;color:#0369a1">📄 아난티 거래명세서</b>'
     +'<span style="font-size:13px;color:#475569;font-weight:700">발주일</span>'
     +'<input type="date" value="'+E(_anInv.day)+'" onchange="anInvDay(this.value)" style="padding:4px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;margin:0;width:auto">'
+    +'<span style="font-size:13px;color:#475569;font-weight:700">명세서 일자</span>'
+    +'<input type="date" value="'+E(_anInv.invDay||_anInv.day)+'" onchange="anInvInvDay(this.value)" title="명세서에 찍히는 날짜·파일 이름 날짜 — 기본은 발주일" style="padding:4px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;margin:0;width:auto">'
     +'<button onclick="_anInvLoad()" style="padding:4px 10px;font-size:12.5px;border:1px solid #cbd5e1;background:#fff;border-radius:6px;cursor:pointer">🔄 다시 읽기</button>'
     +'<button onclick="epAnInvClose()" style="margin-left:auto;padding:4px 12px;font-size:13px;font-weight:700;border:none;background:#141413;color:#fff;border-radius:6px;cursor:pointer">✕ 닫기</button></div>'
+    /* 최근 발주일 칩 — 누르면 그날 메일로 */
+    +(function(){var ds=_anInvDays().slice(0,8);if(!ds.length)return '';
+      return '<div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-bottom:6px"><span style="font-size:12px;color:#5b6675">최근 발주</span>'
+        +ds.map(function(d){var on=d.day===_anInv.day;
+          return '<button onclick="anInvDay(\''+d.day+'\')" style="padding:2px 9px;font-size:12px;border-radius:12px;cursor:pointer;border:1px solid '+(on?'#0369a1':'#cbd5e1')+';background:'+(on?'#0369a1':'#fff')+';color:'+(on?'#fff':'#141413')+';font-weight:'+(on?'700':'400')+'">'
+            +(+d.day.slice(5,7))+'/'+(+d.day.slice(8,10))+(d.stores.length?' '+E(d.stores.join("·")):'')+(d.n>1?' ('+d.n+')':'')+'</button>';}).join("")+'</div>';})()
     +'<div style="font-size:12.5px;color:#5b6675;margin-bottom:8px">그날 온 아난티 발주 메일마다 그 매장 양식으로 만듭니다. 품목명은 발주서에 적힌 그대로입니다. '
     +'미출고는 <b>수량을 고치거나 ✕로 빼세요</b> — 명세서에만 반영되고 이미 보낸 도매발주서는 바뀌지 않습니다.</div>';
   if(_anInv.err)h+='<div style="color:#b91c1c;font-weight:700">⚠ '+E(_anInv.err)+'</div>';
@@ -10278,7 +10299,7 @@ async function _anInvRun(it,fn){
   try{
     sel.innerHTML=_anInvStoreOpts(S.store);sel.value=S.store;
     if(sel.value!==S.store)throw new Error("매장 칸을 못 맞춤("+S.store+")");
-    dt.value=_anInv.day;dn.value=S.docNo;rt.value=String(S.rate);
+    dt.value=_anInv.invDay||_anInv.day;dn.value=S.docNo;rt.value=String(S.rate);
     anRows=rows;anMeta=JSON.parse(JSON.stringify(it.meta||{}));
     return await fn();
   }finally{
