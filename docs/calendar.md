@@ -21,6 +21,7 @@
 2. 자동화 PC `saip-watch` → `automation/cal-sheet.mjs`(`calLoop`)가 4초마다(밤 15초) '요청'을 남긴 순서대로
    시트 웹 앱 `automation/cal-sheet.gs`에 보내고 `state '완료'/'실패'`, `msg`, `doneAt`을 적는다. 하루 지난 끝난 요청은 지운다.
 3. 신호 `ws/calWatch {at, pc, ready}` — `ready`가 거짓이면 웹 앱 설정(`cal-sheet.json`) 전. 요청은 지우지 않고 쌓였다가 연결되면 써진다.
+   새로 쓴 일정은 시트 칸(줄)이 정해지기 전이라 체크칸 대신 `…`로 보이고, 글 뒤에 `· 시트에 쓰는 중`(자동화 PC 신호 `_saipWatchOk`가 없으면 `· 자동화 PC 꺼짐 — 켜지면 시트에 써지고 체크칸이 생김`, 2026-12-09).
 
 - 웹 앱 열쇠(TOKEN)·URL은 자동화 PC의 `automation/cal-sheet.json {url, token}`에만 둔다(저장소는 공개라 자비스에 넣지 않는다).
 - 시트 웹 앱은 줄을 넣거나 지우지 않는다(달력 칸이 어긋남). 그 날 빈 줄이 없으면 '실패(빈 줄 없음)'. 새 달 만들기도 시트에서.
