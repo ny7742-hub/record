@@ -15753,28 +15753,41 @@ window.fpAddons=function(){
 /* ── 블렌더 집기 모델(2026-12-09 영업2팀 "블렌더로 진행") ──
    automation/blender/fx_models.py를 블렌더로 돌려 만든 fx-glb/<이름>.glb(단위 m · 바닥 가운데 원점 · 앞 = +Z). 받으면 buildItem이 네모 상자 대신 이 모델을 크기에 맞춰 늘려 쓴다.
    못 받으면 예전 모양 그대로. 재질 이름이 약속: WHITE · KICK(걸레받이) · FRAME(흰 금속 틀) · DOOR(앞문 — 이미지형 c.pc 색, 거울형 c.mbox 1 = 거울) · DARK */
-var FP_GLB_V=2,FP_GLB_MAP={shelf:"shelf",counter:"counter",table:"table",ped:"ped"},FP_GLB_DIM={shelf:[1.2,1.8,0.6],counter:[1,1,0.8],table:[1,0.75,0.6],ped:[0.55,0.75,0.55]},
-    FP_GLB_COL={WHITE:0xf4f2ec,KICK:0xdedbd3,FRAME:0xeeeeec,DARK:0x3a3a38};
+var FP_GLB_V=3,   /* 모델을 다시 만들면 올린다(브라우저 캐시) */
+    FP_GLB_MAP={shelf:"shelf",counter:"counter",table:"table",ped:"ped",gshelf:function(c){return c.dr?"gshelf1":"gshelf0";},mirror:"mirror",curve:"curve",step2:"step2",cube:"cube",ntbl:"ntbl",oval3:"oval3"},   /* c.k → 파일 */
+    FP_GLB_DIM={shelf:[1.2,1.8,0.6],counter:[1,1,0.8],table:[1,0.75,0.6],ped:[0.55,0.75,0.55],gshelf0:[1.2,1.52,0.4],gshelf1:[1.2,1.52,0.4],mirror:[0.5,1.7,0.3],
+      curve:[2.3,0.85,1],step2:[2.2,0.8,0.8],cube:[0.5,0.5,0.5],ntbl:[0.9,0.7,0.6],oval3:[1.2,0.9,0.4]},   /* 파일의 기본 크기(가로·높이·깊이 m) */
+    FP_GLB_COL={WHITE:0xf4f2ec,WHITE2:0xeeede8,KICK:0xdedbd3,FRAME:0xeeeeec,DARK:0x3a3a38,MINT:0x72c4c0};
 window.fpGlbLoad=function(){
   if(window._fpGlb)return window._fpGlb;
   var T=window.THREE;window.FP_GLB={};
   if(!T||!T.GLTFLoader)return window._fpGlb=Promise.resolve(false);
-  var ld=new T.GLTFLoader(),ks={};Object.keys(FP_GLB_MAP).forEach(function(k){ks[FP_GLB_MAP[k]]=1;});
-  return window._fpGlb=Promise.all(Object.keys(ks).map(function(f){
+  var ld=new T.GLTFLoader();
+  return window._fpGlb=Promise.all(Object.keys(FP_GLB_DIM).map(function(f){
     return new Promise(function(r){ld.load("fx-glb/"+f+".glb?v="+FP_GLB_V,function(gl){FP_GLB[f]=gl.scene;r();},null,function(e){console.warn("집기 모델을 못 받음",f,e);r();});});
   }));
 };
-window.fpGlbPut=function(g,c,it,w,d,h){
-  var f=FP_GLB_MAP[c.k],src=f&&window.FP_GLB&&FP_GLB[f];if(!src)return false;
-  var D0=FP_GLB_DIM[f],o=src.clone(true),sx=w/D0[0];
+window.fpGlbPut=function(g,c,it,w,d,h,em){
+  var f=FP_GLB_MAP[c.k];if(typeof f==="function")f=f(c);
+  var src=f&&window.FP_GLB&&FP_GLB[f];if(!src)return false;
+  var D0=FP_GLB_DIM[f],o=src.clone(true),sx=w/D0[0],T=window.THREE;
   if(c.k==="shelf")sx*=(it.f?-1:1)*(c.p||1);   /* 모델은 상자 칸이 오른쪽 — 거울형(p -1)·좌우반전은 뒤집는다 */
+  if(c.k==="curve"&&(c.side?c.side==="R":!!it.f))sx=-sx;   /* 곡면 모델은 높은 단이 왼쪽 — (우)는 뒤집는다(curveRight와 같은 규칙) */
   o.scale.set(sx,h/D0[1],d/D0[2]);
   o.traverse(function(n){
     if(!n.isMesh||!n.material)return;
     var m=n.material.clone(),nm=n.material.name;m.userData={glb:1};
-    if(nm==="DOOR"){if(c.mbox===1){m.color.setHex(0xd8e5ec);m.metalness=0.6;m.roughness=0.12;m.userData.mirror=1;}else m.color.setHex(c.pc||0x85B7EB);}
+    var mir=nm==="MIRROR"||nm==="DOOR"&&c.mbox===1;
+    if(mir){m.color.setHex(0xd8e5ec);m.metalness=0.6;m.roughness=0.12;m.userData.mirror=1;}
+    else if(nm==="DOOR")m.color.setHex(c.pc||0x85B7EB);
+    else if(nm==="GLASS"){m.color.setHex(0xcfe6ea);m.transparent=true;m.opacity=0.45;m.depthWrite=false;m.roughness=0.05;m.metalness=0;}
+    else if(nm==="LED"){m.color.setHex(0x60a5fa);m.emissive=new T.Color(0x2563eb);}
+    else if(nm==="BODY"){var bh=c.col!=null?c.col:new T.Color(c.c).getHex();if(FP_PHOTO.col&&FP_PHOTO.col[bh]!=null)bh=FP_PHOTO.col[bh];m.color.setHex(bh);}
     else if(FP_GLB_COL[nm]!=null)m.color.setHex(FP_GLB_COL[nm]);
     n.material=m;
+    if(em&&!m.transparent&&nm!=="LED"){   /* 테두리 선(다른 집기와 같은 선) — 없으면 흰 윗판이 흰 바탕에 묻혔다(2026-12-09 영업2팀 "선반집기 위쪽 밝아서 안 보입니다") */
+      var eg=n.geometry.userData.fpEdge||(n.geometry.userData.fpEdge=new T.EdgesGeometry(n.geometry,25));n.add(new T.LineSegments(eg,em));
+    }
   });
   g.add(o);return true;
 };
@@ -40375,7 +40388,7 @@ function buildItem(it,bad){
   var c=CAT[it.t],g=new THREE.Group(),dm=dimOf(it),w=dm.w/1000,d=dm.d/1000,h=c.h/1000,WH=0xf4f2ec;
   g.position.set((it.x-ST.W/2)/1000,0,(it.z-ST.D/2)/1000);
   g.rotation.y=it.r*Math.PI/180;
-  if(window.fpGlbPut&&window.fpGlbPut(g,c,it,w,d,h)){   /* 블렌더 모델(2026-12-09) — 선반집기·카운터·로고테이블·원형 집기 */
+  if(window.fpGlbPut&&window.fpGlbPut(g,c,it,w,d,h,edgeMat())){   /* 블렌더 모델(2026-12-09) — FP_GLB_MAP에 있는 모양만 */
   }else if(c.k==="shelf"){
     var side=(it.f?-1:1)*c.p,sx=-side*w/6,px=side*w/3;
     mk(g,w,0.55,d,0,0.275,0,WH);
@@ -40590,7 +40603,9 @@ function buildItem(it,bad){
     mk(g,w,h-0.1,0.04,0,0.06+(h-0.1)/2,0,0xcfe3ee);
   }
   if(it.id===ST.sel){   /* 3D에는 빨간(분홍) 경고색을 칠하지 않는다(2026-12-08 영업2팀 "핑크색 없는데 넣지 말아주세요") — 겹침·공간 밖은 평면도 빨강·경고 줄로 본다 */
-    g.traverse(function(n){if(n.isMesh&&n.material&&n.material.emissive)n.material.emissive.setHex(0x1a4fa0);});
+    /* 고른 집기 = 파란 테두리 상자(2026-12-09 — 예전엔 집기 전체에 파란 빛을 칠해 거울형 선반이 푸른색으로 보였다, 영업2팀 "선반 바닥이 푸른색이 아닌 화이트") */
+    var sl=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w+0.04,h+0.03,d+0.04)),new THREE.LineBasicMaterial({color:0x007EEC}));
+    sl.material.userData.lk=1;sl.position.y=(h+0.03)/2;g.add(sl);
   }
   g.userData.itemId=it.id;
   return g;
@@ -42803,7 +42818,7 @@ function buildItem(it,bad){
   var c=CAT[it.t],g=new THREE.Group(),dm=dimOf(it),w=dm.w/1000,d=dm.d/1000,h=c.h/1000,WH=0xf4f2ec;
   g.position.set((it.x-ST.W/2)/1000,0,(it.z-ST.D/2)/1000);
   g.rotation.y=it.r*Math.PI/180;
-  if(window.fpGlbPut&&window.fpGlbPut(g,c,it,w,d,h)){   /* 블렌더 모델(2026-12-09) — 선반집기·카운터·로고테이블·원형 집기 */
+  if(window.fpGlbPut&&window.fpGlbPut(g,c,it,w,d,h,edgeMat())){   /* 블렌더 모델(2026-12-09) — FP_GLB_MAP에 있는 모양만 */
   }else if(c.k==="shelf"){
     var side=(it.f?-1:1)*c.p,sx=-side*w/6,px=side*w/3;
     mk(g,w,0.55,d,0,0.275,0,WH);
@@ -43018,7 +43033,9 @@ function buildItem(it,bad){
     mk(g,w,h-0.1,0.04,0,0.06+(h-0.1)/2,0,0xcfe3ee);
   }
   if(it.id===ST.sel){   /* 3D에는 빨간(분홍) 경고색을 칠하지 않는다(2026-12-08 영업2팀 "핑크색 없는데 넣지 말아주세요") — 겹침·공간 밖은 평면도 빨강·경고 줄로 본다 */
-    g.traverse(function(n){if(n.isMesh&&n.material&&n.material.emissive)n.material.emissive.setHex(0x1a4fa0);});
+    /* 고른 집기 = 파란 테두리 상자(2026-12-09 — 예전엔 집기 전체에 파란 빛을 칠해 거울형 선반이 푸른색으로 보였다, 영업2팀 "선반 바닥이 푸른색이 아닌 화이트") */
+    var sl=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w+0.04,h+0.03,d+0.04)),new THREE.LineBasicMaterial({color:0x007EEC}));
+    sl.material.userData.lk=1;sl.position.y=(h+0.03)/2;g.add(sl);
   }
   g.userData.itemId=it.id;
   return g;
