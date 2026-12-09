@@ -11429,8 +11429,7 @@ function _whsTiles(L){
     return '<div class="cc-step cc-step-'+(o.k==="bad"?"bad":o.k)+'" data-a2st="'+a+'" data-a2t="'+_escX(o.n+' '+o.t)+'"><div class="cc-step-h"><span class="cc-step-n">'+(("①②③".indexOf(o.n)+1)||o.n)+'</span>'+o.t
       +(o.k==="done"?' <span class="cc-step-ok">완료</span>':o.k==="on"?' <span class="cc-step-now">지금</span>':o.k==="bad"?' <span class="cc-step-ok" style="background:#dc2626">멈춤</span>':o.k==="warn"?' <span class="cc-step-ok" style="background:#d97706">확인</span>':'')+'</div>'
       +'<div class="cc-step-s">'+(o.s||"")+'</div>'
-      +'<div style="display:flex;align-items:center;gap:6px;margin-top:4px"><div style="flex:1;height:8px;border-radius:5px;background:#e2e8f0;overflow:hidden"><div style="height:100%;width:'+b.p+'%;border-radius:5px;background:'+c+(r&&o.k!=="bad"?';background-size:22px 22px;animation:ccProgMove 1s linear infinite':'')+';transition:width .6s"></div></div>'
-      +'<span style="font-size:11px;font-weight:700;white-space:nowrap;color:'+(o.k==="bad"?'#b91c1c':b.p>=100?'#166534':r?'#92400e':'#5b6675')+'">'+(r?b.p+'% · ':'')+_escX(b.t)+'</span></div>'
+      +_a2TileSt(o.k,b,1)   /* 진행 바 대신 글(2026-12-09 영업2팀 "진행바 삭제하고 글로") */
       +(o.u?'<div class="cc-step-u">'+o.u+'</div>':'')+'</div>';}).join("")+'</div>';
   /* 도는 단계가 있으면 10초마다 다시 그려 진행 바를 움직인다 */
   if(run&&!window._whsTileT)window._whsTileT=setTimeout(function(){window._whsTileT=0;whsRender();},10000);
@@ -11453,6 +11452,14 @@ function _a2SeqGate(rows){
     if(!bd){bd=document.createElement("div");bd.style.cssText="margin-top:2px;font-size:12.5px";el.appendChild(bd);}
     bd.innerHTML='<span style="color:#5b6675">⬜ 앞 단계('+prev+')가 끝나면 진행합니다</span>'+(old?'<div style="opacity:.55;margin-top:2px">지난 기록 · '+old+'</div>':'');});
 }
+/* 단계 칸 상태 글(2026-12-09 영업2팀 "진행바 삭제하고 글로") — 막대 대신 "✅ 완료 · ⏳ 진행 중 · ❌ 멈춤 · ▶ 내 차례 · ⬜ 대기" 한 줄. b={p,t}, esc=글을 이스케이프 */
+function _a2TileSt(k,b,esc){
+  b=b||{p:0,t:"대기"};var t=String(b.t||""),r=b.p>0&&b.p<100;
+  var ic=k==="bad"?"❌":b.p>=100?(/없음/.test(t)?"➖":"✅"):r||/진행/.test(t)?"⏳":/차례/.test(t)?"▶":/확인/.test(t)?"⚠️":"⬜";
+  var c=k==="bad"?"#b91c1c":b.p>=100?"#166534":r||/진행|차례|확인/.test(t)?"#92400e":"#5b6675";
+  if(r&&!/진행|단계|멈춤/.test(t))t+=" · 진행 중";
+  return '<div style="margin-top:4px;font-size:12px;font-weight:700;color:'+c+'">'+ic+' '+(esc?_escX(t):t)+'</div>';
+}
 var _a2DupOpen={};   /* [↓ 자세히]로 펼친 숨은 줄 — 다시 그려도 보이게 */
 function _a2StepTiles(box){
   if(!box||box.querySelector(":scope > .cc-steps"))return;
@@ -11465,7 +11472,9 @@ function _a2StepTiles(box){
     /* 칸 글은 짧게(2026-12-07 영업2팀 "박스안에 글자가 다 안보입니다 · 간략하게 쉽게") — 표·입력칸·단추 글은 빼고 앞 두 토막만 */
     var body=el.children[1],tx="";if(body){var cl=body.cloneNode(true);[].forEach.call(cl.querySelectorAll("table,input,select,textarea,button,details,style,script"),function(z){z.remove();});
       [].forEach.call(cl.querySelectorAll("div,br"),function(z){z.insertAdjacentText("beforebegin"," · ");});   /* 아래 줄(div) 글이 앞 글에 붙지 않게('…있음칸을 고치면') — 앞 두 토막만 남는다 */
-      tx=(el.getAttribute("data-a2s")||String(cl.textContent||"")).replace(/\s+/g," ").trim().split(/\s*[·—]\s*/).filter(Boolean).slice(0,2).join(" · ").replace(/ · 지난 기록$/,"");}
+      tx=(el.getAttribute("data-a2s")||String(cl.textContent||"")).replace(/\s+/g," ").trim().split(/\s*[·—]\s*/).filter(Boolean).slice(0,2).join(" · ").replace(/ · 지난 기록$/,"");
+      /* 진행 중이면 '—' 뒤 진행 글(지금 하는 일·상품)을 보인다(2026-12-09 영업2팀 "맥레이 브라운 시트정리 중입니다" — 예전엔 '처리중 · 강민준'만) */
+      if(st==="run"&&!el.getAttribute("data-a2s")){var full=String(cl.textContent||"").replace(/\s+/g," ").trim(),di=full.indexOf(" — ");if(di>=0)tx="⏳ "+full.slice(di+3).trim();}}
     var btn=body?(body.querySelector("button.whs-blink:not([disabled])")||body.querySelector("button.a2-btn:not(.sub):not([disabled])")):null;
     var k=st==="ok"||st==="skip"?"done":st==="bad"?"bad":(st==="run"||st==="wait"||st==="warn")?"on":"todo";
     if(first<0&&k!=="done"){first=i;   /* 안 끝난 첫 단계에 그 줄 단추가 없으면 칸 위쪽의 깜빡이는 단추(예: 백화점몰 [📥 ① 파일 받기])를 가져온다 */
@@ -11479,7 +11488,7 @@ function _a2StepTiles(box){
       if(!ex.length){el.style.display="none";el.setAttribute("data-a2dup","1");}}
     if(btn){var bc=btn.cloneNode(true),bt=String(bc.textContent||"").replace(/\s+/g," ").trim();if(bt.length>22){bc.title=bt;bc.textContent=bt.replace(/\s*\(.*$/,"").slice(0,22)+(/\(/.test(bt)?"":"…");}btn=bc;}   /* 단추 글도 짧게 — 전체는 마우스 올리면 */
     var u=(btn?btn.outerHTML.replace(/\sid="[^"]*"/,""):"")+'<button class="bs cc-step-b" onclick="var r=document.getElementById(\''+id+'\');if(r&&r.style.display===\'none\'){_a2DupOpen[r.id]=1;r.style.display=\'\';}if(r){r.scrollIntoView({behavior:\'smooth\',block:\'center\'});r.style.outline=\'3px solid #f59e0b\';setTimeout(function(){r.style.outline=\'\';},1600);}" title="아래 자세한 줄로">↓ 자세히</button>';
-    return {n:n,t:e(ttl),k:k,a:st,s:e(tx.length>34?tx.slice(0,34)+"…":tx),b:b,u:u};
+    return {n:n,t:e(ttl),k:k,a:st,s:e((function(m){return tx.length>m?tx.slice(0,m)+"…":tx;})(st==="run"?80:34)),b:b,u:u};
   });
   var cols=L.length<=4?'repeat('+L.length+',minmax(0,1fr))':'repeat(auto-fit,minmax(140px,1fr))';
   /* 칸 모양은 홈쇼핑 _whsTiles와 같게(그 함수는 홈쇼핑 칸 전용이라 따로 둔다). 번호는 data-n(::before)이라 글자로 읽히지 않는다 — 상황판에 '1반품…'으로 붙지 않게 */
@@ -11488,8 +11497,7 @@ function _a2StepTiles(box){
     return '<div class="cc-step cc-step-'+o.k+'" data-a2st="'+o.a+'" data-a2t="'+o.n+' '+o.t+'"><div class="cc-step-h"><span class="cc-step-n" data-n="'+(("①②③④⑤⑥⑦⑧⑨".indexOf(o.n)+1)||"")+'"></span>'+o.t
       +(o.k==="done"?' <span class="cc-step-ok">완료</span>':o.k==="on"?' <span class="cc-step-now">지금</span>':o.k==="bad"?' <span class="cc-step-ok" style="background:#dc2626">멈춤</span>':'')+'</div>'
       +'<div class="cc-step-s">'+o.s+'</div>'
-      +'<div style="display:flex;align-items:center;gap:6px;margin-top:4px"><div style="flex:1;height:8px;border-radius:5px;background:#e2e8f0;overflow:hidden"><div style="height:100%;width:'+b.p+'%;border-radius:5px;background:'+c+(r&&o.k!=="bad"?';background-size:22px 22px;animation:ccProgMove 1s linear infinite':'')+'"></div></div>'
-      +'<span style="font-size:11px;font-weight:700;white-space:nowrap;color:'+(o.k==="bad"?'#b91c1c':b.p>=100?'#166534':r?'#92400e':'#5b6675')+'">'+(r?b.p+'% · ':'')+b.t+'</span></div>'
+      +_a2TileSt(o.k,b)   /* 진행 바 대신 글(2026-12-09) */
       +'<div class="cc-step-u">'+o.u+'</div></div>';}).join("")+'</div>';
   rows[0].insertAdjacentHTML("beforebegin",h);
   /* 깜박임 막기(innerHTML 감쌈)가 '자식이 그대로'로 보게 넣은 뒤 자식 목록을 새로 적는다 — 안 그러면 같은 내용이 와도 매번 다시 그려 깜박인다 */
@@ -14168,12 +14176,13 @@ function drRender(force){
   var canUp=selTodo.length&&selTodo.every(function(x){return !_drX(x).why&&_drVal(x).ok;});
   var C3=(saipReq||{}).drw,act3=_saipReqActive(C3),W=drWsStatus,s3="",b3="";
   var wsRes=W&&W.at?((W.status==="done"?'<span style="color:#047857">세매 등록 '+f(qk(W.up))+'개'+((W.already||[]).length?' · 이미 있음 '+f(qk(W.already))+'개':'')+(W.msg?' — '+e(W.msg):'')+'</span>':W.status==="check"?'대조만: 올릴 것 '+(W.up||[]).length+' · 이미 있음 '+(W.already||[]).length:'<span style="color:#b91c1c">'+e(W.error||W.status||"")+'</span>')+' <span style="color:#5b6675">· '+e(_saipFmtAt(W.end||W.at))+' · '+e(W.by||"")+'</span>'):'';
-  if(act3){s3="run";b3="⏳ "+e(C3.state)+" · "+e(C3.by||"")+" · "+(C3.n||0)+"줄"+(C3.progress?" — "+e(String(C3.progress).slice(0,90)):"")+_drSelHtml(selTodo);}
+  if(act3){s3="run";b3="⏳ "+e(C3.state)+" · "+e(C3.by||"")+" · "+(C3.n||0)+"줄 — "+(C3.progress?e(String(C3.progress).slice(0,90)):"세매에 등록 중")+_drSelHtml(selTodo);}
   else if(ready.length||selTodo.length){s3=W&&W.at&&(W.status==="error"||W.status==="partial")?"bad":canUp?"wait":"";b3=(s3==="bad"?wsRes+'<br>':'')+'<button class="a2-btn'+(canUp?' whs-blink':'')+'" '+(canUp?'':'disabled style="opacity:.55" ')+'onclick="drWsGo()">📤 선택한 줄 세매에 등록 ('+f(qn(selTodo))+'개)</button> <span style="color:#5b6675">'+(selTodo.length&&!canUp?'선택한 줄에 대기·빨간 칸이 있음 · ':'')+'세매에 이미 있는 반품은 빼고 올림 · 판매일자 = 입고일</span>'+_drSelHtml(selTodo);}
   else{s3=_dr.rows?(reg.length?"ok":"skip"):"";b3=(wsRes||(_dr.rows?(reg.length?'<span style="color:#047857">세매 등록 '+f(qn(reg))+'개</span>':'등록할 줄 없음'):''))+_drLastHtml(true);}
   /* ④ 시트 정리 — 선택한 줄만 · 2026-12-01부터 「도매」 탭 안에서 처리일·회색 음영만(옮기기·지우기 없음) */
   var C5=(saipReq||{}).drc,act5=_saipReqActive(C5),CS=drCleanStatus,s5="",b5="";
-  if(act5){s5="run";b5="⏳ "+e(C5.state)+" · "+e(C5.by||"")+" · "+(C5.items||[]).length+"줄"+(C5.progress?" — "+e(String(C5.progress).slice(0,80)):"");}
+  if(act5){s5="run";var I5=C5.items||[],p5=function(x){return String((x&&x.prod)||"").replace(/^[★\s]*(\[[^\]]*\]\s*)+/,"").trim();};   /* 정리하는 상품 이름도(2026-12-09 영업2팀) */
+    b5="⏳ "+e(C5.state)+" · "+e(C5.by||"")+" · "+I5.length+"줄 — 시트 정리 중"+(I5.length?": "+e(p5(I5[0]))+(I5.length>1?" 외 "+(I5.length-1)+"줄":""):"")+(C5.progress?" · "+e(String(C5.progress).slice(0,80)):"");}
   else if(ct.length){s5=CS&&(CS.status==="error"||CS.status==="old"||CS.status==="off"||CS.status==="partial")?"bad":"wait";b5=(s5==="bad"?'<span style="color:#b91c1c">'+e(CS.error||CS.status)+'</span><br>':'')+'세매에 등록한 '+ct.length+'줄에 아직 음영이 없습니다 <button class="a2-btn" '+(selCt.length?'':'disabled style="opacity:.55" ')+'onclick="drClean()">🎨 선택한 줄 음영 넣기 ('+selCt.length+'줄)</button> <button class="a2-btn" onclick="drSheetGo()" title="「도매」 탭에서 그 상품 줄 열기(선택한 줄 먼저)">📄 시트에서 상품 보기</button>'+(selCt.length?'':' <span style="color:#5b6675">음영 넣을 줄(✅ 세매 등록됨)을 체크하세요</span>')+_drChkNote()+'<div style="margin-top:4px;font-size:12px">'+ct.map(function(x){return '<div>'+e(x.inD.slice(5))+' · '+e(x.store)+' · <b>'+e(x.prod)+'</b> → <a href="'+_drSheetUrl(DR_GID,x.row)+'" target="_blank" rel="noopener" style="color:#1d4ed8;font-weight:700;text-decoration:none">📄 도매 '+x.row+'행</a></div>';}).join('')+'</div>';}
   else if(_drManualN().n&&(!CS||!CS.at||_drManualN().at>(CS.end||CS.at))){var MN=_drManualN();s5="ok";b5='<span style="color:#047857">「도매」 탭 직접 정리 확인 '+MN.n+'줄</span> <span style="color:#5b6675">· '+e(_saipFmtAt(MN.at))+' · '+e(MN.by||"")+'</span> <button class="a2-btn" onclick="drCleanCheck()">🔍 다시 확인</button>'+_drChkNote();}
   else if(CS&&CS.at&&CS.status!=="done"&&CS.status!=="dry"&&_drLastDone()){s5="ok";b5='<span style="color:#047857">✅ 이미 처리됨 — 마지막 세매 등록 상품 '+_drLast.rows.length+'줄이 모두 「도매(완료)」에 있거나 음영 처리됨</span> <span style="color:#5b6675">(지난 시트 정리 실패 기록 '+e(_saipFmtAt(CS.end||CS.at))+'은 무시)</span> <button class="a2-btn sub" style="font-size:12px;padding:3px 9px" onclick="drSheetGo()">📄 시트에서 상품 보기</button>'+_drLastHtml();}   /* 2026-12-01 영업2팀 "2번" — 실패 기록이 남아도 할 일이 없으면 ✅(깜박임 멈춤) */
