@@ -25375,6 +25375,26 @@ function _hsAutoImg(){
   });
   return ch;
 }
+/* 사전체크리스트 보기·PPT 받기(2026-12-09 영업2팀 "누르면 체크리스트가 보이게, ppt로 다운되게")
+   row.preChkImg = 미리보기 그림, row.preChkFile = 한 장짜리 PPT (저장소 hs-prechk/ — GitHub Pages로 받는다) */
+function hsPreOpen(i,e){if(e){e.preventDefault();e.stopPropagation();}
+  var r=homeshoppingDB[i];if(!r||!r.preChk)return;
+  var old=document.getElementById("hsPreModal");if(old)old.remove();
+  var ttl=(String(r.date||"").slice(5).replace("-","/"))+" "+(r.company||"")+" "+(r.name||"");
+  var fn="사전체크리스트_"+String(r.date||"").replace(/-/g,"").slice(4)+"_"+(r.company||"")+"_"+String(r.name||"").trim().split(/\s+/).pop()+".pptx";
+  var m=document.createElement("div");m.id="hsPreModal";
+  m.style.cssText="position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px";
+  m.onclick=function(ev){if(ev.target===m)m.remove();};
+  m.innerHTML='<div style="background:#fff;border-radius:12px;max-width:1200px;width:100%;max-height:95vh;overflow:auto;padding:14px 16px">'
+    +'<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px"><b style="font-size:15px">📋 사전체크리스트 · '+_escX(ttl)+'</b>'
+    +'<span style="color:#5b6675;font-size:12px">작성 '+_escX(String(r.preChk).slice(5).replace("-","/"))+'</span>'
+    +'<span style="margin-left:auto;display:flex;gap:6px">'
+    +(r.preChkFile?'<a href="'+_escX(r.preChkFile)+'" download="'+_escX(fn)+'" style="background:#15803d;color:#fff;border-radius:7px;padding:6px 12px;font-weight:700;font-size:13px;text-decoration:none">⬇ PPT 받기</a>':'<span style="color:#5b6675;font-size:12px">PPT 파일 없음</span>')
+    +'<button onclick="document.getElementById(\'hsPreModal\').remove()" style="border:1px solid #cbd5e1;background:#fff;border-radius:7px;padding:6px 12px;cursor:pointer;font-size:13px">닫기</button></span></div>'
+    +(r.preChkImg?'<img src="'+_escX(r.preChkImg)+'" style="width:100%;display:block;border:1px solid #e1e6ee;border-radius:6px">':'<div style="padding:40px;text-align:center;color:#5b6675">미리보기 그림이 없습니다</div>')
+    +'</div>';
+  document.body.appendChild(m);
+}
 function _hsTidy(){
   var db=homeshoppingDB,ch=false;if(!Array.isArray(db)||!db.length)return;
   db.forEach(function(r){if(r&&HS_STAGE_OLD[r.stage]){r.stage=HS_STAGE_OLD[r.stage];ch=true;}});
@@ -25408,6 +25428,7 @@ function renderHomeshopping(){setTimeout(_hsxBtns,0);
     +'#hsTableWrap th[data-c]{cursor:s-resize}'
     +'@keyframes hsPreBlink{0%,100%{background:#fff}50%{background:#15803d;color:#fff}}'
     +'#hsTableWrap td.hsPreChk{animation:hsPreBlink 1.2s ease-in-out infinite;font-weight:700}'
+    +'#hsTableWrap button.hsPreBtn{border:1px solid #15803d;background:#fff;border-radius:5px;padding:0 4px;cursor:pointer;font-size:12px;line-height:18px;margin-right:2px}'
     +'#hsTableWrap textarea.hsxTa{position:absolute;z-index:4;margin:0;resize:none;overflow:hidden;font:inherit;font-size:13px;padding:4px 7px;box-sizing:border-box;border:2px solid #2563eb;outline:none;background:#fff;color:#000;white-space:pre;line-height:1.35}'
     +'#hsTableWrap textarea.hsxTa.ready{opacity:0;pointer-events:none;caret-color:transparent}'
     +'</style>';
@@ -25437,8 +25458,10 @@ function renderHomeshopping(){setTimeout(_hsxBtns,0);
         if(col.type==="num")sty+="text-align:right;";
         if(col.wrap)sty+="white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere;max-width:"+(col.w+120)+"px;";
         /* 사전체크리스트 작성완료(row.preChk = 'YYYY-MM-DD') — 방송 전까지 상품명 깜빡임 (2026-12-09 영업2팀) */
-        var pc=(col.key==="name"&&row.preChk&&!past);
-        h+='<td'+at+(pc?' class="hsPreChk" title="사전체크리스트 작성완료 '+_escX(String(row.preChk).slice(5).replace("-","/"))+'"':(col.type==="sel"?' title="더블클릭·Alt+↓ = 목록에서 고르기"':''))+' style="'+sty+'">'+(pc?'✅ ':'')+_escX(_hsxShow(col,row))+'</td>';
+        var pc=(col.key==="name"&&row.preChk&&!past),pb=(col.key==="name"&&row.preChk);
+        /* ✅ 단추 = 체크리스트 보기·PPT 받기(hsPreOpen) — 방송이 지나도 단추는 남고 깜빡임만 멈춘다 */
+        h+='<td'+at+(pc?' class="hsPreChk"':'')+(pb?' title="사전체크리스트 작성완료 '+_escX(String(row.preChk).slice(5).replace("-","/"))+' — ✅ 누르면 보기·PPT 받기"':(col.type==="sel"?' title="더블클릭·Alt+↓ = 목록에서 고르기"':''))+' style="'+sty+'">'
+          +(pb?'<button class="hsPreBtn" onclick="hsPreOpen('+i+',event)" title="사전체크리스트 보기·PPT 받기">✅</button> ':'')+_escX(_hsxShow(col,row))+'</td>';
       }
     });
     h+='<td style="'+bd+'text-align:center"><button onclick="hsDelRow('+i+')" style="background:#fee2e2;border:1px solid #fca5a5;color:#dc2626;border-radius:5px;font-size:12px;font-weight:700;cursor:pointer;padding:3px 8px">✕</button></td></tr>';
