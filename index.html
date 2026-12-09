@@ -10972,7 +10972,7 @@ function _x3FxTable(k,H,mmdd){
   var th='padding:3px 6px;background:#f1f5f9;border-bottom:1px solid #e2e8f0;font-size:12px;white-space:nowrap;position:sticky;top:0;z-index:1;',td='padding:3px 6px;border-bottom:1px solid #f1f5f9;font-size:12px;';
   var thL='style="'+th+'text-align:left"',thR='style="'+th+'text-align:right"',tdL='style="'+td+'"',tdN='style="'+td+'white-space:nowrap"',tdC='font-family:monospace;white-space:nowrap;',tdR='text-align:right;white-space:nowrap;';
   var FX0=window["_"+P+"Fx"]||{rows:{}},nDel=LN.filter(function(x){return (FX0.rows[x.r]||{}).del;}).length;
-  var bad=LN.filter(function(x){var o=FX0.rows[x.r]||{};if(o.del)return false;var me=o.pm||o.man,cc=me&&o.cc||x.cc,am=me&&o.amtSet?Number(o.amt):x.amt;return !cc||(!(am>0)&&!x.z);}).length;   /* z = 백화점몰 교환 출고 0원(정상) · 고친 값 반영 */
+  var bad=LN.filter(function(x){var o=FX0.rows[x.r]||{};if(o.del)return false;var me=o.pm||o.man,cc=me&&o.cc||x.cc,am=me&&o.amtSet?Number(o.amt):x.amt;return !cc||(!(am>0)&&!x.z&&!o.zero);}).length;   /* z = 백화점몰 교환 출고 0원(정상) · 고친 값 반영 */
   /* 백화점몰도 표는 ① 한 곳만(2026-12-09 영업2팀 "위아래로 보이는 이유는? 합쳐서 하나만 보이게 하고 수정 할 수있게") — ① 목록에서 고친 값을 _wdsPullPm이 세매 줄에 옮긴다 */
   if(P==="whs"||P==="wds")return '<div style="margin-top:8px;font-size:12.5px;color:#5b6675"><b style="color:#92400e">✏️ 세매에 올릴 줄 '+f(LN.length)+'개</b>'+(bad?' · <b style="color:#b91c1c">코드·금액 빈 줄 '+bad+'개 — 위 ① 표에서 채워 주세요</b>':' · 고칠 곳은 위 ① 표(상품코드·판매가)입니다')+'</div>';
   return '<div style="margin-top:8px;font-size:12.5px"><b style="color:#92400e">✏️ 세매에 올릴 줄 '+f(LN.length)+'개</b>'+(bad?' · <b style="color:#b91c1c">코드·금액 빈 줄 '+bad+'개</b>':'')+' · <span style="color:#1b6e82;font-weight:700">상품컬러코드·결제금액 칸을 누르면 고칠 수 있습니다</span></div>'
@@ -11462,7 +11462,7 @@ function _wdsPullPm(mmdd,LN){
     if(!h){if(o.fromPm){delete o.fromPm;o.del=false;}return;}   /* ①에서 되살린 줄 */
     o.del=!!h.skip;o.fromPm=true;
     if(h.code){o.cc=String(h.code).toUpperCase();o.sug=false;}
-    if(h.unit!=null){o.amt=Number(h.unit)*(Number(x.qty)||1);o.amtSet=true;}
+    if(h.unit!=null){o.amt=Number(h.unit)*(Number(x.qty)||1);o.amtSet=true;o.zero=Number(h.unit)===0;}   /* zero = ①에서 0원으로 적은 교환 출고 */
     o.pm=true;o.man=true;
   });
 }
@@ -11474,7 +11474,7 @@ function _wdsFixCollect(){
     var o=X.rows[x.r];if(o&&o.del){fix[x.r]={name:x.name,del:true};n++;return;}
     if(!o||!(o.man||X.open[x.r]))return;
     var am=Number(o.amt)||0;
-    if(!o.cc||(!(am>0)&&!x.z)){errs.push(x.r+"행 "+x.name+" — "+(!o.cc?"상품컬러코드":"결제금액")+" 비어 있음");return;}
+    if(!o.cc||(!(am>0)&&!x.z&&!o.zero)){errs.push(x.r+"행 "+x.name+" — "+(!o.cc?"상품컬러코드":"결제금액")+" 비어 있음");return;}
     if(o.cc===x.cc&&am===Number(x.amt))return;
     var rr=_wdsRawOf(o.cc),pc=rr?String(rr[1]):(x.pc||String(o.cc).slice(0,-3));
     fix[x.r]={name:x.name,cc:o.cc,pc:pc,amt:am};n++;
@@ -11541,7 +11541,7 @@ function _wdsSys(v){
 function _wdsMiss(it){
   var o={code:0,amt:0,rows:[]};if(!it)return o;
   /* 고친 코드(saipFix code)도 코드로 본다 · 🗑 삭제한 줄(skip)은 세지 않는다(2026-11-23 영업2팀 "리스트가 보이고 수정하고, 완료 누르면 등록") */
-  (it.rows||[]).forEach(function(r){var fx=_saipFixOf("ds",it.mmdd,r)||{};if(fx.skip||r.had)return;var u=_saipUnitOf("ds",it.mmdd,r).un,nc=!(fx.code||r.code),na=!(u>0)&&!(r.free&&u===0);   /* free = 교환 출고 0원(2026-12-09) */if(nc)o.code++;if(na)o.amt++;if(nc||na)o.rows.push(r);});
+  (it.rows||[]).forEach(function(r){var fx=_saipFixOf("ds",it.mmdd,r)||{};if(fx.skip||r.had)return;var u=_saipUnitOf("ds",it.mmdd,r).un,nc=!(fx.code||r.code),na=!(u>0)&&!(r.free&&u===0)&&!(fx.unit!=null&&Number(fx.unit)===0);   /* free = 교환 출고 0원(2026-12-09) */if(nc)o.code++;if(na)o.amt++;if(nc||na)o.rows.push(r);});
   if(it.status==="unmatched"&&it.bad&&it.bad.length&&!(it.rows||[]).length){   /* 줄이 있으면 줄 검사(고친 값 반영)가 맞다 — 고친 뒤에도 bad 글로 '금액 없음'이 남아 [완료]가 막혔다 */it.bad.forEach(function(b){if(/코드/.test(b))o.code++;if(/단가|금액|가격/.test(b))o.amt++;});if(!o.code&&!o.amt)o.code=it.bad.length;}
   return o;
 }
@@ -11763,7 +11763,7 @@ function wdsRender(){
       var td='padding:2px 6px;border-top:1px solid #eef2f7;white-space:nowrap;',bad='background:#fee2e2;color:#b91c1c;font-weight:700;',inp='font:12px Consolas,monospace;padding:1px 4px;border:1px solid #cbd5e1;border-radius:4px;box-sizing:border-box;margin:0;';
       b1+='<div style="overflow:auto;max-height:340px;margin-top:4px;border:1px solid #e2e8f0;border-radius:6px"><table style="border-collapse:collapse;width:100%;font-size:12px"><tr style="background:#f1f5f9;text-align:left"><th style="padding:2px 6px">쇼핑몰</th><th style="padding:2px 6px">상품명</th><th style="padding:2px 6px">상품코드</th><th style="padding:2px 6px;text-align:right">수량</th><th style="padding:2px 6px;text-align:right">'+(canEd?'금액(개당)':'금액')+'</th>'+'<th style="padding:2px 6px;text-align:center" title="세매는 그 날 그 쇼핑몰(매장) 금액으로 봅니다">세매</th><th style="padding:2px 6px;text-align:center" title="이카운트는 그 날 그 거래처 전표로 봅니다">이카운트</th>'+(canEd?'<th style="padding:2px 6px"></th>':'')+'</tr>'
         +rows.map(function(r){
-          var fx=_saipFixOf("ds",it.mmdd,r)||{},sk=!!fx.skip,ed=canEd&&!r.had&&!sk,code=fx.code||r.code||"",U=_saipUnitOf("ds",it.mmdd,r),u=U.un,key=_saipFixKey(r),ou=r.origUnit!=null?r.origUnit:(r.unit||0),fr=!!r.free&&!(u>0)&&!U.fixed;   /* fr = 교환 출고 0원(2026-12-09) */
+          var fx=_saipFixOf("ds",it.mmdd,r)||{},sk=!!fx.skip,ed=canEd&&!r.had&&!sk,code=fx.code||r.code||"",U=_saipUnitOf("ds",it.mmdd,r),u=U.un,key=_saipFixKey(r),ou=r.origUnit!=null?r.origUnit:(r.unit||0),fr=!(u>0)&&(!!r.free&&!U.fixed||U.fixed&&Number(fx.unit)===0);   /* 0원으로 직접 적은 줄도 교환 */   /* fr = 교환 출고 0원(2026-12-09) */
           var at=' data-saipfix="1" data-kind="ds" data-mmdd="'+e(it.mmdd)+'" data-key="'+e(key)+'" onchange="saipFixSet(this);_wdsDirty[\''+v+'\']=true;setTimeout(function(){if(!_saipFixEditing())wdsRender();},0)" onkeydown="if(event.key===\'Enter\')this.blur()" spellcheck="false"';
           var cC=ed?'<input'+at+' data-field="code" data-orig="'+e(r.origCode||r.code||"")+'" value="'+e(code)+'" placeholder="코드 없음" style="'+inp+'width:130px;background:'+(!code?'#fee2e2':fx.code?'#fef9c3':'#fffdf5')+'">':(code?e(code):'코드 없음');
           var cA=ed?'<input'+at+' data-field="unit" inputmode="numeric" data-orig="'+ou+'" value="'+(u>0?f(u):fr?'0':'')+'" placeholder="개당 금액" title="개당 금액 — 금액 = 개당 × 수량" style="'+inp+'width:78px;text-align:right;background:'+(!(u>0)&&!fr?'#fee2e2':U.fixed?'#fef9c3':'#fffdf5')+'">'+((r.qty||0)>1&&u>0?' <span style="color:#5b6675">= '+f(u*r.qty)+'</span>':'')+(fr?' <span style="color:#15803d;font-size:11px;font-weight:700">교환 0원</span>':''):(u>0?f(u*(r.qty||0)):fr?'0 (교환)':'금액 없음');
