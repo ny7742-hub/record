@@ -15927,11 +15927,12 @@ function hgGenRetry(id){
    ① 다듬은 3D 그림 — 그 자리에서(그림자·구석 그늘 진하게, 따뜻한 바탕·가장자리 어둡게: FP_TUNE을 찍는 동안만 건다)
    ② 사진처럼(블렌더) — 3D 장면(GLB, 선·그림자판·바깥 바닥 뺌)과 카메라를 ws/blendGlb·ws/blendReq에 두면 자동화 PC(blend-render.mjs)가 블렌더로 그려 ws/blendOut에. 1~2분, 비용 없음.
    창에 두 그림을 나란히 보여 주고 [이 그림 저장]으로 고른다. fpPickSave({base, msg, dl, one(①캔버스), scene()→Promise{b64,cam}}) */
-var FP_TUNE={shadow:0.42,aoR:0.2,aoMax:0.006,white:false,vig:0.22,filter:"brightness(1.02) contrast(1.12) saturate(1.12) sepia(0.06)"};
-function fpTunedShot(take){   /* take() = fpPhotoShot 부르기 — 찍는 동안만 다듬은 값 */
+var FP_TUNE={shadow:0.12,aoR:0.12,aoMax:0.004,white:false,vig:0.22,filter:"brightness(1.02) contrast(1.12) saturate(1.12) sepia(0.06)"};
+/* 그림자는 화면과 같게(2026-12-09 영업2팀 "그림자가 전보다 진해졌습니다" — 처음 .42 · 구석 그늘 .2/.006에서 화면 값 .12 · .12/.004로) */
+function fpTunedShot(take,redraw){   /* take() = fpPhotoShot 부르기 — 찍는 동안만 다듬은 값, 끝나면 redraw로 화면을 원래 값으로 다시 그린다 */
   var o={sh:FP_LOOK.shadow,r:FP_AO.radius,m:FP_AO.max,w:FP_PHOTO.white,v:FP_PHOTO.vig,f:FP_LOOK.filter};
   FP_LOOK.shadow=FP_TUNE.shadow;FP_AO.radius=FP_TUNE.aoR;FP_AO.max=FP_TUNE.aoMax;FP_PHOTO.white=FP_TUNE.white;FP_PHOTO.vig=FP_TUNE.vig;FP_LOOK.filter=FP_TUNE.filter;
-  try{return take();}finally{FP_LOOK.shadow=o.sh;FP_AO.radius=o.r;FP_AO.max=o.m;FP_PHOTO.white=o.w;FP_PHOTO.vig=o.v;FP_LOOK.filter=o.f;}
+  try{return take();}finally{FP_LOOK.shadow=o.sh;FP_AO.radius=o.r;FP_AO.max=o.m;FP_PHOTO.white=o.w;FP_PHOTO.vig=o.v;FP_LOOK.filter=o.f;try{redraw&&redraw();}catch(e){}}
 }
 var _fpGltfP=null;
 function fpGltfReady(){
@@ -15950,7 +15951,7 @@ function fpSceneExport(R3){   /* 블렌더로 보낼 장면 — 선·그림자�
   }).then(function(buf){
     var u8=new Uint8Array(buf),s="";for(var i=0;i<u8.length;i+=32768)s+=String.fromCharCode.apply(null,u8.subarray(i,i+32768));
     var c=R3.cam;c.updateMatrixWorld();
-    return {b64:btoa(s),cam:{pos:c.position.toArray(),quat:c.quaternion.toArray(),fov:c.fov,w:1920,h:1200}};
+    return {b64:btoa(s),cam:{pos:c.position.toArray(),quat:c.quaternion.toArray(),fov:c.fov,w:1600,h:1000}};
   });
 }
 function fpPickSave(o){
@@ -15963,7 +15964,7 @@ function fpPickSave(o){
     +'<button id="fpPickB'+n+'" disabled style="padding:8px 12px;border-radius:8px;border:0;background:#b85f3e;color:#fff;font-weight:800;cursor:pointer;opacity:.45">이 그림 저장</button></div>';};
   box.innerHTML='<div style="background:#faf9f5;border-radius:14px;padding:14px;width:min(1180px,96vw);max-height:94vh;overflow:auto;display:flex;flex-direction:column;gap:10px">'
     +'<div style="display:flex;align-items:center;gap:8px"><b style="font-size:15px">🖼 3D 이미지 저장 — 마음에 드는 그림을 고르세요</b><span style="flex:1"></span><button id="fpPickX" style="border:1px solid #ddd;background:#fff;border-radius:8px;padding:4px 12px;cursor:pointer">닫기</button></div>'
-    +'<div style="display:flex;gap:12px;flex-wrap:wrap">'+card("①","3D 그림(다듬은)","바로 나옵니다 · 진한 그림자 · 따뜻한 바탕")+card("②","사진처럼(블렌더)","자동화 PC가 그립니다 · 보통 1~2분 · 비용 없음")+'</div></div>';
+    +'<div style="display:flex;gap:12px;flex-wrap:wrap">'+card("①","3D 그림(다듬은)","바로 나옵니다 · 따뜻한 바탕 · 가장자리 살짝 어둡게")+card("②","사진처럼(블렌더)","자동화 PC가 그립니다 · 보통 40초쯤 · 비용 없음")+'</div></div>';
   document.body.appendChild(box);
   var done=false,ref=null,tick=null,id=null;
   function close(){done=true;clearInterval(tick);if(ref)try{ref.off();}catch(e){}box.remove();}
@@ -15988,9 +15989,9 @@ function fpPickSave(o){
       if(done)return;
       id="bl"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
       var up={};up["ws/blendGlb/"+id]=x.b64;
-      return fbDB.ref().update(up).then(function(){return fbDB.ref("ws/blendReq/"+id).set({state:"요청",by:(typeof _hgMe==="function"?_hgMe():""),at:Date.now(),cam:x.cam,samples:64});}).then(function(){
+      return fbDB.ref().update(up).then(function(){return fbDB.ref("ws/blendReq/"+id).set({state:"요청",by:(typeof _hgMe==="function"?_hgMe():""),at:Date.now(),cam:x.cam,samples:20});   /* 빠르게(2026-12-09 "블렌더는 시간을 단축") — 64샘플·1920px 약 100초 → 20샘플·1600px 약 40초 */}).then(function(){
         var t0=Date.now(),st="요청";
-        tick=setInterval(function(){if(!done)say("②","⏳ "+(st==="처리중"?"자동화 PC가 블렌더로 그리는 중":"자동화 PC에 보냄")+"… "+Math.round((Date.now()-t0)/1000)+"초<br><span style=\"font-size:11px\">보통 1~2분 · 창을 닫아도 됩니다</span>");},1000);
+        tick=setInterval(function(){if(!done)say("②","⏳ "+(st==="처리중"?"자동화 PC가 블렌더로 그리는 중":"자동화 PC에 보냄")+"… "+Math.round((Date.now()-t0)/1000)+"초<br><span style=\"font-size:11px\">보통 40초쯤 · 창을 닫아도 됩니다</span>");},1000);
         ref=fbDB.ref("ws/blendReq/"+id);
         ref.on("value",function(s){
           if(done)return;var R=s.val();if(!R)return;st=R.state;
@@ -41313,9 +41314,9 @@ window.fpPng=function(){
     if(!c||_cvBlank(c))c=shot3d(2560);
     if(_cvBlank(c)){msg("3D 그림을 만들지 못했습니다 — 화면을 새로 고침(F5)한 뒤 다시 저장해 주세요.",true);return;}}
   /* ①·② 골라 받기(2026-12-09) — ①은 다듬은 값으로 한 번 더 찍는다(못 찍으면 위 그림 c) */
-  var one=null;try{if(window.fpPhotoShot&&window.fpTunedShot)one=fpTunedShot(function(){return window.fpPhotoShot({scene:R3.scene,R3:R3,sun:R3.sun,shot:function(){return shot3d(3840);},redraw:render3d});});}catch(e){one=null;}
+  var one=null;try{if(window.fpPhotoShot&&window.fpTunedShot)one=fpTunedShot(function(){return window.fpPhotoShot({scene:R3.scene,R3:R3,sun:R3.sun,shot:function(){return shot3d(3840);},redraw:render3d});},render3d);}catch(e){one=null;}
   if(!one||_cvBlank(one))one=c;
-  if(window.fpPickSave){fpPickSave({base:nm,msg:msg,dl:download,one:one,scene:function(){return fpSceneExport(R3);}});msg("저장할 그림을 골라 주세요 — ②는 1~2분 걸립니다.");return;}
+  if(window.fpPickSave){fpPickSave({base:nm,msg:msg,dl:download,one:one,scene:function(){return fpSceneExport(R3);}});msg("저장할 그림을 골라 주세요 — ②는 40초쯤 걸립니다.");return;}
   download(c.toDataURL("image/jpeg",0.93),nm+".jpg");
   msg("3D 이미지를 "+c.width+"×"+c.height+" 크기로 저장했습니다.");
 };
@@ -43772,9 +43773,9 @@ window.fp2Png=function(){
     if(!c||_cvBlank(c))c=shot3d(2560);
     if(_cvBlank(c)){msg("3D 그림을 만들지 못했습니다 — 화면을 새로 고침(F5)한 뒤 다시 저장해 주세요.",true);return;}}
   /* ①·② 골라 받기(2026-12-09) — ①은 다듬은 값으로 한 번 더 찍는다(못 찍으면 위 그림 c) */
-  var one=null;try{if(window.fpPhotoShot&&window.fpTunedShot)one=fpTunedShot(function(){return window.fpPhotoShot({scene:R3.scene,R3:R3,sun:R3.sun,shot:function(){return shot3d(3840);},redraw:render3d});});}catch(e){one=null;}
+  var one=null;try{if(window.fpPhotoShot&&window.fpTunedShot)one=fpTunedShot(function(){return window.fpPhotoShot({scene:R3.scene,R3:R3,sun:R3.sun,shot:function(){return shot3d(3840);},redraw:render3d});},render3d);}catch(e){one=null;}
   if(!one||_cvBlank(one))one=c;
-  if(window.fpPickSave){fpPickSave({base:nm,msg:msg,dl:download,one:one,scene:function(){return fpSceneExport(R3);}});msg("저장할 그림을 골라 주세요 — ②는 1~2분 걸립니다.");return;}
+  if(window.fpPickSave){fpPickSave({base:nm,msg:msg,dl:download,one:one,scene:function(){return fpSceneExport(R3);}});msg("저장할 그림을 골라 주세요 — ②는 40초쯤 걸립니다.");return;}
   download(c.toDataURL("image/jpeg",0.93),nm+".jpg");
   msg("3D 이미지를 "+c.width+"×"+c.height+" 크기로 저장했습니다.");
 };
