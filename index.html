@@ -15939,14 +15939,35 @@ function fpGltfReady(){
   if(window.THREE&&THREE.GLTFExporter)return Promise.resolve();
   return _fpGltfP||(_fpGltfP=new Promise(function(res,rej){var s=document.createElement("script");s.src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/exporters/GLTFExporter.js";s.onload=function(){res();};s.onerror=function(){_fpGltfP=null;rej(new Error("내보내기 부품을 못 받았습니다"));};document.head.appendChild(s);}));
 }
+/* 선 없는 저장 그림에서 나란히 붙은 집기(선반집기 3개 등)가 한 덩어리로 보였다(2026-12-09 영업2팀) — 찍는 동안만 집기마다 가로·깊이를 FP_GAP만큼 줄여 사이에 틈(그늘)이 보이게. 되돌리는 함수를 돌려준다 */
+var FP_GAP=0.012;
+function fpGapItems(sc){
+  var T=window.THREE,undo=[];if(!T||!sc)return function(){};
+  sc.traverse(function(g){
+    if(!g.userData||!g.userData.fxItem||!g.visible)return;
+    g.updateMatrixWorld(true);
+    var inv=new T.Matrix4().copy(g.matrixWorld).invert(),lb=new T.Box3(),m=new T.Matrix4();
+    g.traverse(function(o){if(o.isMesh&&o.geometry){if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();m.multiplyMatrices(inv,o.matrixWorld);lb.union(o.geometry.boundingBox.clone().applyMatrix4(m));}});
+    if(lb.isEmpty())return;
+    var sx=lb.max.x-lb.min.x,sz=lb.max.z-lb.min.z;if(!(sx>FP_GAP*3&&sz>FP_GAP*3))return;
+    var c0=new T.Box3().setFromObject(g).getCenter(new T.Vector3()),os=g.scale.clone(),op=g.position.clone();
+    g.scale.set(os.x*(1-FP_GAP/sx),os.y,os.z*(1-FP_GAP/sz));g.updateMatrixWorld(true);
+    var c1=new T.Box3().setFromObject(g).getCenter(new T.Vector3());
+    if(g.parent){var a=g.parent.worldToLocal(c0.clone()),b=g.parent.worldToLocal(c1.clone());g.position.add(a.sub(b));}
+    g.updateMatrixWorld(true);
+    undo.push(function(){g.scale.copy(os);g.position.copy(op);g.updateMatrixWorld(true);});
+  });
+  return function(){for(var i=undo.length-1;i>=0;i--){try{undo[i]();}catch(e){}}};
+}
 function fpSceneExport(R3){   /* 블렌더로 보낼 장면 — 선·그림자판·바깥 바닥은 빼고 */
   return fpGltfReady().then(function(){
     var sc=R3.scene,hide=[];
     sc.traverse(function(n){var m=n.material&&[].concat(n.material)[0];
       if(n.visible&&(n.isLine||n.isLineSegments||n.isLineLoop||(n.isMesh&&m&&m.isShadowMaterial)||(n.userData&&n.userData.fpEnv))){n.visible=false;hide.push(n);}});
+    var ungap=fpGapItems(sc);
     return new Promise(function(res,rej){
-      try{new THREE.GLTFExporter().parse(sc,function(buf){hide.forEach(function(n){n.visible=true;});res(buf);},{binary:true,onlyVisible:true,maxTextureSize:2048});}
-      catch(e){hide.forEach(function(n){n.visible=true;});rej(e);}
+      try{new THREE.GLTFExporter().parse(sc,function(buf){ungap();hide.forEach(function(n){n.visible=true;});res(buf);},{binary:true,onlyVisible:true,maxTextureSize:2048});}
+      catch(e){ungap();hide.forEach(function(n){n.visible=true;});rej(e);}
     });
   }).then(function(buf){
     var u8=new Uint8Array(buf),s="";for(var i=0;i<u8.length;i+=32768)s+=String.fromCharCode.apply(null,u8.subarray(i,i+32768));
@@ -16247,6 +16268,7 @@ window.fpPhotoShot=function(o){
         undo.push(function(){sn.shadow.mapSize.set(oms0,oms0);if(sn.shadow.map){sn.shadow.map.dispose();sn.shadow.map=null;}});}
       /* 저장 그림에는 테두리 선을 그리지 않는다(2026-12-09 영업2팀 "모서리 검은 점·판 끝 검은 선 안 보였으면") */
       if(o.noLine)sc.traverse(function(n){if((n.isLine||n.isLineSegments||n.isLineLoop)&&n.visible){n.visible=false;undo.push(function(){n.visible=true;});}});
+      if(o.noLine)undo.push(fpGapItems(sc));
       /* 부드러운 그림자(③ 중간 그림) — PCF + 넓은 반경, 바꾼 동안 재질을 다시 짠다 */
       var rr=o.R3.ren;
       if(o.soft&&sn&&sn.shadow&&rr&&rr.shadowMap){
@@ -41221,7 +41243,7 @@ function rebuild3d(){
     var sc0=new THREE.Mesh(new THREE.PlaneGeometry(w,d),new THREE.ShadowMaterial({opacity:0.3}));sc0.rotation.x=-Math.PI/2;sc0.position.y=0.001;sc0.receiveShadow=true;root.add(sc0);
     var nF=root.children.length;   /* 여기까지 바닥 — 반사에서 뺀다 */
     ST.items.forEach(function(it){if(!CAT[it.t])return;var gi=buildItem(it,!!pr.bad[it.id]);
-      gi.traverse(function(o){if(o.isMesh){o.castShadow=!o.userData.ns&&!(o.material&&o.material.transparent&&o.material.opacity<0.5);o.receiveShadow=true;}});root.add(gi);});
+      gi.userData.fxItem=1;gi.traverse(function(o){if(o.isMesh){o.castShadow=!o.userData.ns&&!(o.material&&o.material.transparent&&o.material.opacity<0.5);o.receiveShadow=true;}});root.add(gi);});
     if(R3.sun){var ext=Math.max(w,d)/2+1.5,sh=R3.sun.shadow.camera;R3.sun.position.set(1.2,8,1.8);R3.sun.target.position.set(0,0,0);
       sh.left=-ext;sh.right=ext;sh.top=ext;sh.bottom=-ext;sh.near=0.5;sh.far=30;sh.updateProjectionMatrix();}
     var WHm=(ST.wallH||2400)/1000;
@@ -43683,7 +43705,7 @@ function rebuild3d(){
     var sc0=new THREE.Mesh(new THREE.PlaneGeometry(w,d),new THREE.ShadowMaterial({opacity:0.3}));sc0.rotation.x=-Math.PI/2;sc0.position.y=0.001;sc0.receiveShadow=true;root.add(sc0);
     var nF=root.children.length;   /* 여기까지 바닥 — 반사에서 뺀다 */
     ST.items.forEach(function(it){if(!CAT[it.t])return;var gi=buildItem(it,!!pr.bad[it.id]);
-      gi.traverse(function(o){if(o.isMesh){o.castShadow=!o.userData.ns&&!(o.material&&o.material.transparent&&o.material.opacity<0.5);o.receiveShadow=true;}});root.add(gi);});
+      gi.userData.fxItem=1;gi.traverse(function(o){if(o.isMesh){o.castShadow=!o.userData.ns&&!(o.material&&o.material.transparent&&o.material.opacity<0.5);o.receiveShadow=true;}});root.add(gi);});
     if(R3.sun){var ext=Math.max(w,d)/2+1.5,sh=R3.sun.shadow.camera;R3.sun.position.set(1.2,8,1.8);R3.sun.target.position.set(0,0,0);
       sh.left=-ext;sh.right=ext;sh.top=ext;sh.bottom=-ext;sh.near=0.5;sh.far=30;sh.updateProjectionMatrix();}
     var WHm=(ST.wallH||2400)/1000;
