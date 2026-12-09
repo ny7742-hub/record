@@ -10967,12 +10967,14 @@ function _x3FxTable(k,H,mmdd){
   var P=k==="hs"?"whs":"wds",fl=(((H||{}).steps||{}).fill)||{},LN=fl.lines||[];if(!LN.length)return "";
   var e=_escX,f=function(n){return (Number(n)||0).toLocaleString();};
   window["_"+P+"FxInit"](mmdd,LN);
-  if(P==="whs")_whsPullPm(mmdd,LN);   /* 고치는 곳은 ① 표 한 곳 — ① 표 값을 세매 줄에 옮긴다 (2026-12-03 영업2팀 "한쪽으로만 보이게") */
+  if(P==="whs")_whsPullPm(mmdd,LN);
+  if(P==="wds")_wdsPullPm(mmdd,LN);   /* 고치는 곳은 ① 표 한 곳 — ① 표 값을 세매 줄에 옮긴다 (2026-12-03 영업2팀 "한쪽으로만 보이게") */
   var th='padding:3px 6px;background:#f1f5f9;border-bottom:1px solid #e2e8f0;font-size:12px;white-space:nowrap;position:sticky;top:0;z-index:1;',td='padding:3px 6px;border-bottom:1px solid #f1f5f9;font-size:12px;';
   var thL='style="'+th+'text-align:left"',thR='style="'+th+'text-align:right"',tdL='style="'+td+'"',tdN='style="'+td+'white-space:nowrap"',tdC='font-family:monospace;white-space:nowrap;',tdR='text-align:right;white-space:nowrap;';
   var FX0=window["_"+P+"Fx"]||{rows:{}},nDel=LN.filter(function(x){return (FX0.rows[x.r]||{}).del;}).length;
-  var bad=LN.filter(function(x){return (!x.cc||!x.amt)&&!(FX0.rows[x.r]||{}).del;}).length;
-  if(P==="whs")return '<div style="margin-top:8px;font-size:12.5px;color:#5b6675"><b style="color:#92400e">✏️ 세매에 올릴 줄 '+f(LN.length)+'개</b>'+(bad?' · <b style="color:#b91c1c">코드·금액 빈 줄 '+bad+'개 — 위 ① 표에서 채워 주세요</b>':' · 고칠 곳은 위 ① 표(상품코드·판매가)입니다')+'</div>';
+  var bad=LN.filter(function(x){var o=FX0.rows[x.r]||{};if(o.del)return false;var me=o.pm||o.man,cc=me&&o.cc||x.cc,am=me&&o.amtSet?Number(o.amt):x.amt;return !cc||(!(am>0)&&!x.z);}).length;   /* z = 백화점몰 교환 출고 0원(정상) · 고친 값 반영 */
+  /* 백화점몰도 표는 ① 한 곳만(2026-12-09 영업2팀 "위아래로 보이는 이유는? 합쳐서 하나만 보이게 하고 수정 할 수있게") — ① 목록에서 고친 값을 _wdsPullPm이 세매 줄에 옮긴다 */
+  if(P==="whs"||P==="wds")return '<div style="margin-top:8px;font-size:12.5px;color:#5b6675"><b style="color:#92400e">✏️ 세매에 올릴 줄 '+f(LN.length)+'개</b>'+(bad?' · <b style="color:#b91c1c">코드·금액 빈 줄 '+bad+'개 — 위 ① 표에서 채워 주세요</b>':' · 고칠 곳은 위 ① 표(상품코드·판매가)입니다')+'</div>';
   return '<div style="margin-top:8px;font-size:12.5px"><b style="color:#92400e">✏️ 세매에 올릴 줄 '+f(LN.length)+'개</b>'+(bad?' · <b style="color:#b91c1c">코드·금액 빈 줄 '+bad+'개</b>':'')+' · <span style="color:#1b6e82;font-weight:700">상품컬러코드·결제금액 칸을 누르면 고칠 수 있습니다</span></div>'
     +'<div style="overflow:auto;max-height:420px;margin-top:4px;border:1px solid #e2e8f0;border-radius:6px"><table style="border-collapse:collapse;width:100%"><tr><th '+thR+'>행</th><th '+thL+'>쇼핑몰</th><th '+thL+'>주문번호</th><th '+thL+'>상품명(주문)</th><th '+thL+'>상품컬러코드</th><th '+thL+'>상품코드</th><th '+thR+'>수량</th><th '+thR+'>결제금액</th><th style="'+th+'text-align:center">빼기</th></tr>'
     +LN.map(function(x,i){return {x:x,i:i};}).sort(function(a,b){   /* 상품컬러코드·결제금액이 빈 줄을 맨 위로(2026-11-24 영업2팀) — 원본(자동화) 값 기준이라 고치는 동안 줄이 안 움직인다 */
@@ -11332,6 +11334,13 @@ function wdsGo(opt){
       +"\n\n다시 올리면 매출이 두 번 잡힐 수 있어 요청하지 않습니다. 고쳐야 하면 세매 데이터 관리에서 직접 수정해 주세요.");
     return;
   }
+  /* ① 목록에서 고친 값 — 등록 요청에 같이 싣는다(2026-12-09, 홈쇼핑 whsGo와 같게) */
+  if(!(opt&&opt.fix)){
+    var LN0=((((wssalesDs||{})[mmdd]||{}).steps||{}).fill||{}).lines||[];
+    if(LN0.length){_wdsFxInit(mmdd,LN0);_wdsPullPm(mmdd,LN0);var F=_wdsFixCollect();
+      if(F&&F.errs.length){alert("아직 비어 있는 칸이 있습니다 — 위 ① 표에서 채우거나 🗑 삭제한 뒤 다시 눌러 주세요.\n\n"+F.errs.slice(0,10).join("\n"));wdsRender();return;}
+      if(F&&F.n)opt=Object.assign({},opt||{},{fix:F.fix});}
+  }
   if(D.inWs&&!confirm("세매에 백화점몰 "+md0+" 매출이 일부 들어가 있습니다.\n세매 "+f0(D.wd.d)+"원 / 원본 "+f0(D.wd.f)+"원\n\n빠진 줄만 더 올리려는 경우에만 진행하세요(같은 거래는 세매가 건너뜁니다). 진행할까요?"))return;
   if(typeof _saipWatchOk==="function"&&!_saipWatchOk()){alert("자동화 PC 신호가 없습니다 — 자동화 PC가 켜져 있고 요청 받기 프로그램이 돌아야 합니다.");return;}
   var md=(+mmdd.slice(0,2))+"/"+(+mmdd.slice(2,4));
@@ -11381,7 +11390,7 @@ function _wdsFxInit(mmdd,LN){
   LN.forEach(function(x){
     if((x.cc&&x.amt)||X.rows[x.r])return;
     var C=_wdsFxCands(x,LN),col=_wdsNmColor(x.name).replace(/챠콜/g,"차콜"),hit=C.filter(function(r){var c=String(r[4]||"").replace(/\s/g,"").replace(/챠콜/g,"차콜");return col&&(c===col||c.indexOf(col)>=0);});
-    var o={cc:x.cc||"",amt:x.amt||0,amtSet:!!x.amt,sug:false};
+    var o={cc:x.cc||"",amt:x.amt||0,amtSet:!!x.amt||!!x.z,sug:false};
     if(!x.cc&&hit.length===1){o.cc=hit[0][7];o.sug=true;if(!o.amtSet)o.amt=_wdsRawPrice(hit[0])*(Number(x.qty)||0);}
     X.rows[x.r]=o;
   });
@@ -11437,6 +11446,51 @@ function wdsFixGo(){
   }
   wdsGo(n?{fix:fix}:null);
 }
+/* ① 목록(saipFix.ds)에서 고친 상품코드·개당 금액·🗑 삭제를 세매 줄(_wdsFx)로 옮긴다(2026-12-09 영업2팀 "합쳐서 하나만 보이게 하고 수정 할 수있게") —
+   ① 쇼핑몰 이름((백)롯데고양)과 세매 쇼핑몰 이름(롯데아울렛 온라인 …)이 달라 상품명·수량으로 맞춘다(같으면 수량 다른 줄도). 사람이 고친 칸만 옮긴다 */
+function _wdsPullPm(mmdd,LN){
+  var X=window._wdsFx;if(!X||X.mmdd!==mmdd||!LN||!LN.length)return;
+  var D=((saipFix||{}).ds||{})[mmdd]||{};
+  var nn=function(t){return String(t||"").replace(/\s/g,"");};
+  LN.forEach(function(x){
+    var hit=null,any=null;
+    Object.keys(D).forEach(function(k){
+      var p=k.split("|");if(nn(p[2])!==nn(x.name))return;
+      if(String(p[3])===String(x.qty)){if(!hit)hit=D[k];}else if(!any)any=D[k];
+    });
+    var h=hit||any;var o=X.rows[x.r]||(X.rows[x.r]={cc:x.cc||"",amt:x.amt||0,amtSet:!!x.amt||!!x.z});
+    if(!h){if(o.fromPm){delete o.fromPm;o.del=false;}return;}   /* ①에서 되살린 줄 */
+    o.del=!!h.skip;o.fromPm=true;
+    if(h.code){o.cc=String(h.code).toUpperCase();o.sug=false;}
+    if(h.unit!=null){o.amt=Number(h.unit)*(Number(x.qty)||1);o.amtSet=true;}
+    o.pm=true;o.man=true;
+  });
+}
+/* 세매 등록 요청에 실을 고친 값 — 고친 줄은 백화점몰 매칭표에 '수정함'으로 기억(wdsFixGo와 같음). 교환 출고 0원(z) 줄은 0원 그대로 */
+function _wdsFixCollect(){
+  var X=window._wdsFx;if(!X||X.mmdd!==_wdsMmdd())return null;
+  var L=_wdsFxLines(),fix={},n=0,errs=[],learn=[];
+  L.forEach(function(x){
+    var o=X.rows[x.r];if(o&&o.del){fix[x.r]={name:x.name,del:true};n++;return;}
+    if(!o||!(o.man||X.open[x.r]))return;
+    var am=Number(o.amt)||0;
+    if(!o.cc||(!(am>0)&&!x.z)){errs.push(x.r+"행 "+x.name+" — "+(!o.cc?"상품컬러코드":"결제금액")+" 비어 있음");return;}
+    if(o.cc===x.cc&&am===Number(x.amt))return;
+    var rr=_wdsRawOf(o.cc),pc=rr?String(rr[1]):(x.pc||String(o.cc).slice(0,-3));
+    fix[x.r]={name:x.name,cc:o.cc,pc:pc,amt:am};n++;
+    if(am>0)learn.push({x:x,cc:o.cc,pc:pc,rr:rr,unit:Math.round(am/(Number(x.qty)||1)),fixCc:!x.cc||o.cc!==x.cc,fixAmt:!x.amt||am!==Number(x.amt)});
+  });
+  if(errs.length)return {fix:fix,n:n,errs:errs};
+  if(learn.length&&typeof dsCodeMatchDB!=="undefined"){
+    var k=function(q){return (q.normChannel||"")+"|"+(q.normName||"");},map={};
+    dsCodeMatchDB.forEach(function(q){map[k(q)]=q;});
+    learn.forEach(function(l){var rr=l.rr||[];var en={channel:l.x.shop,normChannel:_hsCodeNormChannel(l.x.shop),colorName:l.x.name,normName:_hsCodeNormName(l.x.name),colorCode:l.cc,prodCode:l.pc,prodName:String(rr[2]||""),price:l.unit,colorShort:String(rr[3]||""),colorKr:String(rr[4]||""),by:_saipMe(),at:new Date().toISOString(),fixed:true};
+      var old=map[k(en)];en.fixCc=l.fixCc||!!(old&&old.fixed&&old.fixCc);en.fixAmt=l.fixAmt||!!(old&&old.fixed&&old.fixAmt);map[k(en)]=en;});
+    dsCodeMatchDB=Object.keys(map).map(function(q){return map[q];});
+    try{saveDsCodeMatchDB();}catch(e){}
+  }
+  return {fix:fix,n:n,errs:errs};
+}
 function wdsCopyBad(btn){
   var B=window._wdsBad||[],seen={},t=B.filter(function(x){var k=x.shop+"|"+x.name;if(seen[k])return false;seen[k]=1;return true;}).map(function(x){return x.shop+String.fromCharCode(9,9)+x.name;}).join(String.fromCharCode(10));
   var ok=function(){if(btn){var o=btn.textContent;btn.textContent="✅ 복사함 — 시트 F열에 붙여 넣기";setTimeout(function(){btn.textContent=o;},2500);}};
@@ -11487,7 +11541,7 @@ function _wdsSys(v){
 function _wdsMiss(it){
   var o={code:0,amt:0,rows:[]};if(!it)return o;
   /* 고친 코드(saipFix code)도 코드로 본다 · 🗑 삭제한 줄(skip)은 세지 않는다(2026-11-23 영업2팀 "리스트가 보이고 수정하고, 완료 누르면 등록") */
-  (it.rows||[]).forEach(function(r){var fx=_saipFixOf("ds",it.mmdd,r)||{};if(fx.skip||r.had)return;var u=_saipUnitOf("ds",it.mmdd,r).un,nc=!(fx.code||r.code),na=!(u>0);if(nc)o.code++;if(na)o.amt++;if(nc||na)o.rows.push(r);});
+  (it.rows||[]).forEach(function(r){var fx=_saipFixOf("ds",it.mmdd,r)||{};if(fx.skip||r.had)return;var u=_saipUnitOf("ds",it.mmdd,r).un,nc=!(fx.code||r.code),na=!(u>0)&&!(r.free&&u===0);   /* free = 교환 출고 0원(2026-12-09) */if(nc)o.code++;if(na)o.amt++;if(nc||na)o.rows.push(r);});
   if(it.status==="unmatched"&&it.bad&&it.bad.length&&!(it.rows||[]).length){   /* 줄이 있으면 줄 검사(고친 값 반영)가 맞다 — 고친 뒤에도 bad 글로 '금액 없음'이 남아 [완료]가 막혔다 */it.bad.forEach(function(b){if(/코드/.test(b))o.code++;if(/단가|금액|가격/.test(b))o.amt++;});if(!o.code&&!o.amt)o.code=it.bad.length;}
   return o;
 }
@@ -11707,15 +11761,15 @@ function wdsRender(){
       var td='padding:2px 6px;border-top:1px solid #eef2f7;white-space:nowrap;',bad='background:#fee2e2;color:#b91c1c;font-weight:700;',inp='font:12px Consolas,monospace;padding:1px 4px;border:1px solid #cbd5e1;border-radius:4px;box-sizing:border-box;margin:0;';
       b1+='<div style="overflow:auto;max-height:340px;margin-top:4px;border:1px solid #e2e8f0;border-radius:6px"><table style="border-collapse:collapse;width:100%;font-size:12px"><tr style="background:#f1f5f9;text-align:left"><th style="padding:2px 6px">쇼핑몰</th><th style="padding:2px 6px">상품명</th><th style="padding:2px 6px">상품코드</th><th style="padding:2px 6px;text-align:right">수량</th><th style="padding:2px 6px;text-align:right">'+(canEd?'금액(개당)':'금액')+'</th>'+'<th style="padding:2px 6px;text-align:center" title="세매는 그 날 그 쇼핑몰(매장) 금액으로 봅니다">세매</th><th style="padding:2px 6px;text-align:center" title="이카운트는 그 날 그 거래처 전표로 봅니다">이카운트</th>'+(canEd?'<th style="padding:2px 6px"></th>':'')+'</tr>'
         +rows.map(function(r){
-          var fx=_saipFixOf("ds",it.mmdd,r)||{},sk=!!fx.skip,ed=canEd&&!r.had&&!sk,code=fx.code||r.code||"",U=_saipUnitOf("ds",it.mmdd,r),u=U.un,key=_saipFixKey(r),ou=r.origUnit!=null?r.origUnit:(r.unit||0);
+          var fx=_saipFixOf("ds",it.mmdd,r)||{},sk=!!fx.skip,ed=canEd&&!r.had&&!sk,code=fx.code||r.code||"",U=_saipUnitOf("ds",it.mmdd,r),u=U.un,key=_saipFixKey(r),ou=r.origUnit!=null?r.origUnit:(r.unit||0),fr=!!r.free&&!(u>0)&&!U.fixed;   /* fr = 교환 출고 0원(2026-12-09) */
           var at=' data-saipfix="1" data-kind="ds" data-mmdd="'+e(it.mmdd)+'" data-key="'+e(key)+'" onchange="saipFixSet(this);_wdsDirty[\''+v+'\']=true;setTimeout(function(){if(!_saipFixEditing())wdsRender();},0)" onkeydown="if(event.key===\'Enter\')this.blur()" spellcheck="false"';
           var cC=ed?'<input'+at+' data-field="code" data-orig="'+e(r.origCode||r.code||"")+'" value="'+e(code)+'" placeholder="코드 없음" style="'+inp+'width:130px;background:'+(!code?'#fee2e2':fx.code?'#fef9c3':'#fffdf5')+'">':(code?e(code):'코드 없음');
-          var cA=ed?'<input'+at+' data-field="unit" inputmode="numeric" data-orig="'+ou+'" value="'+(u>0?f(u):'')+'" placeholder="개당 금액" title="개당 금액 — 금액 = 개당 × 수량" style="'+inp+'width:78px;text-align:right;background:'+(!(u>0)?'#fee2e2':U.fixed?'#fef9c3':'#fffdf5')+'">'+((r.qty||0)>1&&u>0?' <span style="color:#5b6675">= '+f(u*r.qty)+'</span>':''):(u>0?f(u*(r.qty||0)):'금액 없음');
+          var cA=ed?'<input'+at+' data-field="unit" inputmode="numeric" data-orig="'+ou+'" value="'+(u>0?f(u):fr?'0':'')+'" placeholder="개당 금액" title="개당 금액 — 금액 = 개당 × 수량" style="'+inp+'width:78px;text-align:right;background:'+(!(u>0)&&!fr?'#fee2e2':U.fixed?'#fef9c3':'#fffdf5')+'">'+((r.qty||0)>1&&u>0?' <span style="color:#5b6675">= '+f(u*r.qty)+'</span>':'')+(fr?' <span style="color:#15803d;font-size:11px;font-weight:700">교환 0원</span>':''):(u>0?f(u*(r.qty||0)):fr?'0 (교환)':'금액 없음');
           var del=canEd&&!r.had?'<td style="'+td+'"><button data-mmdd="'+e(it.mmdd)+'" data-key="'+e(key)+'" onclick="wdsRowDel(this)" title="'+(sk?'되살리기 — 다시 등록합니다':'삭제 — 등록하지 않습니다')+'" style="font-size:11.5px;font-weight:700;padding:0 7px;border:1px solid '+(sk?'#cbd5e1':'#fecaca')+';background:'+(sk?'#fff':'#fef2f2')+';color:'+(sk?'#334155':'#b91c1c')+';border-radius:5px;cursor:pointer;width:auto">'+(sk?'↩ 되살리기':'🗑 삭제')+'</button></td>':canEd?'<td style="'+td+'"></td>':'';
           /* 코드·금액이 빈 줄은 줄 전체를 빨갛게(2026-11-23 영업2팀 "기재 안된거, 수정해야 하는곳은 전체 줄 빨간으로") */
-          var need=!r.had&&!sk&&(!code||!(u>0));
+          var need=!r.had&&!sk&&(!code||(!(u>0)&&!fr));
           var trs=r.had?' style="color:#5b6675;background:#f1f5f9" title="이미 등록됨 — 이번에 등록 안 함"':sk?' style="color:#64748b;background:#fafafa;text-decoration:line-through" title="삭제한 줄 — 등록하지 않습니다"':need?' style="background:#fecaca;color:#991b1b;font-weight:700;box-shadow:inset 4px 0 0 #dc2626" title="'+(!code&&!(u>0)?'상품코드·금액':!code?'상품코드':'금액')+'을 채워야 합니다"':'';
-          return '<tr'+trs+'><td style="'+td+'">'+e(r.shop||"")+'</td><td style="'+td.replace("white-space:nowrap;","")+'min-width:170px">'+e(r.prod||"")+'</td><td style="'+td+'font-family:monospace;'+(!ed&&!code&&!sk?bad:'')+'">'+cC+'</td><td style="'+td+'text-align:right">'+f(r.qty)+'</td><td style="'+td+'text-align:right;'+(!ed&&!(u>0)&&!sk?bad:'')+'">'+cA+'</td>'+_x3Cells('ds',v,r,Y,td)+del+'</tr>';
+          return '<tr'+trs+'><td style="'+td+'">'+e(r.shop||"")+'</td><td style="'+td.replace("white-space:nowrap;","")+'min-width:170px">'+e(r.prod||"")+'</td><td style="'+td+'font-family:monospace;'+(!ed&&!code&&!sk?bad:'')+'">'+cC+'</td><td style="'+td+'text-align:right">'+f(r.qty)+'</td><td style="'+td+'text-align:right;'+(!ed&&!(u>0)&&!fr&&!sk?bad:'')+'">'+cA+'</td>'+_x3Cells('ds',v,r,Y,td)+del+'</tr>';
         }).join("")+'</table></div>';
       var lv=_wdsLive(it);
       if(AU)b1+='<div style="margin-top:6px;color:#1b6e82;font-weight:700">⏳ 고친 내용으로 다시 검사 중 — 끝나면 바로 등록합니다</div>';
@@ -30971,7 +31025,10 @@ function _ccoExtractRows(rows){
     var qtyVal=Number(String(row[cQty]==null?"":row[cQty]).replace(/,/g,""))||0;
     var amtVal=cAmt>=0?(Number(String(row[cAmt]==null?"":row[cAmt]).replace(/,/g,""))||0):0;
     /* 기타온라인(ETC)에서 결제금액 0원 = 무상 출고(분실 재발송 등, 2026-10-21 영업2팀) — 현재가로 채우지 않고 0원으로 둔다 */
-    var free=!amtVal&&cAmt>=0&&_ccoWhStoreCode(shopVal).store==="ETC";
+    var stCd=_ccoWhStoreCode(shopVal).store;
+    var free=!amtVal&&cAmt>=0&&(stCd==="ETC"
+      /* 백화점몰 교환 출고 = 결제금액 칸에 0원이 적힌 줄(2026-12-09 영업2팀 "교환건이 출고 될경우 0원으로 나갑니다") — 빈 칸은 예전처럼 현재가로 채움 */
+      ||(/^(LTOA|HDOC|LGY)$/.test(stCd||"")&&/^0+(\.0+)?$/.test(String(row[cAmt]==null?"":row[cAmt]).replace(/[,\s원]/g,""))));
     /* 홈쇼핑 주문서는 결제금액이 비어 오는 경우가 많다 — 판매단가로 채워 준다 */
     var amtAuto=false,amtSrc="";
     if(!amtVal&&!free){
