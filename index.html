@@ -16163,7 +16163,7 @@ window.fpPhotoShot=function(o){
   try{
     if(lk){   /* 화면에 이미 사진 모드가 걸려 있다(fpLook) — 그림자만 곱게 해서 그대로 찍는다 */
       var sn=o.sun;
-      if(sn&&sn.shadow){var oms0=sn.shadow.mapSize.x;sn.shadow.mapSize.set(4096,4096);if(sn.shadow.map){sn.shadow.map.dispose();sn.shadow.map=null;}
+      if(sn&&sn.shadow&&!o.lite){var oms0=sn.shadow.mapSize.x;sn.shadow.mapSize.set(4096,4096);if(sn.shadow.map){sn.shadow.map.dispose();sn.shadow.map=null;}
         undo.push(function(){sn.shadow.mapSize.set(oms0,oms0);if(sn.shadow.map){sn.shadow.map.dispose();sn.shadow.map=null;}});}
       o.R3.photo=true;undo.push(function(){o.R3.photo=false;});
       c=o.shot();
@@ -40465,6 +40465,7 @@ function init3d(){
   /* 실물처럼(2026-10-21 영업2팀 "모든 집기를 실제 집기처럼") — 부드러운 그림자 + 하늘·바닥 빛. 선(테두리)은 그대로 둔다 */
   R3.ren.shadowMap.enabled=true;R3.ren.shadowMap.type=THREE.PCFSoftShadowMap;
   host.appendChild(R3.ren.domElement);
+  R3.ren.domElement.addEventListener("webglcontextlost",function(){T3.lost=true;});   /* 그래픽 메모리가 모자라 3D가 끊기면 저장 때 새로 만든다(fpRenew3d) */
   R3.scene.add(new THREE.AmbientLight(0xffffff,0.62));
   R3.scene.add(new THREE.HemisphereLight(0xffffff,0xd9d4c7,0.32));
   var dl=new THREE.DirectionalLight(0xffffff,0.6);dl.position.set(3,6,5);
@@ -41202,14 +41203,36 @@ function shot3d(targetW){
   T3.rad=rad0;T3.tg=null;ren.setClearColor(old,oa);ren.setPixelRatio(pr);ren.setSize(vw,vh,false);R3.cam.aspect=vw/vh;R3.cam.updateProjectionMatrix();render3d();
   return out;
 }
+function _cvBlank(c){try{var g=document.createElement("canvas");g.width=80;g.height=50;var x=g.getContext("2d");x.drawImage(c,0,0,80,50);var d=x.getImageData(0,0,80,50).data;
+  for(var i=0;i<d.length;i+=4)if(d[i+3]>40&&(d[i]<238||d[i+1]<238||d[i+2]<238))return false;return true;}catch(e){return false;}}
+/* 3D 그래픽이 끊겼을 때(webglcontextlost) 그리는 판을 새로 만들어 끼운다 — 화면 설정·끌기는 그대로(이벤트는 감싼 칸에 걸려 있다) */
+function fpRenew3d(){
+  var old=R3.ren,cv=old&&old.domElement,host=cv&&cv.parentNode;if(!host)return;
+  try{if(R3.ao&&R3.ao.pass)R3.ao.pass.dispose();}catch(e){}R3.ao=null;R3.lk=null;R3.aoOn=false;
+  try{old.dispose();}catch(e){}
+  var ren=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});
+  ren.setPixelRatio(Math.min(window.devicePixelRatio||1,2));ren.setSize(host.clientWidth||360,host.clientHeight||380);
+  ren.shadowMap.enabled=true;ren.shadowMap.type=THREE.PCFSoftShadowMap;
+  host.replaceChild(ren.domElement,cv);R3.ren=ren;T3.lost=false;
+  ren.domElement.addEventListener("webglcontextlost",function(){T3.lost=true;});
+  if(R3.sun&&R3.sun.shadow)R3.sun.shadow.map=null;
+  rebuild3d();
+}
 window.fpPng=function(){
   if(!T3.ready){msg("3D 화면이 아직 준비되지 않았습니다.",true);return;}
   var nm="화이트샌즈_3D집기_"+ST.W+"x"+ST.D,c=null;
+  try{var _gl=R3.ren.getContext();if(T3.lost||!_gl||_gl.isContextLost())fpRenew3d();}catch(e){fpRenew3d();}
   /* 저장본은 사진처럼(2026-11-12 영업2팀) — fpPhotoShot이 선을 빼고 재질·조명·배경을 바꿔 찍은 뒤 되돌린다. 실패하면 예전 3D 그림 */
   try{if(window.fpPhotoShot)c=window.fpPhotoShot({scene:R3.scene,R3:R3,sun:R3.sun,shot:function(){return shot3d(3840);},redraw:render3d});}catch(e){console.warn("사진 모드 실패",e);c=null;}
   /* 힉스필드 실사(2026-11-16 영업2팀) — 3D 그림을 참고로 보내 실사를 받는다. 못 만들면 fpRealSave가 위 사진 모드 그림(c)을 저장한다 */
   /* 힉스필드 실사 저장은 뺐다(2026-12-08 영업2팀 "힉스필드 하지말고") — 화면과 같은 사진 모드 그림(c)을 바로 저장. fpRealSave 함수는 남김 */
   if(!c)c=shot3d(3840);
+  /* 빈 흰 그림 막기(2026-12-09 영업2팀 "집기1 저장시 이미지가 없습니다") — 3D 그래픽(WebGL)이 끊기면(메모리 부족 등) 흰 바탕만 저장됐다.
+     끊겼거나 그림이 비었으면 3D 화면을 새로 만들어 한 번 더 찍고, 그래도 비면 저장하지 않는다 */
+  if(_cvBlank(c)){fpRenew3d();c=null;
+    try{if(window.fpPhotoShot)c=window.fpPhotoShot({lite:true,scene:R3.scene,R3:R3,sun:R3.sun,shot:function(){return shot3d(2560);},redraw:render3d});}catch(e){c=null;}   /* 다시 찍을 땐 가볍게(2560px · 그림자 지도 그대로) */
+    if(!c||_cvBlank(c))c=shot3d(2560);
+    if(_cvBlank(c)){msg("3D 그림을 만들지 못했습니다 — 화면을 새로 고침(F5)한 뒤 다시 저장해 주세요.",true);return;}}
   download(c.toDataURL("image/jpeg",0.93),nm+".jpg");
   msg("3D 이미지를 "+c.width+"×"+c.height+" 크기로 저장했습니다.");
 };
@@ -42897,6 +42920,7 @@ function init3d(){
   /* 실물처럼(2026-10-21 영업2팀 "모든 집기를 실제 집기처럼") — 부드러운 그림자 + 하늘·바닥 빛. 선(테두리)은 그대로 둔다 */
   R3.ren.shadowMap.enabled=true;R3.ren.shadowMap.type=THREE.PCFSoftShadowMap;
   host.appendChild(R3.ren.domElement);
+  R3.ren.domElement.addEventListener("webglcontextlost",function(){T3.lost=true;});   /* 그래픽 메모리가 모자라 3D가 끊기면 저장 때 새로 만든다(fpRenew3d) */
   R3.scene.add(new THREE.AmbientLight(0xffffff,0.62));
   R3.scene.add(new THREE.HemisphereLight(0xffffff,0xd9d4c7,0.32));
   var dl=new THREE.DirectionalLight(0xffffff,0.6);dl.position.set(3,6,5);
@@ -43634,14 +43658,36 @@ function shot3d(targetW){
   T3.rad=rad0;T3.tg=null;ren.setClearColor(old,oa);ren.setPixelRatio(pr);ren.setSize(vw,vh,false);R3.cam.aspect=vw/vh;R3.cam.updateProjectionMatrix();render3d();
   return out;
 }
+function _cvBlank(c){try{var g=document.createElement("canvas");g.width=80;g.height=50;var x=g.getContext("2d");x.drawImage(c,0,0,80,50);var d=x.getImageData(0,0,80,50).data;
+  for(var i=0;i<d.length;i+=4)if(d[i+3]>40&&(d[i]<238||d[i+1]<238||d[i+2]<238))return false;return true;}catch(e){return false;}}
+/* 3D 그래픽이 끊겼을 때(webglcontextlost) 그리는 판을 새로 만들어 끼운다 — 화면 설정·끌기는 그대로(이벤트는 감싼 칸에 걸려 있다) */
+function fpRenew3d(){
+  var old=R3.ren,cv=old&&old.domElement,host=cv&&cv.parentNode;if(!host)return;
+  try{if(R3.ao&&R3.ao.pass)R3.ao.pass.dispose();}catch(e){}R3.ao=null;R3.lk=null;R3.aoOn=false;
+  try{old.dispose();}catch(e){}
+  var ren=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});
+  ren.setPixelRatio(Math.min(window.devicePixelRatio||1,2));ren.setSize(host.clientWidth||360,host.clientHeight||380);
+  ren.shadowMap.enabled=true;ren.shadowMap.type=THREE.PCFSoftShadowMap;
+  host.replaceChild(ren.domElement,cv);R3.ren=ren;T3.lost=false;
+  ren.domElement.addEventListener("webglcontextlost",function(){T3.lost=true;});
+  if(R3.sun&&R3.sun.shadow)R3.sun.shadow.map=null;
+  rebuild3d();
+}
 window.fp2Png=function(){
   if(!T3.ready){msg("3D 화면이 아직 준비되지 않았습니다.",true);return;}
   var nm="화이트샌즈_3D집기_"+ST.W+"x"+ST.D,c=null;
+  try{var _gl=R3.ren.getContext();if(T3.lost||!_gl||_gl.isContextLost())fpRenew3d();}catch(e){fpRenew3d();}
   /* 저장본은 사진처럼(2026-11-12 영업2팀) — fpPhotoShot이 선을 빼고 재질·조명·배경을 바꿔 찍은 뒤 되돌린다. 실패하면 예전 3D 그림 */
   try{if(window.fpPhotoShot)c=window.fpPhotoShot({scene:R3.scene,R3:R3,sun:R3.sun,shot:function(){return shot3d(3840);},redraw:render3d});}catch(e){console.warn("사진 모드 실패",e);c=null;}
   /* 힉스필드 실사(2026-11-16 영업2팀) — 3D 그림을 참고로 보내 실사를 받는다. 못 만들면 fpRealSave가 위 사진 모드 그림(c)을 저장한다 */
   /* 힉스필드 실사 저장은 뺐다(2026-12-08 영업2팀 "힉스필드 하지말고") — 화면과 같은 사진 모드 그림(c)을 바로 저장. fpRealSave 함수는 남김 */
   if(!c)c=shot3d(3840);
+  /* 빈 흰 그림 막기(2026-12-09 영업2팀 "집기1 저장시 이미지가 없습니다") — 3D 그래픽(WebGL)이 끊기면(메모리 부족 등) 흰 바탕만 저장됐다.
+     끊겼거나 그림이 비었으면 3D 화면을 새로 만들어 한 번 더 찍고, 그래도 비면 저장하지 않는다 */
+  if(_cvBlank(c)){fpRenew3d();c=null;
+    try{if(window.fpPhotoShot)c=window.fpPhotoShot({lite:true,scene:R3.scene,R3:R3,sun:R3.sun,shot:function(){return shot3d(2560);},redraw:render3d});}catch(e){c=null;}   /* 다시 찍을 땐 가볍게(2560px · 그림자 지도 그대로) */
+    if(!c||_cvBlank(c))c=shot3d(2560);
+    if(_cvBlank(c)){msg("3D 그림을 만들지 못했습니다 — 화면을 새로 고침(F5)한 뒤 다시 저장해 주세요.",true);return;}}
   download(c.toDataURL("image/jpeg",0.93),nm+".jpg");
   msg("3D 이미지를 "+c.width+"×"+c.height+" 크기로 저장했습니다.");
 };
