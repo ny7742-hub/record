@@ -35664,8 +35664,14 @@ async function _anBuildInvoiceXlsx(){
     if(byNum[_rr])byNum[_rr]=_rowSetCell(byNum[_rr],TPL.rateCell,_rr,Math.round(M.rate*10000)/10000,true);
   }
   if(TPL.feeCell){
-    var _fr=TPL.feeRow||1;
-    if(byNum[_fr])byNum[_fr]=_rowSetCell(byNum[_fr],TPL.feeCell,_fr,Math.round((1-M.rate)*10000)/10000,true);
+    /* 2026-12-10 영업2팀 "수수료 이거 빼주세요 거래명세서와 pdf를 빼주세요" — 남해 양식의 「수수료 30%」 칸(T1 글자·U1 값)을 지운다.
+       매입단가 수식은 $U$1 대신 수수료 숫자를 바로 넣어 그대로 계산되게 한다 */
+    var _fr=TPL.feeRow||1,_fee=Math.round((1-M.rate)*10000)/10000,_fc=TPL.feeCell,_lc=_colLetter(_colNum(_fc)-1);   /* 글자 칸 = 값 칸 바로 왼쪽(T1) */
+    var _ref=new RegExp("\\$?"+_fc+"\\$?"+_fr+"(?![0-9])","g");
+    Object.keys(byNum).forEach(function(k){
+      byNum[k]=byNum[k].replace(/(<f>)([\s\S]*?)(<\/f>)/g,function(m0,a,f,b){return a+f.replace(_ref,String(_fee))+b;});
+    });
+    if(byNum[_fr])byNum[_fr]=byNum[_fr].replace(new RegExp('<c r="('+_lc+'|'+_fc+')'+_fr+'"[^>]*?(?:\\/>|>[\\s\\S]*?<\\/c>)',"g"),"");
   }
   /* 5) 재조립 */
   var nums=Object.keys(byNum).map(Number).sort(function(a,b){return a-b;});
