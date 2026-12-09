@@ -15929,9 +15929,15 @@ function hgGenRetry(id){
    창에 두 그림을 나란히 보여 주고 [이 그림 저장]으로 고른다. fpPickSave({base, msg, dl, one(①캔버스), scene()→Promise{b64,cam}}) */
 var FP_TUNE={shadow:0.12,aoR:0.12,aoMax:0.004,white:false,vig:0.22,filter:"brightness(1.02) contrast(1.12) saturate(1.12) sepia(0.06)"};
 /* 그림자는 화면과 같게(2026-12-09 영업2팀 "그림자가 전보다 진해졌습니다" — 처음 .42 · 구석 그늘 .2/.006에서 화면 값 .12 · .12/.004로) */
-function fpTunedShot(take,redraw){   /* take() = fpPhotoShot 부르기 — 찍는 동안만 다듬은 값, 끝나면 redraw로 화면을 원래 값으로 다시 그린다 */
+/* ③ 중간 그림(2026-12-09 영업2팀 "3D 그림과 블렌더 중간 느낌") — 브라우저에서 바로: 선 없음 · 넓게 퍼지는 부드러운 그림자 · 구석 그늘 넓고 옅게 · 은은한 빛 번짐 */
+var FP_MID={shadow:0.2,aoR:0.3,aoMax:0.005,white:false,vig:0.16,filter:"brightness(1.05) contrast(1.05) saturate(1.06)",soft:9,glow:0.16};
+function fpGlow(c,a){   /* 사진 같은 빛 번짐 — 흐린 사본을 밝게 겹친다 */
+  if(!c||!a)return c;try{var o=document.createElement("canvas");o.width=c.width;o.height=c.height;var g=o.getContext("2d");g.drawImage(c,0,0);
+  g.globalCompositeOperation="screen";g.globalAlpha=a;g.filter="blur("+Math.max(4,Math.round(c.width/260))+"px)";g.drawImage(c,0,0);return o;}catch(e){return c;}
+}
+function fpTunedShot(take,redraw,tune){   /* take() = fpPhotoShot 부르기 — 찍는 동안만 다듬은 값, 끝나면 redraw로 화면을 원래 값으로 다시 그린다 */
   var o={sh:FP_LOOK.shadow,r:FP_AO.radius,m:FP_AO.max,w:FP_PHOTO.white,v:FP_PHOTO.vig,f:FP_LOOK.filter};
-  FP_LOOK.shadow=FP_TUNE.shadow;FP_AO.radius=FP_TUNE.aoR;FP_AO.max=FP_TUNE.aoMax;FP_PHOTO.white=FP_TUNE.white;FP_PHOTO.vig=FP_TUNE.vig;FP_LOOK.filter=FP_TUNE.filter;
+  var U=tune||FP_TUNE;FP_LOOK.shadow=U.shadow;FP_AO.radius=U.aoR;FP_AO.max=U.aoMax;FP_PHOTO.white=U.white;FP_PHOTO.vig=U.vig;FP_LOOK.filter=U.filter;
   try{return take();}finally{FP_LOOK.shadow=o.sh;FP_AO.radius=o.r;FP_AO.max=o.m;FP_PHOTO.white=o.w;FP_PHOTO.vig=o.v;FP_LOOK.filter=o.f;try{redraw&&redraw();}catch(e){}}
 }
 var _fpGltfP=null;
@@ -15958,13 +15964,13 @@ function fpPickSave(o){
   var old=document.getElementById("fpPick");if(old)old.remove();
   var box=document.createElement("div");box.id="fpPick";
   box.style.cssText="position:fixed;inset:0;z-index:99999;background:rgba(20,20,19,.55);display:flex;align-items:center;justify-content:center;padding:16px";
-  var card=function(n,t,sub){return '<div style="flex:1;min-width:0;background:#fff;border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px">'
+  var card=function(n,t,sub){return '<div style="flex:1 1 300px;min-width:0;background:#fff;border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px">'
     +'<div style="font-weight:800;font-size:14px">'+n+' '+t+'</div><div style="font-size:12px;color:#5b6675">'+sub+'</div>'
     +'<div id="fpPick'+n+'" style="flex:1;min-height:260px;display:flex;align-items:center;justify-content:center;background:#f5f0e8;border-radius:8px;overflow:hidden;font-size:13px;color:#5b6675;text-align:center;padding:8px"></div>'
     +'<button id="fpPickB'+n+'" disabled style="padding:8px 12px;border-radius:8px;border:0;background:#b85f3e;color:#fff;font-weight:800;cursor:pointer;opacity:.45">이 그림 저장</button></div>';};
-  box.innerHTML='<div style="background:#faf9f5;border-radius:14px;padding:14px;width:min(1180px,96vw);max-height:94vh;overflow:auto;display:flex;flex-direction:column;gap:10px">'
+  box.innerHTML='<div style="background:#faf9f5;border-radius:14px;padding:14px;width:min(1500px,97vw);max-height:94vh;overflow:auto;display:flex;flex-direction:column;gap:10px">'
     +'<div style="display:flex;align-items:center;gap:8px"><b style="font-size:15px">🖼 3D 이미지 저장 — 마음에 드는 그림을 고르세요</b><span style="flex:1"></span><button id="fpPickX" style="border:1px solid #ddd;background:#fff;border-radius:8px;padding:4px 12px;cursor:pointer">닫기</button></div>'
-    +'<div style="display:flex;gap:12px;flex-wrap:wrap">'+card("①","3D 그림(다듬은)","바로 나옵니다 · 따뜻한 바탕 · 가장자리 살짝 어둡게")+card("②","사진처럼(블렌더)","자동화 PC가 그립니다 · 보통 15초쯤 · 비용 없음")+'</div></div>';
+    +'<div style="display:flex;gap:12px;flex-wrap:wrap">'+card("①","3D 그림(다듬은)","바로 나옵니다 · 따뜻한 바탕 · 가장자리 살짝 어둡게")+card("②","부드러운 3D(중간)","바로 나옵니다 · 선 없음 · 부드러운 그림자 · 빛 번짐")+card("③","사진처럼(블렌더)","자동화 PC가 그립니다 · 보통 15초쯤 · 비용 없음")+'</div></div>';
   document.body.appendChild(box);
   var done=false,ref=null,tick=null,id=null;
   function close(){done=true;clearInterval(tick);if(ref)try{ref.off();}catch(e){}box.remove();}
@@ -15977,31 +15983,32 @@ function fpPickSave(o){
   function say(n,t){var a=box.querySelector("#fpPick"+n);if(a)a.innerHTML=t;}
   /* ① */
   if(o.one)show("①",o.one.toDataURL("image/jpeg",0.93),o.base+".jpg",o.one.width+"×"+o.one.height);else say("①","3D 그림을 만들지 못했습니다");
-  /* ② */
-  if(typeof _hgShared!=="function"||!_hgShared()||typeof fbDB==="undefined"||!fbDB){say("②","로컬 실행은 팀 공유가 꺼져 있어<br>자동화 PC에 보낼 수 없습니다");return;}
-  say("②","⏳ 자동화 PC 확인 중…");
+  if(o.mid)show("②",o.mid.toDataURL("image/jpeg",0.93),o.base+"_부드러운.jpg",o.mid.width+"×"+o.mid.height);else say("②","만들지 못했습니다");
+  /* ③ 블렌더 */
+  if(typeof _hgShared!=="function"||!_hgShared()||typeof fbDB==="undefined"||!fbDB){say("③","로컬 실행은 팀 공유가 꺼져 있어<br>자동화 PC에 보낼 수 없습니다");return;}
+  say("③","⏳ 자동화 PC 확인 중…");
   fbDB.ref("ws/blendWatch").once("value").then(function(w){
     if(done)return;w=w.val()||{};
-    if(!w.at||Date.now()-w.at>3*60*1000){say("②","자동화 PC가 꺼져 있어 그릴 수 없습니다<br>(켜지면 다시 저장해 주세요)");return;}
-    if(!w.ok){say("②","자동화 PC에 블렌더가 없습니다");return;}
-    say("②","⏳ 3D 장면 보내는 중…");
+    if(!w.at||Date.now()-w.at>3*60*1000){say("③","자동화 PC가 꺼져 있어 그릴 수 없습니다<br>(켜지면 다시 저장해 주세요)");return;}
+    if(!w.ok){say("③","자동화 PC에 블렌더가 없습니다");return;}
+    say("③","⏳ 3D 장면 보내는 중…");
     return o.scene().then(function(x){
       if(done)return;
       id="bl"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
       var up={};up["ws/blendGlb/"+id]=x.b64;
       return fbDB.ref().update(up).then(function(){return fbDB.ref("ws/blendReq/"+id).set({state:"요청",by:(typeof _hgMe==="function"?_hgMe():""),at:Date.now(),cam:x.cam,samples:12});   /* 빠르게(2026-12-09 "블렌더는 시간을 단축"·"20초 이내") — 64샘플·1920px 약 100초 → 20·1600 약 40초 → 12·1280 약 15초 */}).then(function(){
         var t0=Date.now(),st="요청";
-        tick=setInterval(function(){if(!done)say("②","⏳ "+(st==="처리중"?"자동화 PC가 블렌더로 그리는 중":"자동화 PC에 보냄")+"… "+Math.round((Date.now()-t0)/1000)+"초<br><span style=\"font-size:11px\">보통 15초쯤 · 창을 닫아도 됩니다</span>");},1000);
+        tick=setInterval(function(){if(!done)say("③","⏳ "+(st==="처리중"?"자동화 PC가 블렌더로 그리는 중":"자동화 PC에 보냄")+"… "+Math.round((Date.now()-t0)/1000)+"초<br><span style=\"font-size:11px\">보통 15초쯤 · 창을 닫아도 됩니다</span>");},1000);
         ref=fbDB.ref("ws/blendReq/"+id);
         ref.on("value",function(s){
           if(done)return;var R=s.val();if(!R)return;st=R.state;
-          if(R.state==="실패"){clearInterval(tick);ref.off();say("②","그리지 못했습니다<br><span style=\"font-size:11px\">"+String(R.error||"").replace(/</g,"&lt;").slice(0,150)+"</span>");}
+          if(R.state==="실패"){clearInterval(tick);ref.off();say("③","그리지 못했습니다<br><span style=\"font-size:11px\">"+String(R.error||"").replace(/</g,"&lt;").slice(0,150)+"</span>");}
           else if(R.state==="완료"){clearInterval(tick);ref.off();
-            fbDB.ref("ws/blendOut/"+id).once("value").then(function(v){v=v.val();if(done)return;if(!v){say("②","그림을 받지 못했습니다");return;}show("②",v,o.base+"_사진.jpg","블렌더 · "+(R.sec||"?")+"초");});}
+            fbDB.ref("ws/blendOut/"+id).once("value").then(function(v){v=v.val();if(done)return;if(!v){say("③","그림을 받지 못했습니다");return;}show("③",v,o.base+"_사진.jpg","블렌더 · "+(R.sec||"?")+"초");});}
         });
       });
     });
-  }).catch(function(e){if(!done)say("②","보내지 못했습니다<br><span style=\"font-size:11px\">"+String(e&&e.message||e).slice(0,120)+"</span>");});
+  }).catch(function(e){if(!done)say("③","보내지 못했습니다<br><span style=\"font-size:11px\">"+String(e&&e.message||e).slice(0,120)+"</span>");});
 }
 var FP_REAL_PROMPT="Turn this 3D layout render into a photorealistic photograph of the same retail pop-up store, built for real inside an upscale department store. Keep every fixture exactly as in the reference image: the same number of fixtures, the same positions, sizes, proportions, colors and angles, and the same camera viewpoint and framing. Keep every logo and all lettering exactly as shown, in the same places. Do not add, remove or move any fixture, and do not add products, people, signs or text that are not in the reference. Only make it look real: real materials matching the reference colors (matte painted wood, clear acrylic, metal, mirror glass with natural reflections), a polished light stone floor with soft reflections and contact shadows, soft even retail ceiling lighting, and a softly blurred department store interior in the background instead of the flat gray backdrop. Remove the black outline strokes of the render.";
 var _fpRealBusy=false;
@@ -16243,8 +16250,19 @@ window.fpPhotoShot=function(o){
   try{
     if(lk){   /* 화면에 이미 사진 모드가 걸려 있다(fpLook) — 그림자만 곱게 해서 그대로 찍는다 */
       var sn=o.sun;
-      if(sn&&sn.shadow&&!o.lite){var oms0=sn.shadow.mapSize.x;sn.shadow.mapSize.set(4096,4096);if(sn.shadow.map){sn.shadow.map.dispose();sn.shadow.map=null;}
+      if(sn&&sn.shadow&&!o.lite&&!o.soft){var oms0=sn.shadow.mapSize.x;sn.shadow.mapSize.set(4096,4096);if(sn.shadow.map){sn.shadow.map.dispose();sn.shadow.map=null;}
         undo.push(function(){sn.shadow.mapSize.set(oms0,oms0);if(sn.shadow.map){sn.shadow.map.dispose();sn.shadow.map=null;}});}
+      /* 저장 그림에는 테두리 선을 그리지 않는다(2026-12-09 영업2팀 "모서리 검은 점·판 끝 검은 선 안 보였으면") */
+      if(o.noLine)sc.traverse(function(n){if((n.isLine||n.isLineSegments||n.isLineLoop)&&n.visible){n.visible=false;undo.push(function(){n.visible=true;});}});
+      /* 부드러운 그림자(③ 중간 그림) — PCF + 넓은 반경, 바꾼 동안 재질을 다시 짠다 */
+      var rr=o.R3.ren;
+      if(o.soft&&sn&&sn.shadow&&rr&&rr.shadowMap){
+        var ot=rr.shadowMap.type,orad=sn.shadow.radius,oms1=sn.shadow.mapSize.x,mats=[];
+        sc.traverse(function(n){if(n.isMesh&&n.material)[].concat(n.material).forEach(function(m){if(m)mats.push(m);});});
+        rr.shadowMap.type=T.PCFShadowMap;sn.shadow.radius=o.soft;sn.shadow.mapSize.set(2048,2048);if(sn.shadow.map){sn.shadow.map.dispose();sn.shadow.map=null;}
+        mats.forEach(function(m){m.needsUpdate=true;});
+        undo.push(function(){rr.shadowMap.type=ot;sn.shadow.radius=orad;sn.shadow.mapSize.set(oms1,oms1);if(sn.shadow.map){sn.shadow.map.dispose();sn.shadow.map=null;}mats.forEach(function(m){m.needsUpdate=true;});});
+      }
       o.R3.photo=true;undo.push(function(){o.R3.photo=false;});
       c=o.shot();
     }else{
@@ -41314,9 +41332,11 @@ window.fpPng=function(){
     if(!c||_cvBlank(c))c=shot3d(2560);
     if(_cvBlank(c)){msg("3D 그림을 만들지 못했습니다 — 화면을 새로 고침(F5)한 뒤 다시 저장해 주세요.",true);return;}}
   /* ①·② 골라 받기(2026-12-09) — ①은 다듬은 값으로 한 번 더 찍는다(못 찍으면 위 그림 c) */
-  var one=null;try{if(window.fpPhotoShot&&window.fpTunedShot)one=fpTunedShot(function(){return window.fpPhotoShot({scene:R3.scene,R3:R3,sun:R3.sun,shot:function(){return shot3d(3840);},redraw:render3d});},render3d);}catch(e){one=null;}
+  var one=null;try{if(window.fpPhotoShot&&window.fpTunedShot)one=fpTunedShot(function(){return window.fpPhotoShot({scene:R3.scene,R3:R3,sun:R3.sun,noLine:true,shot:function(){return shot3d(3840);},redraw:render3d});},render3d);}catch(e){one=null;}
+  var mid=null;try{if(window.FP_MID)mid=fpGlow(fpTunedShot(function(){return window.fpPhotoShot({scene:R3.scene,R3:R3,sun:R3.sun,noLine:true,soft:FP_MID.soft,shot:function(){return shot3d(3840);},redraw:render3d});},render3d,FP_MID),FP_MID.glow);}catch(e){mid=null;}
+  if(mid&&_cvBlank(mid))mid=null;
   if(!one||_cvBlank(one))one=c;
-  if(window.fpPickSave){fpPickSave({base:nm,msg:msg,dl:download,one:one,scene:function(){return fpSceneExport(R3);}});msg("저장할 그림을 골라 주세요 — ②는 15초쯤 걸립니다.");return;}
+  if(window.fpPickSave){fpPickSave({base:nm,msg:msg,dl:download,one:one,mid:mid,scene:function(){return fpSceneExport(R3);}});msg("저장할 그림을 골라 주세요 — ③ 블렌더는 15초쯤 걸립니다.");return;}
   download(c.toDataURL("image/jpeg",0.93),nm+".jpg");
   msg("3D 이미지를 "+c.width+"×"+c.height+" 크기로 저장했습니다.");
 };
@@ -43773,9 +43793,11 @@ window.fp2Png=function(){
     if(!c||_cvBlank(c))c=shot3d(2560);
     if(_cvBlank(c)){msg("3D 그림을 만들지 못했습니다 — 화면을 새로 고침(F5)한 뒤 다시 저장해 주세요.",true);return;}}
   /* ①·② 골라 받기(2026-12-09) — ①은 다듬은 값으로 한 번 더 찍는다(못 찍으면 위 그림 c) */
-  var one=null;try{if(window.fpPhotoShot&&window.fpTunedShot)one=fpTunedShot(function(){return window.fpPhotoShot({scene:R3.scene,R3:R3,sun:R3.sun,shot:function(){return shot3d(3840);},redraw:render3d});},render3d);}catch(e){one=null;}
+  var one=null;try{if(window.fpPhotoShot&&window.fpTunedShot)one=fpTunedShot(function(){return window.fpPhotoShot({scene:R3.scene,R3:R3,sun:R3.sun,noLine:true,shot:function(){return shot3d(3840);},redraw:render3d});},render3d);}catch(e){one=null;}
+  var mid=null;try{if(window.FP_MID)mid=fpGlow(fpTunedShot(function(){return window.fpPhotoShot({scene:R3.scene,R3:R3,sun:R3.sun,noLine:true,soft:FP_MID.soft,shot:function(){return shot3d(3840);},redraw:render3d});},render3d,FP_MID),FP_MID.glow);}catch(e){mid=null;}
+  if(mid&&_cvBlank(mid))mid=null;
   if(!one||_cvBlank(one))one=c;
-  if(window.fpPickSave){fpPickSave({base:nm,msg:msg,dl:download,one:one,scene:function(){return fpSceneExport(R3);}});msg("저장할 그림을 골라 주세요 — ②는 15초쯤 걸립니다.");return;}
+  if(window.fpPickSave){fpPickSave({base:nm,msg:msg,dl:download,one:one,mid:mid,scene:function(){return fpSceneExport(R3);}});msg("저장할 그림을 골라 주세요 — ③ 블렌더는 15초쯤 걸립니다.");return;}
   download(c.toDataURL("image/jpeg",0.93),nm+".jpg");
   msg("3D 이미지를 "+c.width+"×"+c.height+" 크기로 저장했습니다.");
 };
