@@ -9966,13 +9966,13 @@ function epAddRender(){
     +'<input id="epAddQty" inputmode="numeric" placeholder="수량" style="width:60px;padding:4px 6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;text-align:right;margin:0" onkeydown="if(event.key===\'Enter\')epAddItem()">'
     +'<button onclick="epAddItem()" style="padding:4px 12px;font-size:12.5px;font-weight:700;background:#7c3aed;color:#fff;border:none;border-radius:6px;cursor:pointer">＋ 추가</button>'
     +'<span id="epAddMsg" style="font-size:11.5px;color:#5b6675"></span></div>'
-    /* 📂 올리기·끌어다 놓기는 뺐다(2026-12-09 영업2팀) — 아난티 메일 첨부가 저절로 붙고, 손으로 올릴 땐 📄 거래명세서 → 🏨 아난티 발주 화면에서.
+    /* 📂 올리기·끌어다 놓기는 뺐다(2026-12-09 영업2팀) — 아난티 메일 첨부가 저절로 붙는다(손으로 올릴 땐 숨은 🏨 아난티 발주 화면 switchTab('ananti')).
        id="epAnDrop"은 epAnMailApply가 칸이 있는지 보는 표시라 남긴다 */
     +'<div id="epAnDrop" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;background:#f0f9ff;border:1px dashed #7dd3fc;border-radius:8px;padding:6px 8px;margin-top:6px">'
     +'<b style="font-size:12.5px;color:#0369a1">🏨 아난티 발주 같이 넣기</b>'
     +'<select id="epAnStore" title="메일 목록에서 손으로 넣을 때 매장 — 비워 두면 파일 이름·상호로 고릅니다" style="padding:4px 6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;width:auto;margin:0"><option value="">매장 자동(파일 이름)</option>'+anOpts+'</select>'
-    /* 매장별 아난티 양식 거래명세서(5단계)는 숨은 🏨 아난티 발주 화면에 있다(📦 발주 묶음 2026-12-08 뺌) — 그 화면으로 바로 */
-    +'<button onclick="switchTab(\'ananti\')" title="🏨 아난티 발주 화면 — 5단계에서 매장별 아난티 양식 엑셀·PDF 거래명세서" style="padding:4px 12px;font-size:12.5px;font-weight:700;background:#0369a1;color:#fff;border:none;border-radius:6px;cursor:pointer">📄 거래명세서</button>'
+    /* 매장별 아난티 양식 거래명세서 — 화면 이동 없이 창으로(epAnInvOpen, 2026-12-09) */
+    +'<button onclick="epAnInvOpen()" title="그날 온 아난티 발주 메일마다 매장 양식 거래명세서(수량 고치기·빼기 → 엑셀·PDF)" style="padding:4px 12px;font-size:12.5px;font-weight:700;background:#0369a1;color:#fff;border:none;border-radius:6px;cursor:pointer">📄 거래명세서</button>'
     +'<span id="epAnMsg" style="flex-basis:100%;font-size:11.5px;color:#5b6675">아난티 메일 첨부를 바코드로 매칭해 이 도매발주서·발주 메일에 같이 나갑니다 · 거래명세서는 📄 단추</span>'
     +'<div id="epAnMailBox" class="xl-off" style="flex-basis:100%;font-size:12px;background:#fff;border:1px solid #bae6fd;border-radius:6px;padding:5px 8px"></div></div>';
   sl.dataset.ready="1";
@@ -10026,7 +10026,7 @@ function epAnMerge(fn,opt){
   var noSku=add.filter(function(r){return r.noSku;}).length,qty=add.reduce(function(a,r){return a+(Number(r.qty)||0);},0);
   say("✔ "+(st.name||code)+" "+add.length+"줄 · "+qty+"개 붙임"+(replaced?" (같은 파일 "+replaced+"줄 바꿈)":"")
     +(noSku?" · ❗바코드 못 찾은 "+noSku+"줄은 빨간 줄(빼거나 아난티 발주 화면에서 코드를 넣고 다시 올리세요)":"")
-    +(warnRows.length?" · ⚠ 품목명·바코드 다른 "+warnRows.length+"줄은 주황 줄":"")+" · 거래명세서는 🏨 아난티 발주 화면 5단계",(noSku||warnRows.length)?"#b45309":"#047857");
+    +(warnRows.length?" · ⚠ 품목명·바코드 다른 "+warnRows.length+"줄은 주황 줄":"")+" · 거래명세서는 📄 단추",(noSku||warnRows.length)?"#b45309":"#047857");
   return {store:code,name:st.name||code,lines:add.length,qty:qty,noSku:noSku,warn:warnRows.length};
 }
 /* ── 🏨 아난티 발주 메일 자동 가져오기(2026-12-07 영업2팀 "백화점 도매 발주에서 아난티는 메일에서 자동으로 가져오세요") ──
@@ -10122,6 +10122,215 @@ function _epAnMailPaint(){
       +'<span style="color:'+col+';font-weight:700;white-space:nowrap">'+tag+'</span>'+btn+'</div>';
   });
   if(box.innerHTML!==h)box.innerHTML=h;
+}
+/* ── 📄 아난티 거래명세서 창(2026-12-09 영업2팀 "이동할 필요 없이 거래명세서 누르면 발주당일 아난티 매장별로 양식이 나오면 됩니다.
+   미출고가 있을 수 있으니 삭제나 수량 변경이 가능하게") ──
+   · 자료 = 그날 온 아난티 발주 메일 첨부(ws/anMail · ws/anMailFile, 팀 공유 — 발주 메일을 보낸 뒤에도 남는다). _epExtra는 보내면 비워지므로 쓰지 않는다.
+   · 첨부를 _anParse로 그 자리에서 읽고(동기) anRows·anMeta는 바로 되돌린다 — 숨은 🏨 아난티 발주 화면 표는 건드리지 않음.
+   · 메일(첨부) 하나 = 명세서 하나, 매장은 _anGuessStore → 제목·파일 이름, 못 찾으면 창에서 고른다.
+   · 수량 고치기·✕ 빼기·문서번호·공급율은 이 브라우저에 남긴다(localStorage anInvEdit) — 명세서에만 반영, 이미 보낸 도매발주서는 그대로.
+   · 엑셀·PDF는 원래 5단계 함수(_anBuildInvoiceXlsx)를 쓴다 — 만드는 동안만 anRows·anMeta·#anStore·#anDate·#anDocNo·#anRate를 이 명세서 값으로 바꿨다가 되돌린다.
+   · 창은 document.body에 붙인다(#page-auto2의 innerHTML 같은 글 건너뛰기·MutationObserver를 피함). 미리보기는 class="jv-paper"(색 바꾸기 제외). */
+var _anInv={day:"",list:[],busy:false,err:"",seq:0,run:false};
+function _anInvYmd(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function _anInvDayOf(v){
+  var m=/^(\d{4})[-.\/](\d{1,2})[-.\/](\d{1,2})$/.exec(String(v||"").trim());
+  if(m)return m[1]+"-"+m[2].padStart(2,"0")+"-"+m[3].padStart(2,"0");
+  var d=new Date(v);if(!isNaN(d))return _anInvYmd(d);
+  m=/(\d{4})[-.\/](\d{1,2})[-.\/](\d{1,2})/.exec(String(v||""));
+  return m?m[1]+"-"+m[2].padStart(2,"0")+"-"+m[3].padStart(2,"0"):"";
+}
+function _anInvEd(){try{var d=JSON.parse(localStorage.getItem("anInvEdit")||"{}");return d&&typeof d==="object"?d:{};}catch(e){return {};}}
+function _anInvEdSet(key,fn){
+  var d=_anInvEd(),o=d[key]||{q:{},del:{}};o.q=o.q||{};o.del=o.del||{};fn(o);o.at=new Date().toISOString();d[key]=o;
+  var ks=Object.keys(d);if(ks.length>60)ks.sort(function(a,b){return String((d[a]||{}).at).localeCompare(String((d[b]||{}).at));}).slice(0,ks.length-60).forEach(function(k){delete d[k];});
+  try{localStorage.setItem("anInvEdit",JSON.stringify(d));}catch(e){}
+}
+function _anInvState(it){
+  var E=_anInvEd()[it.key]||{},raw=String((it.meta&&it.meta.docNo)||"").trim();
+  return {store:E.store!=null?E.store:(it.store||""),docNo:E.docNo!=null?E.docNo:(/^\d+$/.test(raw)?String(parseInt(raw,10)+1):""),
+    rate:E.rate!=null?E.rate:((it.meta&&it.meta.rate)||0.7),q:E.q||{},del:E.del||{}};
+}
+function _anInvRows(it){
+  var S=_anInvState(it);
+  return (it.rows||[]).map(function(r,i){var o={};for(var k in r)o[k]=r[k];
+    if(S.q[i]!=null)o.qty=Number(S.q[i])||0;o.del=!!S.del[i];o.checked=!o.del&&o.qty>0;return o;});
+}
+/* 첨부 하나 읽기(동기) — anRows·anMeta는 읽은 뒤 바로 되돌린다 */
+function _anInvParse(m,f,b64){
+  var keep={rows:anRows,meta:anMeta},oa=window.alert,said="";
+  window.alert=function(t){said=String(t||"");};
+  try{
+    var bin=atob(b64),u=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+    var wb=XLSX.read(u,{type:"array"});
+    var rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:""});
+    if(!_anParse(rows,f.name))return {m:m,f:f,err:(said.split("\n")[0])||"발주서 형식을 못 읽음"};
+    var store=_anGuessStore()||_epAnGuessText((m.subject||"")+" "+f.name);
+    return {m:m,f:f,key:String(m.no)+"|"+String(f.k||f.name),store:store,meta:JSON.parse(JSON.stringify(anMeta)),rows:JSON.parse(JSON.stringify(anRows))};
+  }catch(e){return {m:m,f:f,err:e.message};}
+  finally{window.alert=oa;anRows=keep.rows;anMeta=keep.meta;}
+}
+function epAnInvOpen(){
+  var ov=document.getElementById("anInvPop");
+  if(!ov){
+    ov=document.createElement("div");ov.id="anInvPop";
+    ov.style.cssText="position:fixed;inset:0;z-index:9999;background:rgba(20,20,19,.45);overflow:auto;padding:20px 10px;box-sizing:border-box";
+    ov.addEventListener("click",function(e){if(e.target===ov)epAnInvClose();});
+    document.body.appendChild(ov);
+  }
+  ov.style.display="block";
+  if(!_anInv.day)_anInv.day=_anInvYmd(new Date());
+  _anInvLoad();
+}
+function epAnInvClose(){var ov=document.getElementById("anInvPop");if(ov)ov.style.display="none";}
+function anInvDay(v){_anInv.day=v||_anInvYmd(new Date());_anInvLoad();}
+function _anInvLoad(){
+  var day=_anInv.day,seq=++_anInv.seq;
+  var mails=_epAnMailList().filter(function(m){return m&&m.no&&_anInvDayOf(m.date)===day;});
+  var todo=[];mails.forEach(function(m){(m.files||[]).forEach(function(f){todo.push({m:m,f:f});});});
+  _anInv.list=[];_anInv.err="";_anInv.mailN=mails.length;
+  if(todo.length&&(typeof fbDB==="undefined"||!fbDB)){_anInv.err="팀 자료(Firebase)에 아직 연결되지 않았습니다 — 잠시 뒤 다시 열어 주세요";_anInvPaint();return;}
+  _anInv.busy=!!todo.length;_anInvPaint();
+  if(!todo.length)return;
+  Promise.all(todo.map(function(t){
+    if(t.f.big)return Promise.resolve({m:t.m,f:t.f,err:"파일이 커서 자동화 PC가 못 받음 — 메일에서 받아 🏨 아난티 발주 화면에 올리세요"});
+    return fbDB.ref("ws/anMailFile/"+t.f.k).once("value").then(function(snap){
+      var v=snap.val();if(typeof v==="string"){try{v=JSON.parse(v);}catch(e){v=null;}}
+      if(!v||!v.b64)return {m:t.m,f:t.f,err:"첨부를 못 읽음"};
+      return _anInvParse(t.m,t.f,v.b64);
+    }).catch(function(e){return {m:t.m,f:t.f,err:"첨부 받기 실패: "+(e&&e.message||e)};});
+  })).then(function(L){if(seq!==_anInv.seq)return;_anInv.busy=false;_anInv.list=L;_anInvPaint();});
+}
+function _anInvStoreOpts(sel){
+  return '<option value="">매장 고르기</option>'+(typeof ANANTI_STORES!=="undefined"?ANANTI_STORES:[]).map(function(st){
+    var o=(typeof _ordStoreByCode==="function")?_ordStoreByCode(st.code):null;
+    return '<option value="'+st.code+'"'+(st.code===sel?' selected':'')+'>'+st.code+' · '+_esc((o&&o.name)||st.code)+'</option>';}).join("");
+}
+function _anInvPaint(){
+  var ov=document.getElementById("anInvPop");if(!ov||ov.style.display==="none")return;
+  var E=_esc,L=_anInv.list;
+  var h='<div style="max-width:1080px;margin:0 auto;background:#fff;border-radius:12px;padding:14px 16px;box-shadow:0 10px 40px rgba(0,0,0,.25)">'
+    +'<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px">'
+    +'<b style="font-size:16px;color:#0369a1">📄 아난티 거래명세서</b>'
+    +'<span style="font-size:13px;color:#475569;font-weight:700">발주일</span>'
+    +'<input type="date" value="'+E(_anInv.day)+'" onchange="anInvDay(this.value)" style="padding:4px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;margin:0;width:auto">'
+    +'<button onclick="_anInvLoad()" style="padding:4px 10px;font-size:12.5px;border:1px solid #cbd5e1;background:#fff;border-radius:6px;cursor:pointer">🔄 다시 읽기</button>'
+    +'<button onclick="epAnInvClose()" style="margin-left:auto;padding:4px 12px;font-size:13px;font-weight:700;border:none;background:#141413;color:#fff;border-radius:6px;cursor:pointer">✕ 닫기</button></div>'
+    +'<div style="font-size:12.5px;color:#5b6675;margin-bottom:8px">그날 온 아난티 발주 메일마다 그 매장 양식으로 만듭니다. 품목명은 발주서에 적힌 그대로입니다. '
+    +'미출고는 <b>수량을 고치거나 ✕로 빼세요</b> — 명세서에만 반영되고 이미 보낸 도매발주서는 바뀌지 않습니다.</div>';
+  if(_anInv.err)h+='<div style="color:#b91c1c;font-weight:700">⚠ '+E(_anInv.err)+'</div>';
+  else if(_anInv.busy)h+='<div style="color:#b45309;font-weight:700">⏳ 메일 첨부를 읽는 중…</div>';
+  else if(!L.length)h+='<div style="color:#5b6675;padding:10px 0">'+E(_anInv.day)+'에 온 아난티 발주 메일이 없습니다'+(_anInv.mailN?' (엑셀 첨부 없음)':'')+' — 발주일을 바꿔 보세요. 메일 목록은 최근 '+((anMail&&anMail.days)||10)+'일치입니다.</div>';
+  L.forEach(function(it,i){
+    var m=it.m||{},head='<div style="font-size:12px;color:#5b6675;overflow-wrap:anywhere">'+E(_saipFmtAt(m.date))+' · '+E(m.subject||"")+' · 📎 '+E((it.f||{}).name||"")
+      +(m.cancel?' <b style="color:#b91c1c">🚫 취소요청 메일 있음</b>':'')+'</div>';
+    h+='<div style="border:1px solid #cbd5e1;border-radius:10px;padding:10px 12px;margin-top:10px">';
+    if(it.err){h+=head+'<div style="color:#c2410c;font-weight:700;margin-top:4px">⚠ '+E(it.err)+'</div></div>';return;}
+    var S=_anInvState(it),R=_anInvRows(it),rate=Number(S.rate)>1?Number(S.rate)/100:(Number(S.rate)||0.7);
+    var on=R.filter(function(r){return r.checked;});
+    var tq=on.reduce(function(a,r){return a+r.qty;},0),ts=on.reduce(function(a,r){return a+r.price*rate/1.1*r.qty;},0);
+    var o=S.store?_ordStoreByCode(S.store):null;
+    h+='<div style="display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center">'
+      +'<b style="font-size:15px;color:#141413">'+(S.store?E(S.store+" · "+((o&&o.name)||S.store)):'<span style="color:#b91c1c">매장을 못 찾음 — 골라 주세요</span>')+'</b>'
+      +'<select onchange="anInvSet('+i+',\'store\',this.value)" style="padding:3px 6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;width:auto;margin:0">'+_anInvStoreOpts(S.store)+'</select>'
+      +'<label style="font-size:12.5px;color:#475569;margin:0;display:inline-flex;gap:4px;align-items:center">문서번호<input value="'+E(S.docNo)+'" onchange="anInvSet('+i+',\'docNo\',this.value)" style="width:80px;padding:3px 6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;margin:0"></label>'
+      +'<label style="font-size:12.5px;color:#475569;margin:0;display:inline-flex;gap:4px;align-items:center">공급율<input value="'+E(String(S.rate))+'" onchange="anInvSet('+i+',\'rate\',this.value)" style="width:56px;padding:3px 6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;margin:0"></label>'
+      +'<span style="font-size:12.5px;color:#0369a1;font-weight:700">'+on.length+'줄 · '+tq.toLocaleString()+'개 · 공급가액 '+Math.round(ts).toLocaleString()+'원'+(R.length>on.length?' <span style="color:#b45309">(뺀 줄 '+(R.length-on.length)+')</span>':'')+'</span></div>'+head;
+    var th='border:1px solid #e2e8f0;background:#eef4f6;padding:4px 6px;font-size:12.5px;white-space:nowrap;color:#1b6e82',td='border:1px solid #e2e8f0;padding:3px 6px;font-size:12.5px';
+    h+='<div style="overflow-x:auto;margin-top:6px"><table style="border-collapse:collapse;width:100%"><thead><tr>'
+      +'<th style="'+th+'">품목명(발주서 그대로)</th><th style="'+th+'">바코드</th><th style="'+th+'">수량</th><th style="'+th+'">판매가</th><th style="'+th+'">공급가액</th><th style="'+th+'">빼기</th></tr></thead><tbody>';
+    R.forEach(function(r,j){
+      var dim=!r.checked,ch=S.q[j]!=null&&Number(S.q[j])!==Number(it.rows[j].qty);
+      h+='<tr style="'+(dim?'background:#f8fafc;color:#5b6675':(!r.price?'background:#fef2f2':''))+'">'
+        +'<td style="'+td+(dim?';text-decoration:line-through':'')+';min-width:180px">'+E(r.inv||r.itemName)+(r.matched?'':' <span style="color:#b91c1c;font-size:11.5px">(바코드 못 찾음)</span>')+'</td>'
+        +'<td style="'+td+';white-space:nowrap;color:#5b6675">'+E(r.barcode||"")+'</td>'
+        +'<td style="'+td+';padding:1px 3px;width:70px"><input inputmode="numeric" value="'+r.qty+'" onchange="anInvQty('+i+','+j+',this.value)" '+(r.del?'disabled ':'')+'style="width:60px;box-sizing:border-box;text-align:right;padding:3px 5px;border:1px solid '+(ch?'#b45309':'#cbd5e1')+';border-radius:5px;font-size:12.5px;margin:0'+(ch?';font-weight:700':'')+'" title="원래 '+it.rows[j].qty+'개"></td>'
+        +'<td style="'+td+';text-align:right'+(r.price?'':';color:#b91c1c;font-weight:700')+'">'+(r.price||0).toLocaleString()+'</td>'
+        +'<td style="'+td+';text-align:right">'+(r.checked?Math.round(r.price*rate/1.1*r.qty).toLocaleString():'-')+'</td>'
+        +'<td style="'+td+';text-align:center"><button onclick="anInvDel('+i+','+j+','+(r.del?0:1)+')" style="padding:2px 8px;font-size:12px;border:1px solid #cbd5e1;background:#fff;border-radius:5px;cursor:pointer">'+(r.del?'↺ 되살리기':'✕')+'</button></td></tr>';
+    });
+    h+='</tbody></table></div>'
+      +'<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;align-items:center">'
+      +'<button onclick="anInvXlsx('+i+')" style="padding:5px 14px;font-size:13px;font-weight:700;border:none;background:#0369a1;color:#fff;border-radius:6px;cursor:pointer">📥 엑셀 명세서</button>'
+      +'<button onclick="anInvPdf('+i+')" style="padding:5px 14px;font-size:13px;font-weight:700;border:none;background:#0369a1;color:#fff;border-radius:6px;cursor:pointer">📄 PDF 명세서</button>'
+      +'<button onclick="anInvPreview('+i+')" style="padding:5px 12px;font-size:13px;border:1px solid #cbd5e1;background:#fff;border-radius:6px;cursor:pointer">👁 미리보기</button>'
+      +'<span id="anInvMsg_'+i+'" style="font-size:12px;color:#5b6675"></span></div>'
+      +'<div id="anInvPv_'+i+'" style="margin-top:8px"></div></div>';
+  });
+  h+='</div>';
+  ov.innerHTML=h;
+}
+function anInvSet(i,k,v){var it=_anInv.list[i];if(!it||!it.key)return;_anInvEdSet(it.key,function(o){o[k]=String(v==null?"":v).trim();});_anInvPaint();}
+function anInvQty(i,j,v){var it=_anInv.list[i];if(!it||!it.key)return;var n=parseInt(String(v).replace(/[^0-9]/g,""),10);if(!(n>=0))n=0;
+  _anInvEdSet(it.key,function(o){if(n===Number(it.rows[j].qty))delete o.q[j];else o.q[j]=n;});_anInvPaint();}
+function anInvDel(i,j,on){var it=_anInv.list[i];if(!it||!it.key)return;_anInvEdSet(it.key,function(o){if(on)o.del[j]=1;else delete o.del[j];});_anInvPaint();}
+/* 이 명세서 값으로 잠깐 바꿔 원래 5단계 함수를 부른다 — 끝나면 숨은 🏨 아난티 발주 화면 값을 그대로 되돌림 */
+async function _anInvRun(it,fn){
+  if(_anInv.run)throw new Error("다른 명세서를 만드는 중입니다 — 잠시 뒤 다시 눌러 주세요");
+  if(_epAnMailBusy)throw new Error("메일 발주를 붙이는 중입니다 — 잠시 뒤 다시 눌러 주세요");
+  var S=_anInvState(it);if(!S.store)throw new Error("매장을 먼저 골라 주세요");
+  var rows=_anInvRows(it).filter(function(r){return r.checked;});
+  if(!rows.length)throw new Error("명세서에 넣을 상품이 없습니다(모두 뺐거나 수량 0)");
+  var g=function(id){return document.getElementById(id);},sel=g("anStore"),dt=g("anDate"),dn=g("anDocNo"),rt=g("anRate");
+  if(!sel||!dt||!dn||!rt)throw new Error("아난티 발주 화면을 찾지 못했습니다");
+  var keep={rows:anRows,meta:anMeta,opts:sel.innerHTML,store:sel.value,date:dt.value,doc:dn.value,rate:rt.value};
+  _anInv.run=true;_epAnMailBusy=true;
+  try{
+    sel.innerHTML=_anInvStoreOpts(S.store);sel.value=S.store;
+    if(sel.value!==S.store)throw new Error("매장 칸을 못 맞춤("+S.store+")");
+    dt.value=_anInv.day;dn.value=S.docNo;rt.value=String(S.rate);
+    anRows=rows;anMeta=JSON.parse(JSON.stringify(it.meta||{}));
+    return await fn();
+  }finally{
+    anRows=keep.rows;anMeta=keep.meta;sel.innerHTML=keep.opts;sel.value=keep.store;dt.value=keep.date;dn.value=keep.doc;rt.value=keep.rate;
+    _anInv.run=false;_epAnMailBusy=false;
+  }
+}
+function _anInvBuild(it){
+  return _anInvRun(it,async function(){
+    var base=_anInvoiceFileBase(_anDateParts()),code=(document.getElementById("anStore")||{}).value;
+    var bytes=await _anBuildInvoiceXlsx();
+    return {bytes:bytes,base:base,code:code};
+  });
+}
+function _anInvSay(i,t,c){var el=document.getElementById("anInvMsg_"+i);if(el){el.style.color=c||"#5b6675";el.textContent=t;}}
+async function anInvXlsx(i){
+  var it=_anInv.list[i];if(!it)return;
+  try{
+    var o=await _anInvBuild(it);
+    var a=document.createElement("a");a.href=URL.createObjectURL(new Blob([o.bytes],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
+    a.download=o.base+".xlsx";document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},1000);
+    _anInvSay(i,"✔ "+a.download,"#047857");
+  }catch(e){alert("거래명세서 만들기 오류: "+e.message);}
+}
+async function anInvPreview(i){
+  var it=_anInv.list[i],box=document.getElementById("anInvPv_"+i);if(!it||!box)return null;
+  try{
+    var o=await _anInvBuild(it);
+    var inner=await _xlsxToHtml(o.bytes,(AN_TPLS[o.code]||{}).maxCol||0);
+    box.innerHTML='<div style="overflow:auto;max-width:100%;border:1px solid #e2e8f0;border-radius:8px"><div id="anInvSheet_'+i+'" class="jv-paper" style="display:inline-block;background:#fff;padding:14px">'+inner+'</div></div>';
+    return o;
+  }catch(e){box.innerHTML='<div style="color:#b45309;font-weight:700">미리보기를 만들지 못했습니다 — '+_esc(e.message)+'</div>';return null;}
+}
+async function anInvPdf(i){
+  if(typeof html2canvas==="undefined"||!window.jspdf){alert("PDF 라이브러리를 못 불러왔습니다.\n새로고침 후 다시 해 주세요.");return;}
+  var o=await anInvPreview(i);if(!o)return;
+  var el=document.getElementById("anInvSheet_"+i);if(!el)return;
+  _anInvSay(i,"PDF 만드는 중…");
+  html2canvas(el,{scale:2,backgroundColor:"#ffffff",useCORS:true}).then(function(canvas){
+    var pdf=new window.jspdf.jsPDF({orientation:"portrait",unit:"mm",format:"a4"});
+    var pw=pdf.internal.pageSize.getWidth(),ph=pdf.internal.pageSize.getHeight(),mg=6,w=pw-mg*2,hh=canvas.height*w/canvas.width;
+    if(hh<=ph-mg*2)pdf.addImage(canvas.toDataURL("image/jpeg",0.95),"JPEG",mg,mg,w,hh);
+    else{
+      var pageH=Math.floor((ph-mg*2)*canvas.width/w),y=0,first=true;
+      while(y<canvas.height){
+        var sh=Math.min(pageH,canvas.height-y),c2=document.createElement("canvas");c2.width=canvas.width;c2.height=sh;
+        c2.getContext("2d").drawImage(canvas,0,y,canvas.width,sh,0,0,canvas.width,sh);
+        if(!first)pdf.addPage();pdf.addImage(c2.toDataURL("image/jpeg",0.95),"JPEG",mg,mg,w,sh*w/canvas.width);first=false;y+=sh;
+      }
+    }
+    pdf.save(o.base+".pdf");_anInvSay(i,"✔ "+o.base+".pdf","#047857");
+  }).catch(function(e){alert("PDF 만들기 오류: "+e.message);});
 }
 /* 아난티 메일 줄이 발주 메일로 나갔으면 팀 공유에 남긴다(보낸 브라우저에서, 줄을 비우기 직전) */
 function _epAnMailMarkUsed(){
