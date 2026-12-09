@@ -11469,7 +11469,14 @@ function _a2TileSt(k,b,esc){
   if(k!=="bad"&&b.p>=100)return '<div style="margin-top:4px;font-size:13px;font-weight:800;color:#166534;font-variant-numeric:tabular-nums"'+(t?' title="'+_escX(t)+'"':'')+'>'+pc+'%</div>';
   return '<div style="margin-top:4px;font-size:12px;font-weight:700;color:'+c+'">'+ic+' <span style="font-variant-numeric:tabular-nums">'+pc+'%</span> · '+(esc?_escX(t):t)+'</div>';
 }
-var _a2DupOpen={};   /* [↓ 자세히]로 펼친 숨은 줄 — 다시 그려도 보이게 */
+var _a2DupOpen={};
+/* 단계 칸 누르면 아래 자세한 줄 열기·닫기(2026-12-09 영업2팀 "4번 시트정리 누르면 보이면") — 칸 안 단추를 누른 것은 그 단추만 */
+function _a2TileOpen(ev,t){
+  if(ev&&ev.target&&ev.target.closest&&ev.target.closest("button,a,input,select,label"))return;
+  var r=document.getElementById(t.getAttribute("data-a2row"));if(!r)return;
+  if(r.style.display==="none"){_a2DupOpen[r.id]=1;r.style.display="";r.scrollIntoView({behavior:"smooth",block:"nearest"});r.style.outline="3px solid #f59e0b";setTimeout(function(){r.style.outline="";},1400);}
+  else{delete _a2DupOpen[r.id];r.style.display="none";}
+}   /* [↓ 자세히]로 펼친 숨은 줄 — 다시 그려도 보이게 */
 function _a2StepTiles(box){
   if(!box||box.querySelector(":scope > .cc-steps"))return;
   var rows=[].filter.call(box.children,function(el){return el.hasAttribute&&el.hasAttribute("data-a2st")&&!el.classList.contains("cc-step");});
@@ -11494,18 +11501,20 @@ function _a2StepTiles(box){
     /* 단계 칸과 같은 내용이면 아래 자세한 줄은 숨긴다(2026-12-08 영업2팀 "단계별에 있는 내용이라 빼주세요 · 모든 등록건에 중복이면 빼기") —
        표·입력칸·펼침·링크가 없고, 단추가 없거나 단계 칸에 복사한 단추 하나뿐인 줄. [↓ 자세히]를 누르면 다시 보인다(_a2DupOpen) */
     if(body&&!_a2DupOpen[id]){var ex=[].filter.call(body.querySelectorAll("button,a,table,input,select,textarea,details"),function(z){return z!==btn;});
-      if(!ex.length){el.style.display="none";el.setAttribute("data-a2dup","1");}}
+      if(!ex.length){el.style.display="none";el.setAttribute("data-a2dup","1");}
+      /* 끝난 단계(✅·➖) 줄도 숨긴다 — 단계 칸을 누르면 보인다(2026-12-09 영업2팀 "계속 보일필요없이 4번 시트정리 누르면 보이면") · 입력칸이 있는 줄(고치는 표)은 그대로 */
+      else if((st==="ok"||st==="skip")&&!body.querySelector("input,select,textarea")){el.style.display="none";el.setAttribute("data-a2dup","1");}}
     /* 칸 위에 같은 일을 하는 단추가 이미 보이면 단계 칸에는 넣지 않는다(2026-12-09 영업2팀 "누르는 버튼이 2개 · 위쪽 단추만 보이게" — 코스트코 반품 [12/8 세매 반품 등록]과 ③ [✅ 승인 — …]) */
     if(btn){var oc=btn.getAttribute("onclick")||"";if(oc&&[].some.call(box.querySelectorAll("button"),function(x){return x!==btn&&!rows.some(function(r){return r.contains(x);})&&!x.disabled&&(x.getAttribute("onclick")||"").replace(/^event\.stopPropagation\(\);/,"")===oc;}))btn=null;}
     if(btn){var bc=btn.cloneNode(true),bt=String(bc.textContent||"").replace(/\s+/g," ").trim();if(bt.length>22){bc.title=bt;bc.textContent=bt.replace(/\s*\(.*$/,"").slice(0,22)+(/\(/.test(bt)?"":"…");}btn=bc;}   /* 단추 글도 짧게 — 전체는 마우스 올리면 */
     var u=(btn?btn.outerHTML.replace(/\sid="[^"]*"/,""):"");   /* [↓ 자세히] 단추는 뺐다(2026-12-09 영업2팀 "의미없습니다 · 모든 등록에서 삭제") */
-    return {n:n,t:e(ttl),k:k,a:st,s:e((function(m){return tx.length>m?tx.slice(0,m)+"…":tx;})(st==="run"?80:34)),b:b,u:u};
+    return {id:id,n:n,t:e(ttl),k:k,a:st,s:e((function(m){return tx.length>m?tx.slice(0,m)+"…":tx;})(st==="run"?80:34)),b:b,u:u};
   });
   var cols=L.length<=4?'repeat('+L.length+',minmax(0,1fr))':'repeat(auto-fit,minmax(140px,1fr))';
   /* 칸 모양은 홈쇼핑 _whsTiles와 같게(그 함수는 홈쇼핑 칸 전용이라 따로 둔다). 번호는 data-n(::before)이라 글자로 읽히지 않는다 — 상황판에 '1반품…'으로 붙지 않게 */
   var h='<div class="cc-steps" style="grid-template-columns:'+cols+';margin:6px 0 2px">'+L.map(function(o){
     var b=o.b,r=b.p>0&&b.p<100,c=o.k==="bad"?"#dc2626":b.p>=100?"#16a34a":r?"repeating-linear-gradient(45deg,#f59e0b 0 8px,#fbbf24 8px 16px)":"#cbd5e1";
-    return '<div class="cc-step cc-step-'+o.k+'" data-a2st="'+o.a+'" data-a2t="'+o.n+' '+o.t+'"><div class="cc-step-h"><span class="cc-step-n" data-n="'+(("①②③④⑤⑥⑦⑧⑨".indexOf(o.n)+1)||"")+'"></span>'+o.t
+    return '<div class="cc-step cc-step-'+o.k+'" data-a2st="'+o.a+'" data-a2t="'+o.n+' '+o.t+'" data-a2row="'+o.id+'" onclick="_a2TileOpen(event,this)" title="누르면 아래 자세한 줄을 열고 닫습니다" style="cursor:pointer"><div class="cc-step-h"><span class="cc-step-n" data-n="'+(("①②③④⑤⑥⑦⑧⑨".indexOf(o.n)+1)||"")+'"></span>'+o.t
       +(o.k==="done"?' <span class="cc-step-ok">완료</span>':o.k==="on"?' <span class="cc-step-now">지금</span>':o.k==="bad"?' <span class="cc-step-ok" style="background:#dc2626">멈춤</span>':'')+'</div>'
       +'<div class="cc-step-s">'+o.s+'</div>'
       +_a2TileSt(o.k,b)   /* 진행 바 대신 글(2026-12-09) */
