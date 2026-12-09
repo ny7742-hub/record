@@ -836,6 +836,7 @@ label{font-size:14px!important}
   <!-- 📦 발주 묶음(발주서 변환·수기발주·아난티·트래블메이트·CX팀)은 2026-12-08 영업2팀 "발주탭 삭제" — 버튼은 아래 #tabRemoved로(switchTab·AUTO 탭이 그대로 씀, 화면 코드 남김) -->
   <button class="tab-btn" id="tab-invcount" onclick="switchTab('invcount')">📦 송장건수</button><!-- 2026-12-03 영업2팀 "등록탭 삭제 · 송장건수는 따로 탭" -->
   <button class="tab-btn" id="tab-wkmtg" onclick="switchTab('wkmtg')">🗓️ 주간회의</button>
+  <button class="tab-btn" id="tab-teamcal" onclick="switchTab('teamcal')">📆 캘린더</button><!-- 2026-12-09 영업2팀 공유캘린더 시트 ↔ 자비스 -->
   <button class="tab-btn" id="tab-popup" onclick="switchTab('popup')">🏪 팝업</button>
   <button class="tab-btn" id="tab-lossreport" onclick="switchTab('lossreport')">🧾 로스 품의서</button>
   <div class="tab-drop" id="tabDropFloor">
@@ -1395,6 +1396,7 @@ label{font-size:14px!important}
 </div><!-- /page-meeting -->
 
 <!-- ===== 주간회의 페이지 (2026-11-02 영업2팀) — 세일즈 매니지먼트 영업2팀 매출 + 공유캘린더 업무 · docs/meeting.md ===== -->
+<div id="page-teamcal" style="display:none"><div class="main" id="tcBody" style="max-width:1400px"></div></div><!-- 📆 캘린더(2026-12-09) — docs/calendar.md -->
 <div id="page-wkmtg" style="display:none">
 <div class="main" id="wkmBody"></div>
 </div><!-- /page-wkmtg -->
@@ -14297,6 +14299,9 @@ function switchTab(tab){
   document.getElementById("page-wkmtg").style.display=tab==="wkmtg"?"block":"none";
   document.getElementById("tab-wkmtg").classList.toggle("active",tab==="wkmtg");
   if(tab==="wkmtg")renderWkMtg();
+  document.getElementById("page-teamcal").style.display=tab==="teamcal"?"block":"none";
+  document.getElementById("tab-teamcal").classList.toggle("active",tab==="teamcal");
+  if(tab==="teamcal")renderTeamCal();
   document.getElementById("page-dept").style.display=tab==="dept"?"block":"none";
   document.getElementById("page-daily").style.display=tab==="daily"?"block":"none";
   document.getElementById("page-costco").style.display=tab==="costco"?"block":"none";
@@ -43743,6 +43748,207 @@ window.cppExcel=function(){
 window.renderCcProp=function(){listen();listenImg();cppRender();};
 })();
 </script>
+<script>
+/* ══ 📆 캘린더 탭(2026-12-09 영업2팀 "캘린더 자비스에 탭 만들어서 반영 · 자비스에서 기재하면 시트에도") — docs/calendar.md ══
+   읽기 = 영업2팀 공유캘린더 시트(링크 공개) CSV — 주간회의 탭 loadCal과 같은 시트·같은 모양(달 머리 → 날짜 줄 → 할 일 줄: 체크칸 B·D…N, 글 C·E…O, TO-DO R).
+   쓰기 = 팀 공유 ws/calReq/{id} {state:'요청', act:'set'|'add'|'del', date, slot(그 날 몇 번째 할 일 줄), expect(내가 본 글), t?, c?, by, at}
+     → 자동화 PC saip-watch(cal-sheet.mjs)가 시트 웹 앱(cal-sheet.gs, 열쇠는 그 PC에만)으로 쓴다. 시트 글이 expect와 다르면(그 사이 시트에서 고침) 쓰지 않고 '실패'.
+   끝난 요청이 오면 CSV를 다시 읽는다. 쓰는 중인 칸은 화면에 먼저 보여 준다(⏳). 새 달 만들기·줄 넣기는 시트에서. */
+(function(){
+var ID="13XVEK2GNDjNfddaMcRfwpuwlyh0gyynha-yGI9xqNCc",GID="1131579574";
+var URL_EDIT="https://docs.google.com/spreadsheets/d/"+ID+"/edit#gid="+GID;
+var T={st:"idle",err:"",cal:null,at:0,ym:"",reqs:{},watch:null,listening:false,edit:null,seen:null,reloadT:0};
+window._tcState=T;
+function p2(n){return String(n).padStart(2,"0");}
+function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
+function cs(v){return String(v==null?"":v).replace(/\r\n?/g,"\n").trim();}
+function today(){var d=new Date();return d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate());}
+function authOk(){return typeof _authState==="undefined"||_authState==="member"||_authState==="open";}
+
+/* 시트 → {days:{'2026-12-09':[{t,c}…(할 일 줄 순서 = slot)]}, todo:{'2026-12':[…]}, months:['2026-12',…]} — cal-sheet.gs cells_와 같은 규칙 */
+function parse(rows){
+  var days={},todo={},months=[],Y=0,M=0,cur=null,mx=0;
+  rows.forEach(function(r){
+    var c1=cs(r[1]),c2=cs(r[2]);
+    if(/^\d{4}$/.test(c1)&&/^\d{1,2}$/.test(c2)){Y=+c1;M=+c2;cur=null;mx=0;months.push(Y+"-"+p2(M));return;}
+    if(!Y||c1.toUpperCase()==="SUN")return;
+    var isItem=false,isDay=false,dd=[];
+    for(var w=0;w<7;w++){var v=cs(r[1+2*w]).toUpperCase();if(v==="TRUE"||v==="FALSE")isItem=true;else if(/^\d{1,2}$/.test(v)){isDay=true;dd[w]=+v;}}
+    var td=cs(r[17]);if(td){var mk=Y+"-"+p2(M);(todo[mk]=todo[mk]||[]).push(td);}
+    if(isDay&&!isItem){cur=[];/* 달 앞뒤에 끼어 있는 지난달·다음 달 날짜는 뺀다(첫 주의 8 이상 · 22일 뒤의 7 이하) — cal-sheet.gs와 같은 규칙 */for(var w0=0;w0<7;w0++)if(dd[w0]&&((!mx&&dd[w0]>7)||(mx>=22&&dd[w0]<=7)))dd[w0]=0;for(var w3=0;w3<7;w3++)if(dd[w3]>mx)mx=dd[w3];for(var w1=0;w1<7;w1++)if(dd[w1]){var k=Y+"-"+p2(M)+"-"+p2(dd[w1]);cur[w1]=k;days[k]=days[k]||[];}return;}
+    if(!isItem||!cur)return;
+    for(var w2=0;w2<7;w2++)if(cur[w2])days[cur[w2]].push({t:cs(r[2+2*w2]),c:cs(r[1+2*w2]).toUpperCase()==="TRUE"});
+  });
+  months.sort();
+  return {days:days,todo:todo,months:months};
+}
+function load(){
+  if(T.st==="load")return;T.st="load";T.err="";render();
+  fetch("https://docs.google.com/spreadsheets/d/"+ID+"/export?format=csv&gid="+GID+"&_="+Date.now(),{cache:"no-store"})
+    .then(function(r){if(!r.ok)throw new Error("공유캘린더 응답 "+r.status);return r.text();})
+    .then(function(t){
+      if(/^\s*<(!doctype|html)/i.test(t))throw new Error("공유캘린더를 읽을 수 없습니다 — 시트 공유 설정(링크가 있는 사용자 보기)을 확인하세요");
+      var wb=XLSX.read(t,{type:"string",raw:true});
+      var rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:"",raw:true});
+      T.cal=parse(rows);T.at=Date.now();T.st="ok";
+      if(!T.ym||T.cal.months.indexOf(T.ym)<0){var m=today().slice(0,7);T.ym=T.cal.months.indexOf(m)>=0?m:(T.cal.months[T.cal.months.length-1]||m);}
+      render();
+    }).catch(function(e){T.st="err";T.err=String(e&&e.message||e);render();});
+}
+function reloadSoon(ms){clearTimeout(T.reloadT);T.reloadT=setTimeout(function(){T.st=T.st==="load"?"ok":T.st;load();},ms||1500);}
+
+/* 쓰는 중·방금 끝난 요청을 화면에 먼저 반영(CSV가 몇 초 늦게 바뀌어도 되돌아가 보이지 않게) */
+function reqList(){return Object.keys(T.reqs||{}).map(function(k){var q=T.reqs[k];if(q&&typeof q==="object")q.id=q.id||k;return q;}).filter(function(q){return q&&q.date;}).sort(function(a,b){return String(a.at).localeCompare(String(b.at));});}
+function live(q){return q.state==="요청"||q.state==="처리중"||(q.state==="완료"&&Date.parse(q.doneAt||0)>T.at-10000);}
+function dayView(d){
+  var src=(T.cal&&T.cal.days[d])||null;if(!src)return null;
+  var L=src.map(function(x,i){return {t:x.t,c:x.c,s:i};});
+  reqList().forEach(function(q){
+    if(q.date!==d||!live(q))return;
+    var pend=q.state!=="완료";
+    if(q.act==="add"){
+      if(!pend&&q.slot!=null&&L[q.slot]){L[q.slot].t=q.t;L[q.slot].c=false;}
+      else if(pend)L.push({t:q.t,c:false,s:null,pend:true});
+      return;
+    }
+    var it=L[q.slot];if(!it)return;
+    if(q.act==="del"){it.t="";it.c=false;}
+    else{if(q.t!=null)it.t=q.t;if(q.c!=null)it.c=!!q.c;}
+    if(pend)it.pend=true;
+  });
+  return L;
+}
+function send(o){
+  if(!authOk()||typeof fbDB==="undefined"){alert("자비스에 로그인(승인된 계정)해야 캘린더에 쓸 수 있습니다");return;}
+  o.state="요청";o.by=typeof _saipMe==="function"?_saipMe():"";o.at=new Date().toISOString();
+  var ref=fbDB.ref("ws/calReq").push();o.id=ref.key;T.reqs[ref.key]=o;render();
+  ref.set(o).catch(function(e){delete T.reqs[ref.key];alert("저장 실패 — "+(e&&e.message||e));render();});
+}
+function listen(){
+  if(T.listening||typeof fbDB==="undefined")return;T.listening=true;
+  fbDB.ref("ws/calReq").on("value",function(snap){
+    T.reqs=snap.val()||{};
+    var fin=false,first=T.seen===null;T.seen=T.seen||{};
+    reqList().forEach(function(q){if((q.state==="완료"||q.state==="실패")&&!T.seen[q.id]){T.seen[q.id]=1;if(!first)fin=true;}});
+    if(fin){reloadSoon(1500);setTimeout(function(){load();},9000);}
+    render();
+  });
+  fbDB.ref("ws/calWatch").on("value",function(snap){T.watch=snap.val()||null;render();});
+}
+
+/* ── 고치기 ── */
+window.tcGo=function(n){
+  if(n===0){T.ym=today().slice(0,7);}
+  else{var y=+T.ym.slice(0,4),m=+T.ym.slice(5,7)+n;if(m<1){m=12;y--;}if(m>12){m=1;y++;}T.ym=y+"-"+p2(m);}
+  render();
+};
+window.tcReload=function(){load();};
+window.tcCheck=function(d,s,el){var L=dayView(d),it=L&&L[s];if(!it)return;send({act:"set",date:d,slot:s,expect:it.t,c:!!el.checked});};
+window.tcEditStart=function(d,s){var L=dayView(d),it=L&&L[s];if(!it||it.s==null)return;T.edit={d:d,s:s};render();
+  var el=document.getElementById("tcEdIn");if(el){el.focus();el.setSelectionRange(el.value.length,el.value.length);}};
+window.tcEditKey=function(e,el){
+  if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();el.blur();}
+  else if(e.key==="Escape"){e.preventDefault();T.edit=null;el.blur();render();}
+};
+window.tcEditDone=function(el){
+  var E=T.edit;if(!E)return;T.edit=null;
+  var L=dayView(E.d),it=L&&L[E.s];if(!it){render();return;}
+  var v=cs(el.value);
+  if(v===it.t){render();return;}
+  if(!v){if(confirm("이 일정을 지울까요?\n"+it.t))send({act:"del",date:E.d,slot:E.s,expect:it.t});else render();return;}
+  send({act:"set",date:E.d,slot:E.s,expect:it.t,t:v});
+};
+window.tcDel=function(d,s){var L=dayView(d),it=L&&L[s];if(!it||!it.t)return;if(!confirm(d.slice(5).replace("-","/")+" 일정을 지울까요?\n"+it.t))return;send({act:"del",date:d,slot:s,expect:it.t});};
+window.tcAddKey=function(e,el,d){if(e.key==="Enter"&&!e.isComposing){e.preventDefault();var v=cs(el.value);if(!v)return;el.value="";T.keepAdd=d;send({act:"add",date:d,t:v});}};
+window.tcFailDel=function(id){if(typeof fbDB!=="undefined")fbDB.ref("ws/calReq/"+id).remove();};
+
+/* ── 그리기 ── */
+function render(){
+  var box=document.getElementById("tcBody");if(!box||document.getElementById("page-teamcal").style.display==="none")return;
+  var ae=document.activeElement,keep=null;
+  if(ae&&box.contains(ae)&&ae.dataset&&ae.dataset.tck){
+    if(ae.id==="tcEdIn")return;                         /* 고치는 중에는 다시 그리지 않는다 */
+    keep={k:ae.dataset.tck,v:ae.value,s:ae.selectionStart};
+  }
+  if(T.keepAdd){keep={k:"add"+T.keepAdd,v:"",s:0};T.keepAdd=null;}
+  var y=+T.ym.slice(0,4)||new Date().getFullYear(),m=+T.ym.slice(5,7)||new Date().getMonth()+1,ym=y+"-"+p2(m),inSheet=T.cal&&T.cal.months.indexOf(ym)>=0;
+  var W=T.watch,wOk=W&&W.at&&Date.now()-Date.parse(W.at)<3*60*1000;
+  var R=reqList(),pend=R.filter(function(q){return q.state==="요청"||q.state==="처리중";}),fail=R.filter(function(q){return q.state==="실패";});
+  var st=!W?"⏳ 시트 쓰기 연결 전 — 자비스에서 고친 내용은 쌓아 두었다가 연결되면 시트에 씁니다"
+    :!wOk?"⚠ 자동화 PC 신호 없음 — 켜지면 쌓인 내용을 시트에 씁니다"
+    :!W.ready?"⏳ 시트 웹 앱 설정 전(cal-sheet.json) — 고친 내용은 쌓아 두었다가 연결되면 시트에 씁니다"
+    :"✅ 시트 쓰기 연결됨";
+  var h='<div class="card" style="margin-bottom:12px;padding:12px 16px">'
+    +'<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">'
+    +'<b style="font-size:16px">📆 영업2팀 캘린더</b>'
+    +'<button class="bs" onclick="tcGo(-1)">◀</button><b style="font-size:15px;min-width:92px;text-align:center">'+y+'년 '+m+'월</b><button class="bs" onclick="tcGo(1)">▶</button>'
+    +'<button class="bs" onclick="tcGo(0)">오늘</button>'
+    +'<button class="bs" onclick="tcReload()">🔄 새로 불러오기</button>'
+    +'<a class="bs" style="text-decoration:none" href="'+URL_EDIT+'" target="_blank" rel="noopener">↗ 시트 열기</a>'
+    +'<span style="margin-left:auto;font-size:12px;color:#5b6675">'+(T.st==="load"?"불러오는 중… ":T.at?"불러온 시각 "+new Date(T.at).toTimeString().slice(0,5)+" · ":"")+esc(st)+(pend.length?" · ⏳ 시트에 쓰는 중 "+pend.length+"건":"")+'</span>'
+    +'</div>'
+    +'<div style="font-size:12px;color:#5b6675;margin-top:6px">글을 누르면 고치기(Enter 저장 · Esc 취소 · 다 지우면 삭제) · 체크칸 = 완료 · 날짜 칸 아래 「+ 추가」에 쓰고 Enter. 시트에서 고친 내용은 「새로 불러오기」로 반영됩니다.</div>'
+    +(T.st==="err"?'<div style="color:#dc2626;font-size:13px;margin-top:6px">❌ '+esc(T.err)+'</div>':'')
+    +fail.map(function(q){return '<div style="color:#dc2626;font-size:12.5px;margin-top:6px">❌ '+esc(q.date.slice(5).replace("-","/"))+' '+esc(q.act==="add"?"추가":q.act==="del"?"삭제":"고치기")+' 「'+esc(q.t!=null?q.t:q.expect||"")+'」 시트에 못 씀 — '+esc(q.msg||"")+' <button class="bs" style="padding:1px 8px;font-size:11px" onclick="tcFailDel(\''+esc(q.id)+'\')">닫기</button></div>';}).join("")
+    +'</div>';
+  if(!T.cal){h+='<div class="card" style="padding:20px;color:#5b6675">'+(T.st==="err"?"":"공유캘린더 불러오는 중…")+'</div>';box.innerHTML=h;return;}
+  if(!inSheet)h+='<div class="card" style="padding:10px 16px;margin-bottom:10px;color:#b45309;font-size:13px">이 달('+y+'년 '+m+'월)은 시트에 아직 없습니다 — 시트에 달을 먼저 만들어야 자비스에서 쓸 수 있습니다.</div>';
+  var td=today(),first=new Date(y,m-1,1).getDay(),last=new Date(y,m,0).getDate();
+  h+='<div id="tcGrid">';
+  "일월화수목금토".split("").forEach(function(w,i){h+='<div class="tc-wd'+(i===0?' tc-sun':i===6?' tc-sat':'')+'">'+w+'</div>';});
+  for(var b=0;b<first;b++)h+='<div class="tc-blank"></div>';
+  for(var dn=1;dn<=last;dn++){
+    var d=ym+"-"+p2(dn),wd=(first+dn-1)%7,L=dayView(d);
+    h+='<div class="tc-day'+(d===td?' tc-today':'')+'"><div class="tc-dn'+(wd===0?' tc-sun':wd===6?' tc-sat':'')+'">'+dn+'<span class="tc-dw">('+"일월화수목금토".charAt(wd)+')</span></div>';
+    (L||[]).forEach(function(it,i){
+      if(!it.t)return;
+      var ed=T.edit&&T.edit.d===d&&T.edit.s===i;
+      h+='<div class="tc-it'+(it.c?' tc-done':'')+(it.pend?' tc-pend':'')+'">'
+        +(it.s==null?'<span style="width:14px">⏳</span>':'<input type="checkbox" '+(it.c?'checked ':'')+'onchange="tcCheck(\''+d+'\','+i+',this)">')
+        +(ed?'<textarea id="tcEdIn" data-tck="ed" rows="2" onkeydown="tcEditKey(event,this)" onblur="tcEditDone(this)">'+esc(it.t)+'</textarea>'
+            :'<span class="tc-tx"'+(it.s==null?'':' onclick="tcEditStart(\''+d+'\','+i+')"')+' title="눌러서 고치기">'+esc(it.t)+(it.pend&&it.s!=null?' ⏳':'')+'</span>'
+             +(it.s==null?'':'<button class="tc-x" onclick="tcDel(\''+d+'\','+i+')" title="지우기">×</button>'))
+        +'</div>';
+    });
+    if(L)h+='<input class="tc-add" data-tck="add'+d+'" placeholder="+ 추가" onkeydown="tcAddKey(event,this,\''+d+'\')">';
+    h+='</div>';
+  }
+  h+='</div>';
+  var todo=(T.cal.todo[ym]||[]);
+  if(todo.length)h+='<div class="card" style="margin-top:12px;padding:12px 16px"><b>TO-DO</b> <span style="font-size:12px;color:#5b6675">(시트 TO-DO 칸 · 고치기는 시트에서)</span><ul style="margin:6px 0 0 18px;padding:0;font-size:13px">'+todo.map(function(t){return '<li style="white-space:pre-wrap">'+esc(t)+'</li>';}).join("")+'</ul></div>';
+  box.innerHTML=h;
+  if(keep){var el=box.querySelector('[data-tck="'+keep.k+'"]');if(el){el.value=keep.v;el.focus();try{el.setSelectionRange(keep.s,keep.s);}catch(e){}}}
+}
+window.renderTeamCal=function(){listen();if(!T.cal||Date.now()-T.at>60*1000)load();else render();};
+})();
+</script>
+<style>
+#tcGrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+#tcGrid .tc-wd{text-align:center;font-weight:700;font-size:12px;padding:4px 0;color:#141413}
+#tcGrid .tc-sun{color:#dc2626}#tcGrid .tc-sat{color:#2563eb}
+#tcGrid .tc-day{background:#fff;border:1px solid #e5e1d8;border-radius:6px;padding:5px 6px;min-height:110px;display:flex;flex-direction:column;gap:2px;min-width:0}
+#tcGrid .tc-today{border:2px solid #b85f3e}
+#tcGrid .tc-dn{font-weight:700;font-size:13px;margin-bottom:2px}
+#tcGrid .tc-dw{display:none;font-weight:500;margin-left:3px}
+#tcGrid .tc-it{display:flex;align-items:flex-start;gap:4px;font-size:12px;line-height:1.35}
+#tcGrid .tc-it input[type=checkbox]{margin:2px 0 0;flex:none;cursor:pointer;width:14px!important;height:14px!important;min-width:0!important;padding:0!important;display:inline-block!important}
+#tcGrid .tc-tx{flex:1;min-width:0;white-space:pre-wrap;word-break:break-all;cursor:text;border-radius:3px}
+#tcGrid .tc-tx:hover{background:#f5f0e8}
+#tcGrid .tc-done .tc-tx{text-decoration:line-through;opacity:.6}
+#tcGrid .tc-pend{opacity:.7}
+#tcGrid .tc-x{flex:none;border:0;background:none;cursor:pointer;color:#5b6675;font-size:13px;line-height:1;padding:0 2px;visibility:hidden}
+#tcGrid .tc-it:hover .tc-x{visibility:visible}
+#tcGrid textarea{flex:1;min-width:0;font:inherit;font-size:12px;resize:vertical}
+#tcGrid .tc-add{margin-top:auto;border:1px dashed #d6d0c4;border-radius:4px;font-size:12px;padding:2px 4px;background:transparent;width:100%;box-sizing:border-box}
+#tcGrid .tc-add:focus{border-style:solid;background:#fff}
+@media(max-width:700px){
+  #tcGrid{grid-template-columns:1fr}
+  #tcGrid .tc-wd,#tcGrid .tc-blank{display:none}
+  #tcGrid .tc-dw{display:inline}
+  #tcGrid .tc-day{min-height:0}
+  #tcGrid .tc-x{visibility:visible}
+}
+</style>
 <script>
 /* ══ 🗓️ 주간회의 탭 (2026-11-02 영업2팀) — docs/meeting.md ══
    매출 = 세일즈 매니지먼트(wssales) 대시보드와 같은 표 `sales_daily_summary`의 total_amount, 영업2팀 = 매장구분 6개(wssales TEAM_MAP).
