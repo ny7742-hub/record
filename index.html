@@ -12786,8 +12786,10 @@ function _a2rX(k,day){
 }
 function _a2rXCell(c,diff){
   var ic={ok:"✅",bad:"❌",warn:"⚠️",na:"➖"}[c.st]||"❔",col={ok:"#047857",bad:"#b91c1c",warn:"#b45309",na:"#5b6675"}[c.st]||"#5b6675";
-  if(diff)col="#b85f3e";   /* 세매·이카운트 금액 다름(2026-12-08 영업2팀 "동일하지 않으면 컬러로 표시") */
-  return '<td style="padding:3px 6px;border-top:1px solid #eef2f7;color:'+col+';font-weight:'+(c.st==="bad"||diff?800:600)+(diff?';background:#fbe3d8':'')+'"'+(diff?' title="'+_escX(diff)+'"':'')+'>'+ic+' '+_escX(c.txt)+(c.act||"")+(diff?' <span style="font-size:11px;font-weight:800;color:#fff;background:#b85f3e;border-radius:8px;padding:0 6px;white-space:nowrap">금액 다름</span>':'')+'</td>';
+  /* 세매 자료가 그 뒤 세매 등록보다 오래됨 → '금액 다름' 대신 '최신화 필요'(2026-12-09 영업2팀, _a2rRetDiff) */
+  var stale=!!diff&&/^최신화 필요/.test(diff);
+  if(diff&&!stale)col="#b85f3e";   /* 세매·이카운트 금액 다름(2026-12-08 영업2팀 "동일하지 않으면 컬러로 표시") */
+  return '<td style="padding:3px 6px;border-top:1px solid #eef2f7;color:'+col+';font-weight:'+(c.st==="bad"||diff?800:600)+(diff?';background:'+(stale?'#f5f0e8':'#fbe3d8'):'')+'"'+(diff?' title="'+_escX(diff)+'"':'')+'>'+ic+' '+_escX(c.txt)+(c.act||"")+(diff?' <span style="font-size:11px;font-weight:800;color:#fff;background:'+(stale?'#141413':'#b85f3e')+';border-radius:8px;padding:0 6px;white-space:nowrap">'+(stale?'최신화 필요':'금액 다름')+'</span>':'')+'</td>';
 }
 /* 이카운트에서 직접 확인한 날(2026-11-30 영업2팀) — 자동 대조를 못 한 날만. 팀 공유 ws/a2rEcLog/{k}/{날짜} {manual:true} */
 function a2rEcManualOk(k,day,n,q){
@@ -12850,6 +12852,10 @@ function _a2rRetDiff(k,d){
   if(X.E.neg!=null&&X.E.neg<0)ecA=X.E.neg;
   else if(X.E.netEq&&X.P&&X.P.ra<0)ecA=X.P.ra;
   if(wsA==null||ecA==null||Math.abs(Math.round(wsA)-Math.round(ecA))<1)return "";
+  /* 세매 금액을 읽은 뒤(W.at) 세매에 올린 반품(retWsLog sh/at)이 있으면 세매 숫자가 옛 자료 — 다르다고 하지 않고 최신화 필요(2026-12-09 영업2팀 "왜 금액이 달라요?": 11/16·12/1, 12/8 17:28 읽은 세매 뒤 19:39~19:45 등록) */
+  var wAt=String(X.W.at||""),sn=0,sa=0;
+  if(wAt)Object.values((retWsLog||{})[k]||{}).forEach(function(x){if(!x||x.d!==d||x.ws!=="up")return;var t=String(x.sh||x.at||"");if(t>wAt){sn++;sa+=+x.a||0;}});
+  if(sn)return "최신화 필요 — 세매 금액("+_saipFmtAt(wAt)+" 읽음) 뒤에 세매에 올린 반품 "+sn+"줄 "+_a2rF(Math.round(sa))+"원"+(Math.abs(Math.round(wsA+sa)-Math.round(ecA))<1?" — 더하면 이카운트 "+_a2rF(Math.round(ecA))+"원과 같음":" · 세매 "+_a2rF(Math.round(wsA))+"원 · 이카운트 "+_a2rF(Math.round(ecA))+"원")+" · 세매 최신화하면 다시 비교";
   return "세매 "+_a2rF(Math.round(wsA))+"원 · 이카운트 "+_a2rF(Math.round(ecA))+"원 — "+_a2rF(Math.abs(Math.round(wsA)-Math.round(ecA)))+"원 차이";
 }
 /* 반품 표에서 숨기는 날 = 금액이 같은 날 (홈쇼핑·코스트코 공통, 2026-12-01 영업2팀) */
