@@ -25619,24 +25619,90 @@ function _hsAutoImg(){
   });
   return ch;
 }
-/* 사전체크리스트 보기·PPT 받기(2026-12-09 영업2팀 "누르면 체크리스트가 보이게, ppt로 다운되게")
-   row.preChkImg = 미리보기 그림, row.preChkFile = 한 장짜리 PPT (저장소 hs-prechk/ — GitHub Pages로 받는다) */
+/* 사전체크리스트 보기·PPT 받기(2026-12-09 영업2팀 "누르면 체크리스트가 보이게, ppt로 다운되게" · "ppt 내용을 수정")
+   row.preChkImg = 미리보기 그림, row.preChkFile = 한 장짜리 PPT (저장소 hs-prechk/ — GitHub Pages로 받는다)
+   row.preChkEdit = {"글상자번호":"고친 글"} — ✏ 내용 수정(hsPckEdit — hsPreEdit는 다른 화면 이름이라 피함)에서 고친 글. PPT 받기 때 브라우저가 JSZip으로 그 글을 넣어 내려준다 */
+var _hsPreNS={a:"http://schemas.openxmlformats.org/drawingml/2006/main",p:"http://schemas.openxmlformats.org/presentationml/2006/main"};
+function _hsPreZip(){if(window.JSZip)return Promise.resolve(window.JSZip);
+  return new Promise(function(ok,no){var s=document.createElement("script");s.src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js";s.onload=function(){ok(window.JSZip);};s.onerror=function(){no(new Error("JSZip 불러오기 실패"));};document.head.appendChild(s);});}
+function _hsPreLoad(r){return _hsPreZip().then(function(JZ){return fetch(r.preChkFile,{cache:"no-store"}).then(function(x){if(!x.ok)throw new Error("PPT 파일 "+x.status);return x.arrayBuffer();}).then(function(b){return JZ.loadAsync(b);});})
+  .then(function(z){var f=Object.keys(z.files).filter(function(n){return /^ppt\/slides\/slide\d+\.xml$/.test(n);}).sort()[0];
+    return z.file(f).async("string").then(function(xml){return {z:z,f:f,doc:new DOMParser().parseFromString(xml,"application/xml")};});});}
+function _hsPreBoxes(doc){var out=[];var sps=doc.getElementsByTagNameNS(_hsPreNS.p,"sp");
+  for(var k=0;k<sps.length;k++){var sp=sps[k],ps=sp.getElementsByTagNameNS(_hsPreNS.a,"p");if(!ps.length)continue;
+    var lines=[];for(var j=0;j<ps.length;j++){var ts=ps[j].getElementsByTagNameNS(_hsPreNS.a,"t"),s="";for(var q=0;q<ts.length;q++)s+=ts[q].textContent;lines.push(s);}
+    if(!lines.join("").trim())continue;out.push({key:String(k),sp:sp,ps:ps,text:lines.join("\n")});}
+  return out;}
+function _hsPreLine(p,line){var A=_hsPreNS.a;   /* 바뀐 가운데 글자만 바꿔 앞뒤 글씨 모양(굵게·색)은 그대로 */
+  var rs=[].slice.call(p.childNodes).filter(function(n){return n.localName==="r"&&n.getElementsByTagNameNS(A,"t")[0];});
+  var ts=rs.map(function(n){return n.getElementsByTagNameNS(A,"t")[0];}),old=ts.map(function(t){return t.textContent;}).join("");
+  if(old===line)return;
+  [].slice.call(p.childNodes).forEach(function(n){if(n.localName==="br")p.removeChild(n);});
+  if(!ts.length)return false;
+  /* 글자 단위 비교(LCS) — 남는 글자는 제자리 글상자 조각에, 새 글자는 바로 앞 글자의 조각에 */
+  var own=[];ts.forEach(function(t,k){for(var q=0;q<t.textContent.length;q++)own.push(k);});
+  var n=old.length,m=line.length,L=[];for(var x=0;x<=n;x++){L.push(new Uint16Array(m+1));}
+  for(x=n-1;x>=0;x--)for(var y=m-1;y>=0;y--)L[x][y]=old[x]===line[y]?L[x+1][y+1]+1:Math.max(L[x+1][y],L[x][y+1]);
+  var out=ts.map(function(){return "";}),cur=0;x=0;y=0;
+  while(x<n||y<m){
+    if(x<n&&y<m&&old[x]===line[y]){cur=own[x];out[cur]+=line[y];x++;y++;}
+    else if(y<m&&(x>=n||L[x][y+1]>=L[x+1][y])){out[x<n&&x===0&&!out.join("")?own[0]:cur]+=line[y];y++;}
+    else{cur=own[x];x++;}}
+  ts.forEach(function(t,k){t.textContent=out[k];});
+  return true;}
+function _hsPreSet(bx,text){var A=_hsPreNS.a,ps=[].slice.call(bx.ps),lines=String(text).split("\n");
+  var anyR=bx.sp.getElementsByTagNameNS(A,"r")[0];
+  while(ps.length<lines.length){var c=ps[ps.length-1].cloneNode(true);ps[ps.length-1].parentNode.insertBefore(c,ps[ps.length-1].nextSibling);ps.push(c);}
+  while(ps.length>lines.length){var d=ps.pop();d.parentNode.removeChild(d);}
+  ps.forEach(function(p,i){if(_hsPreLine(p,lines[i])===false&&anyR&&lines[i]){var k=anyR.cloneNode(true),e=p.getElementsByTagNameNS(A,"endParaRPr")[0];
+      k.getElementsByTagNameNS(A,"t")[0].textContent=lines[i];if(e)p.insertBefore(k,e);else p.appendChild(k);}});}
+function hsPreDown(i){var r=homeshoppingDB[i];if(!r||!r.preChkFile)return;
+  var fn="사전체크리스트_"+String(r.date||"").replace(/-/g,"").slice(4)+"_"+(r.company||"")+"_"+String(r.name||"").trim().split(/\s+/).pop()+".pptx";
+  var save=function(blob){var a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=fn;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},1500);};
+  var ed=r.preChkEdit||{};
+  if(!Object.keys(ed).length){fetch(r.preChkFile,{cache:"no-store"}).then(function(x){return x.blob();}).then(save).catch(function(e){alert("PPT 받기 실패: "+e.message);});return;}
+  _hsPreLoad(r).then(function(o){_hsPreBoxes(o.doc).forEach(function(b){if(ed[b.key]!=null&&ed[b.key]!==b.text)_hsPreSet(b,ed[b.key]);});
+    o.z.file(o.f,new XMLSerializer().serializeToString(o.doc));return o.z.generateAsync({type:"blob",mimeType:"application/vnd.openxmlformats-officedocument.presentationml.presentation"});})
+  .then(save).catch(function(e){alert("PPT 만들기 실패: "+e.message);});}
+function hsPckEdit(i){var r=homeshoppingDB[i];if(!r||!r.preChkFile)return;var box=document.getElementById("hsPreBody");if(!box)return;
+  box.innerHTML='<div style="padding:30px;text-align:center;color:#5b6675">PPT 글을 읽는 중…</div>';
+  _hsPreLoad(r).then(function(o){var ed=r.preChkEdit||{},bs=_hsPreBoxes(o.doc);
+    var nm=function(b,n){var t=b.text;return /^작성일/.test(t)?"작성일":n===1?"맨 위 제목 줄":/^(최저가 검수결과|상세페이지 확인|상품평 확인결과)\s*$/.test(t)?"칸 제목":/^URL/.test(t)?"상세페이지 URL":/\n/.test(t)||t.length>40?"비고·메모":"글 상자";};
+    var h='<div style="color:#5b6675;font-size:12px;margin-bottom:8px">글을 고치고 <b>저장</b>하면 팀 전체에 남고, <b>⬇ PPT 받기</b>에 고친 글이 들어갑니다. 줄바꿈 = 다음 줄. (미리보기 그림은 처음 만든 그대로)</div>';
+    bs.forEach(function(b,n){var v=ed[b.key]!=null?ed[b.key]:b.text,rows=Math.min(8,Math.max(1,v.split("\n").length+(v.length>90?1:0)));
+      h+='<label style="display:block;margin:0 0 8px"><span style="font-size:12px;font-weight:700;color:#141413">'+nm(b,n)+(ed[b.key]!=null&&ed[b.key]!==b.text?' <span style="color:#b85f3e">· 고침</span>':'')+'</span>'
+        +'<textarea class="xl-off" data-k="'+b.key+'" data-o="'+_escX(b.text)+'" rows="'+rows+'" style="width:100%;box-sizing:border-box;font:13px/1.5 inherit;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;resize:vertical">'+_escX(v)+'</textarea></label>';});
+    h+='<div style="display:flex;gap:6px;justify-content:flex-end;margin-top:6px">'
+      +'<button onclick="hsPckReset('+i+')" style="border:1px solid #cbd5e1;background:#fff;border-radius:7px;padding:6px 12px;cursor:pointer;font-size:13px">처음 글로 되돌리기</button>'
+      +'<button onclick="hsPreOpen('+i+')" style="border:1px solid #cbd5e1;background:#fff;border-radius:7px;padding:6px 12px;cursor:pointer;font-size:13px">취소</button>'
+      +'<button onclick="hsPckSave('+i+')" style="background:#b85f3e;color:#fff;border:0;border-radius:7px;padding:6px 14px;font-weight:700;cursor:pointer;font-size:13px">저장</button></div>';
+    box.innerHTML=h;}).catch(function(e){box.innerHTML='<div style="padding:30px;text-align:center;color:#b85f3e">PPT를 읽지 못했습니다: '+_escX(e.message)+'</div>';});}
+function hsPckSave(i){var r=homeshoppingDB[i];if(!r)return;var ed={};
+  document.querySelectorAll('#hsPreBody textarea[data-k]').forEach(function(t){if(t.value!==t.getAttribute("data-o"))ed[t.getAttribute("data-k")]=t.value;});
+  if(Object.keys(ed).length){r.preChkEdit=ed;r.preChkEditAt=new Date().toISOString().slice(0,16).replace("T"," ");}else{delete r.preChkEdit;delete r.preChkEditAt;}
+  saveHomeshopping();hsPreOpen(i);}
+function hsPckReset(i){var r=homeshoppingDB[i];if(!r)return;if(!confirm("고친 글을 모두 지우고 처음 만든 글로 되돌릴까요?"))return;
+  delete r.preChkEdit;delete r.preChkEditAt;saveHomeshopping();hsPreOpen(i);}
 function hsPreOpen(i,e){if(e){e.preventDefault();e.stopPropagation();}
   var r=homeshoppingDB[i];if(!r||!r.preChk)return;
   var old=document.getElementById("hsPreModal");if(old)old.remove();
   var ttl=(String(r.date||"").slice(5).replace("-","/"))+" "+(r.company||"")+" "+(r.name||"");
-  var fn="사전체크리스트_"+String(r.date||"").replace(/-/g,"").slice(4)+"_"+(r.company||"")+"_"+String(r.name||"").trim().split(/\s+/).pop()+".pptx";
+  var ed=r.preChkEdit||{},nEd=Object.keys(ed).length;
+  var B='border:1px solid #cbd5e1;background:#fff;border-radius:7px;padding:6px 12px;cursor:pointer;font-size:13px';
   var m=document.createElement("div");m.id="hsPreModal";
   m.style.cssText="position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px";
   m.onclick=function(ev){if(ev.target===m)m.remove();};
   m.innerHTML='<div style="background:#fff;border-radius:12px;max-width:1200px;width:100%;max-height:95vh;overflow:auto;padding:14px 16px">'
     +'<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px"><b style="font-size:15px">📋 사전체크리스트 · '+_escX(ttl)+'</b>'
-    +'<span style="color:#5b6675;font-size:12px">작성 '+_escX(String(r.preChk).slice(5).replace("-","/"))+'</span>'
+    +'<span style="color:#5b6675;font-size:12px">작성 '+_escX(String(r.preChk).slice(5).replace("-","/"))+(nEd?' · 글 '+nEd+'곳 고침 '+_escX(String(r.preChkEditAt||"").slice(5)):'')+'</span>'
     +'<span style="margin-left:auto;display:flex;gap:6px">'
-    +(r.preChkFile?'<a href="'+_escX(r.preChkFile)+'" download="'+_escX(fn)+'" style="background:#15803d;color:#fff;border-radius:7px;padding:6px 12px;font-weight:700;font-size:13px;text-decoration:none">⬇ PPT 받기</a>':'<span style="color:#5b6675;font-size:12px">PPT 파일 없음</span>')
-    +'<button onclick="document.getElementById(\'hsPreModal\').remove()" style="border:1px solid #cbd5e1;background:#fff;border-radius:7px;padding:6px 12px;cursor:pointer;font-size:13px">닫기</button></span></div>'
+    +(r.preChkFile?'<button onclick="hsPckEdit('+i+')" style="'+B+'">✏ 내용 수정</button>'
+      +'<button onclick="hsPreDown('+i+')" style="background:#15803d;color:#fff;border:0;border-radius:7px;padding:6px 12px;font-weight:700;font-size:13px;cursor:pointer">⬇ PPT 받기</button>':'<span style="color:#5b6675;font-size:12px">PPT 파일 없음</span>')
+    +'<button onclick="document.getElementById(\'hsPreModal\').remove()" style="'+B+'">닫기</button></span></div>'
+    +'<div id="hsPreBody">'
+    +(nEd?'<div style="background:#f5f0e8;border-radius:6px;padding:8px 10px;margin-bottom:8px;font-size:12px;white-space:pre-wrap"><b>고친 글</b> (PPT 받기에 들어감 · 아래 그림은 처음 만든 그대로)\n'+Object.keys(ed).map(function(k){return "• "+_escX(ed[k]);}).join("\n")+'</div>':'')
     +(r.preChkImg?'<img src="'+_escX(r.preChkImg)+'" style="width:100%;display:block;border:1px solid #e1e6ee;border-radius:6px">':'<div style="padding:40px;text-align:center;color:#5b6675">미리보기 그림이 없습니다</div>')
-    +'</div>';
+    +'</div></div>';
   document.body.appendChild(m);
 }
 function _hsTidy(){
