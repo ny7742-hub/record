@@ -12399,8 +12399,7 @@ function _a2BoardSync(){
     +(cnt.bad?_a2StChip("bad","#b91c1c","❌ 멈춤 "+cnt.bad):'')
     +(cnt.warn?_a2StChip("warn","#a16207","⚠️ 확인 "+cnt.warn):'')
     +'<span style="color:#047857">✅ 끝 '+cnt.ok+'</span>'
-    +(cnt.idle?'<span style="color:#5b6675">⬜ 대기 '+cnt.idle+'</span>':'')
-    +'<span style="margin-left:auto;font-size:11.5px;color:#5b6675;font-weight:600">🙋 = 사람이 눌러야 다음으로 · 칩을 누르면 그 칸으로</span>';
+    +(cnt.idle?'<span style="color:#5b6675">⬜ 대기 '+cnt.idle+'</span>':'');   /* 오른쪽 안내 문구는 2026-12-10 영업2팀 "삭제해주세요"로 뺐다 */
   var html='<div class="a2b-sum">'+sum+'</div><div class="a2b-list">'+idx.map(function(i){var x=A[i];
     return '<button type="button" class="a2b '+x.st+'" onclick="_a2BoardGo('+i+')" title="'+_escX(x.name+' — '+x.txt)+'"><b>'+_escX(x.name)+'</b><i>'+_escX(x.txt)+'</i></button>';}).join("")+'</div>';
   if(bd.getAttribute("data-h")!==html){bd.innerHTML=html;bd.setAttribute("data-h",html);}
@@ -16220,7 +16219,7 @@ window.fpRoundGeo=function(w,h,d){
 };
 /* 구석 그늘(SSAO) — render3d가 R3.ren.render 대신 부른다(true면 그렸음). 화면·저장(shot3d)이 캔버스 크기를 바꾸면 따라간다, 4096px 넘으면 그늘 없이.
    유리·아크릴(반투명 .85 미만)·그림자판·선은 그늘 계산에서 빼 유리 뒤에 회색 테두리가 생기지 않게. 카메라 far를 장면에 맞게 줄여 깊이 정밀도를 확보 */
-var FP_AO={on:true,radius:0.12,min:0.00025,max:0.004,maxW:4096};   /* radius = 그늘 찾는 거리(m), max = 깊이 차 한도(far 대비) — 크면 집기 둘레에 번짐이 생긴다 */
+var FP_AO={on:true,radius:0.12,min:0.00025,max:0.004,maxW:4096,photoBg:0xe2dfd8};   /* photoBg = 저장 그림 바탕 — 흰색이면 흰 윗면(선반집기 위·700집기 뒤)이 바탕에 묻혀 사라져 보였다(2026-12-10 영업2팀) */   /* radius = 그늘 찾는 거리(m), max = 깊이 차 한도(far 대비) — 크면 집기 둘레에 번짐이 생긴다 */
 window.fpAORender=function(R3){
   var T=window.THREE;if(R3)R3.aoOn=false;if(!FP_AO.on||!(FP_LOOK.shadow>0)||!T||!T.SSAOPass||!R3||!R3.ren||!R3.cam||!R3.scene)return false;
   var ren=R3.ren,cam=R3.cam,sz=ren.getDrawingBufferSize(new T.Vector2()),w=sz.x,h=sz.y;
@@ -16247,7 +16246,7 @@ window.fpAORender=function(R3){
     U.cameraNear.value=cam.near;U.cameraFar.value=cam.far;U.cameraProjectionMatrix.value.copy(cam.projectionMatrix);U.cameraInverseProjectionMatrix.value.copy(cam.projectionMatrixInverse);
     if(D.cameraNear){D.cameraNear.value=cam.near;D.cameraFar.value=cam.far;}
     /* 바탕은 불투명 흰색으로 — 투명 바탕이면 반투명 바닥(.88)·그림자판이 캔버스에서 밝게 번졌다. 저장(shot3d)은 R3.aoOn이면 흰색이 아닌 곳으로 잘라 낸다 */
-    var oc=new T.Color(),oa=ren.getClearAlpha();ren.getClearColor(oc);ren.setClearColor(0xffffff,1);
+    var oc=new T.Color(),oa=ren.getClearAlpha();ren.getClearColor(oc);ren.setClearColor(R3.photo?FP_AO.photoBg:0xffffff,1);
     try{P.render(ren,null);}finally{ren.setClearColor(oc,oa);}
     R3.aoOn=true;
     return true;
@@ -41302,7 +41301,12 @@ function shot3d(targetW){
   /* 집기·바닥이 사진을 꽉 채우게(가장자리 6% 여백) 카메라 거리만 맞춘다 — 보는 방향은 화면 그대로 */
   var rad0=T3.rad;
   try{
-    var bb=new THREE.Box3().setFromObject(R3.root),cs=[],cc=bb.getCenter(new THREE.Vector3());T3.tg={x:cc.x,y:cc.y,z:cc.z};
+    /* 집기 상자 — 메시마다 따로 재서 이상한 값(NaN·무한)은 빼고 합친다. 한 메시라도 깨지면 예전엔 맞춤 전체가 조용히 건너뛰어져 화면 확대 그대로 잘렸다(2026-12-10 영업2팀 "아직도 짤립니다") */
+    var bb=new THREE.Box3();R3.root.updateMatrixWorld(true);
+    R3.root.traverse(function(o){if(!o.isMesh||!o.visible||!o.geometry)return;try{var g=o.geometry;if(!g.boundingBox)g.computeBoundingBox();var b=g.boundingBox.clone().applyMatrix4(o.matrixWorld);
+      if([b.min.x,b.min.y,b.min.z,b.max.x,b.max.y,b.max.z].every(isFinite))bb.union(b);}catch(e){}});
+    if(bb.isEmpty())bb.setFromObject(R3.root);
+    var cs=[],cc=bb.getCenter(new THREE.Vector3());T3.tg={x:cc.x,y:cc.y,z:cc.z};
     [bb.min.x,bb.max.x].forEach(function(x){[bb.min.y,bb.max.y].forEach(function(y){[bb.min.z,bb.max.z].forEach(function(z){cs.push(new THREE.Vector3(x,y,z));});});});
     for(var it=0;it<4;it++){
       render3d();R3.cam.updateMatrixWorld();
@@ -41316,8 +41320,8 @@ function shot3d(targetW){
     ren.setSize(GW,GH,false);render3d();
     var full=document.createElement("canvas");full.width=GW;full.height=GH;var fg=full.getContext("2d");fg.drawImage(ren.domElement,0,0);
     try{
-      var px=fg.getImageData(0,0,GW,GH).data,x0=GW,y0=GH,x1=-1,y1=-1,st=2;
-      for(var y=0;y<GH;y+=st)for(var x=0;x<GW;x+=st){var o=(y*GW+x)*4;if(R3.photo?(R3.aoOn?px[o]+px[o+1]+px[o+2]<759:px[o+3]>40):Math.abs(px[o]-238)+Math.abs(px[o+1]-241)+Math.abs(px[o+2]-244)>6){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}}
+      var px=fg.getImageData(0,0,GW,GH).data,x0=GW,y0=GH,x1=-1,y1=-1,st=2,ab=(typeof FP_AO!=="undefined"&&FP_AO.photoBg!=null)?FP_AO.photoBg:0xffffff,AB=[ab>>16&255,ab>>8&255,ab&255];
+      for(var y=0;y<GH;y+=st)for(var x=0;x<GW;x+=st){var o=(y*GW+x)*4;if(R3.photo?(R3.aoOn?Math.abs(px[o]-AB[0])+Math.abs(px[o+1]-AB[1])+Math.abs(px[o+2]-AB[2])>9:px[o+3]>40):Math.abs(px[o]-238)+Math.abs(px[o+1]-241)+Math.abs(px[o+2]-244)>6){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}}
       /* 구석 그늘(AO) 그림은 바탕이 흰색이라 흰 윗면(선반집기 위·700집기 뒤)을 바탕으로 보고 잘라 냈다(2026-12-09 영업2팀) — 집기 상자 8점의 화면 자리도 넣는다 */
       if(R3.photo&&R3.aoOn&&cs&&cs.length){R3.cam.updateMatrixWorld();cs.forEach(function(v){var q=v.clone().project(R3.cam),qx=Math.round((q.x+1)/2*GW),qy=Math.round((1-q.y)/2*GH);
         qx=Math.max(0,Math.min(GW-1,qx));qy=Math.max(0,Math.min(GH-1,qy));if(qx<x0)x0=qx;if(qx>x1)x1=qx;if(qy<y0)y0=qy;if(qy>y1)y1=qy;});}
@@ -43764,7 +43768,12 @@ function shot3d(targetW){
   /* 집기·바닥이 사진을 꽉 채우게(가장자리 6% 여백) 카메라 거리만 맞춘다 — 보는 방향은 화면 그대로 */
   var rad0=T3.rad;
   try{
-    var bb=new THREE.Box3().setFromObject(R3.root),cs=[],cc=bb.getCenter(new THREE.Vector3());T3.tg={x:cc.x,y:cc.y,z:cc.z};
+    /* 집기 상자 — 메시마다 따로 재서 이상한 값(NaN·무한)은 빼고 합친다. 한 메시라도 깨지면 예전엔 맞춤 전체가 조용히 건너뛰어져 화면 확대 그대로 잘렸다(2026-12-10 영업2팀 "아직도 짤립니다") */
+    var bb=new THREE.Box3();R3.root.updateMatrixWorld(true);
+    R3.root.traverse(function(o){if(!o.isMesh||!o.visible||!o.geometry)return;try{var g=o.geometry;if(!g.boundingBox)g.computeBoundingBox();var b=g.boundingBox.clone().applyMatrix4(o.matrixWorld);
+      if([b.min.x,b.min.y,b.min.z,b.max.x,b.max.y,b.max.z].every(isFinite))bb.union(b);}catch(e){}});
+    if(bb.isEmpty())bb.setFromObject(R3.root);
+    var cs=[],cc=bb.getCenter(new THREE.Vector3());T3.tg={x:cc.x,y:cc.y,z:cc.z};
     [bb.min.x,bb.max.x].forEach(function(x){[bb.min.y,bb.max.y].forEach(function(y){[bb.min.z,bb.max.z].forEach(function(z){cs.push(new THREE.Vector3(x,y,z));});});});
     for(var it=0;it<4;it++){
       render3d();R3.cam.updateMatrixWorld();
@@ -43778,8 +43787,8 @@ function shot3d(targetW){
     ren.setSize(GW,GH,false);render3d();
     var full=document.createElement("canvas");full.width=GW;full.height=GH;var fg=full.getContext("2d");fg.drawImage(ren.domElement,0,0);
     try{
-      var px=fg.getImageData(0,0,GW,GH).data,x0=GW,y0=GH,x1=-1,y1=-1,st=2;
-      for(var y=0;y<GH;y+=st)for(var x=0;x<GW;x+=st){var o=(y*GW+x)*4;if(R3.photo?(R3.aoOn?px[o]+px[o+1]+px[o+2]<759:px[o+3]>40):Math.abs(px[o]-238)+Math.abs(px[o+1]-241)+Math.abs(px[o+2]-244)>6){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}}
+      var px=fg.getImageData(0,0,GW,GH).data,x0=GW,y0=GH,x1=-1,y1=-1,st=2,ab=(typeof FP_AO!=="undefined"&&FP_AO.photoBg!=null)?FP_AO.photoBg:0xffffff,AB=[ab>>16&255,ab>>8&255,ab&255];
+      for(var y=0;y<GH;y+=st)for(var x=0;x<GW;x+=st){var o=(y*GW+x)*4;if(R3.photo?(R3.aoOn?Math.abs(px[o]-AB[0])+Math.abs(px[o+1]-AB[1])+Math.abs(px[o+2]-AB[2])>9:px[o+3]>40):Math.abs(px[o]-238)+Math.abs(px[o+1]-241)+Math.abs(px[o+2]-244)>6){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}}
       /* 구석 그늘(AO) 그림은 바탕이 흰색이라 흰 윗면(선반집기 위·700집기 뒤)을 바탕으로 보고 잘라 냈다(2026-12-09 영업2팀) — 집기 상자 8점의 화면 자리도 넣는다 */
       if(R3.photo&&R3.aoOn&&cs&&cs.length){R3.cam.updateMatrixWorld();cs.forEach(function(v){var q=v.clone().project(R3.cam),qx=Math.round((q.x+1)/2*GW),qy=Math.round((1-q.y)/2*GH);
         qx=Math.max(0,Math.min(GW-1,qx));qy=Math.max(0,Math.min(GH-1,qy));if(qx<x0)x0=qx;if(qx>x1)x1=qx;if(qy<y0)y0=qy;if(qy>y1)y1=qy;});}
