@@ -20953,6 +20953,12 @@ function dsMeta(si,key,val){
     (dailySalesDB.stores||[]).forEach(function(m){if(m.name===s.name)m.code=cd;});
     saveDaily();renderDaily();return cd;
   }
+  if(key==="fee"){
+    /* 매장 수수료(2026-12-10 영업2팀 "잠실·청량리·본점·고양터미널·천호·김포공항도 수수료") — 매장의 성질이라 그 달 목록과 전체 목록 둘 다에 적는다(다음 달에도 따라감) */
+    var fv=String(val||"").replace(/[^0-9.\/]/g,"");
+    s.fee=fv;(dailySalesDB.stores||[]).forEach(function(m){if(m.name===s.name)m.fee=fv;});
+    saveDaily();return fv;
+  }
   s[key]=val;saveDaily();
   if(key==="period"){renderDaily();return val;}
   return val;
@@ -21245,6 +21251,12 @@ function _dsPopEnded(r){
   var t=new Date(),td=t.getFullYear()+"-"+String(t.getMonth()+1).padStart(2,"0")+"-"+String(t.getDate()).padStart(2,"0");
   return !!(r.end&&/^\d{4}-\d{2}-\d{2}$/.test(r.end)&&r.end<td);
 }
+/* 매장 수수료 칸 — 팝업 매장은 팝업 탭 수수료가 🎪 기간 옆에 나오므로 그 밖의 매장만. 그 달에 비어 있으면 전체 목록(다른 달에 적은 값)을 쓴다 */
+function _dsFeeBox(s,si){
+  var m=(dailySalesDB.stores||[]).filter(function(x){return x.name===s.name;})[0]||{},v=String(s.fee==null?"":s.fee);
+  if(v===""&&m.fee)v=String(m.fee);
+  return '<span style="display:inline-flex;align-items:center;gap:2px;font-size:12px;font-weight:700;color:#b85f3e;white-space:nowrap" title="매장 수수료율(%) — 30/27처럼 / 로 여러 값도 됩니다">수수료<input type="text" inputmode="decimal" class="xl-off" value="'+_esc(v)+'" placeholder="%" onchange="this.value=dsMeta('+si+',\'fee\',this.value)" style="width:40px;border:1px solid #e5e7eb;border-radius:5px;padding:1px 4px;font-size:12px;text-align:right">%</span>';
+}
 function _dsPopPeriods(name,mk){
   if(typeof popupDB==="undefined"||!Array.isArray(popupDB))return [];
   var key=_dsNormStoreName(name),p=mk.split("-"),ms=mk+"-01",me=mk+"-"+String(new Date(+p[0],+p[1],0).getDate()).padStart(2,"0");
@@ -21298,12 +21310,12 @@ function renderDaily(){
   var stores=dsStores(mk),WD=["일","월","화","수","목","금","토"],NF=DS_FIELDS.length;
   var thb='background:#e3eeee;border:1px solid #e7dcc4;color:#1b6e82';
   var mobileMode=window.innerWidth<=700;
-  var achTh='<th rowspan="2" style="position:sticky;'+(mobileMode?'':'left:58px;')+'top:0;z-index:5;'+thb+';padding:6px 6px;min-width:96px">달성금액<br><span style="font-size:10px;font-weight:600;color:#64748b">(EDI 합계)</span></th>';
+  var achTh='<th rowspan="2" style="position:sticky;'+(mobileMode?'':'left:58px;')+'top:0;z-index:5;'+thb+';padding:6px 6px;min-width:96px;text-align:center;vertical-align:middle">달성금액<br><span style="font-size:10px;font-weight:600;color:#64748b">(EDI 합계)</span></th>';
   var h='<table style="border-collapse:collapse;font-size:15px;white-space:nowrap">';
   h+='<thead>';
   /* 매장 헤더(이름+팝업기간+목표+전년+달성+달성률+객단가+부족) */
   h+='<tr>';
-  h+='<th rowspan="2" style="position:sticky;left:0;top:0;z-index:5;'+thb+';padding:6px 8px;min-width:58px">날짜</th>';
+  h+='<th rowspan="2" style="position:sticky;left:0;top:0;z-index:5;'+thb+';padding:6px 8px;min-width:58px;text-align:center;vertical-align:middle">날짜</th>';
   if(!mobileMode)h+=achTh;
   stores.forEach(function(s,si){
     h+='<th colspan="'+_dsFldsOf(s.name,mk).length+'" data-dssi="'+si+'" ondragover="dsHeadDragOver(event,this)" ondragleave="dsHeadDragLeave(event,this)" ondrop="dsHeadDrop(event,this)" style="'+thb+';padding:5px 6px;vertical-align:top;border-left:3px solid #1b6e82">';
@@ -21314,7 +21326,7 @@ function renderDaily(){
     /* 삭제(✕)는 업로드(📁) 바로 옆이면 잘못 눌러 매장이 지워지므로, 헤더 오른쪽 끝으로 떼어 놓는다 */
     h+='<div style="position:relative;display:flex;align-items:center;gap:4px;justify-content:center;margin-bottom:3px;padding:0 18px"><span contenteditable="true" onblur="dsRenameStore('+si+',this.textContent)" style="outline:none;min-width:40px;font-weight:700;font-size:13px">'+_esc(s.name)+'</span>'
       +'<input value="'+_esc(s.code||"")+'" list="dsCodeList" placeholder="'+_esc(_dsStoreCode(s)||"코드")+'" onblur="dsMeta('+si+',\'code\',this.value)" title="매장코드(이카운트 거래처) — 이 코드로 맞춰 EDI·이카운트 칸을 채웁니다" style="width:56px;border:1px solid '+(_dsStoreCode(s)?"#93c5fd":"#e2b980")+';background:'+(_dsStoreCode(s)?"#eff6ff":"#fffbeb")+';border-radius:4px;font-size:10.5px;text-align:center;padding:1px 2px;outline:none;font-weight:700;color:#1b6e82">'
-      +_dsPopupBanner+_dsUpBtn+'<button onclick="dsDelStore('+si+')" title="매장 삭제" style="position:absolute;right:0;top:50%;transform:translateY(-50%);border:none;background:none;color:#dc2626;cursor:pointer;font-size:11px;padding:0 2px;line-height:1">✕</button></div>';
+      +_dsPopupBanner+(_dsPP.length?'':_dsFeeBox(s,si))+_dsUpBtn+'<button onclick="dsDelStore('+si+')" title="매장 삭제" style="position:absolute;right:0;top:50%;transform:translateY(-50%);border:none;background:none;color:#dc2626;cursor:pointer;font-size:11px;padding:0 2px;line-height:1">✕</button></div>';
     h+='<div class="ds-meta">';
     /* 1줄: 달성금액(강조) — 목표 입력칸·달성률은 2026-10-19 영업2팀 요청으로 뺐다 */
     h+='<div class="ds-row">';
