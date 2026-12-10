@@ -44670,6 +44670,9 @@ function kind(t){t=String(t||"");
   if(/외근|출장|방문|팝업|행사|입점|오픈|철수|박람/.test(t))return ["out","외근·행사"];
   if(/마감|발주|등록|정산|재고|입고|출고|반품|송장|체크/.test(t))return ["job","업무"];
   return ["etc","기타"];}
+/* 연차·반차(반반차·휴가)는 그날 맨 위로(2026-12-10 영업2팀) — 보이는 순서만 바꾸고 i(시트 slot)는 그대로 */
+function leaveFirst(L){var o=(L||[]).map(function(it,i){return {it:it,i:i,lv:/연차|반차|휴가/.test(String(it.t||""))?0:1};});
+  o.sort(function(a,b){return a.lv-b.lv||a.i-b.i;});return o;}
 function addDays(d,n){var x=new Date(d+"T00:00:00");x.setDate(x.getDate()+n);return x.getFullYear()+"-"+p2(x.getMonth()+1)+"-"+p2(x.getDate());}
 function weekStart(d){var x=new Date(d+"T00:00:00");return addDays(d,-x.getDay());}
 function itemHtml(d,i,it,big){
@@ -44685,7 +44688,7 @@ function dayCell(d,cls,showWd){
   h+='<div class="tc-day'+(cls?' '+cls:'')+(d===td?' tc-today':'')+'">'
     +'<div class="tc-dh">'+(showWd?'<span class="tc-dwk'+(wd===0?' tc-sun':'')+'">'+WD.charAt(wd)+'</span>':'')
     +'<span class="tc-dn'+(wd===0?' tc-sun':'')+'">'+(x.getDate()===1&&!showWd?(x.getMonth()+1)+'월 1일':x.getDate())+'</span><span class="tc-dw">'+WD.charAt(wd)+'요일</span></div>';
-  (L||[]).forEach(function(it,i){if(it.t)h+=itemHtml(d,i,it,!!showWd);});
+  leaveFirst(L).forEach(function(o){if(o.it.t)h+=itemHtml(d,o.i,o.it,!!showWd);});
   if(L)h+='<input class="tc-add" enterkeyhint="done" data-tck="add'+d+'" placeholder="+ 새로 만들기" onkeydown="tcAddKey(event,this,\''+d+'\')">';
   else h+='<div class="tc-none">시트에 없는 날</div>';
   return h+'</div>';}
@@ -44736,7 +44739,7 @@ function render(){
     h+='</div>';
   }else{
     var rows=[],last2=new Date(y,m,0).getDate();
-    for(var dd=1;dd<=last2;dd++){var d=ym+"-"+p2(dd),L=dayView(d);(L||[]).forEach(function(it,i){if(it.t)rows.push({d:d,i:i,it:it});});}
+    for(var dd=1;dd<=last2;dd++){var d=ym+"-"+p2(dd),L=dayView(d);leaveFirst(L).forEach(function(o){if(o.it.t)rows.push({d:d,i:o.i,it:o.it});});}
     var opts='';for(var d2=1;d2<=last2;d2++){var dk=ym+"-"+p2(d2);if(dayView(dk))opts+='<option value="'+dk+'"'+(dk===(T.listD||td)?' selected':'')+'>'+m+'/'+d2+' ('+WD.charAt(new Date(dk+"T00:00:00").getDay())+')</option>';}
     h+='<div id="tcGrid" class="tc-list"><table class="xl-off"><thead><tr><th style="width:96px">날짜</th><th>일정</th><th style="width:90px">종류</th><th style="width:56px">완료</th></tr></thead><tbody>';
     if(opts)h+='<tr class="tc-lnew"><td><select onchange="T_listD(this.value)">'+opts+'</select></td><td colspan="3"><input class="tc-add" style="display:block" enterkeyhint="done" data-tck="addlist" placeholder="+ 새로 만들기 (날짜 고르고 쓰고 Enter)" onkeydown="tcListAdd(event,this)"></td></tr>';
