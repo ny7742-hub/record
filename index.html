@@ -35317,7 +35317,7 @@ function anRenderTable(){
 /* 출고분(체크된 것)만 + 금액 계산 — 매입단가 = 판매가 × 공급율 ÷ 1.1 */
 /* 명세서 품목명 앞머리 빼기(2026-12-09 영업2팀 "MG_에이치티와이(화이트샌즈)_26FW 다 삭제") — MG_·SC_ 등 + 에이치티와이(화이트샌즈)_ + 시즌(26FW·27SS) */
 function _anCleanName(n){
-  var o=String(n||""),t=o.replace(/^\s*[A-Za-z]{1,4}_\s*에이치티와이\s*\(화이트샌즈\)\s*_?\s*/,"").replace(/^\d{2}\s*(FW|SS|F\/W|S\/S)\s*_?\s*/i,"").trim();
+  var o=String(n||""),t=o.replace(/^\s*[A-Za-z]{1,4}_\s*에이치티와이\s*\(화이트샌즈\)\s*_?\s*/,"").replace(/^\s*\[\s*화이트샌즈[^\]]*\]\s*/,"").replace(/^\s*화이트샌즈\s*_?\s*/,"").replace(/^\d{2}\s*(FW|SS|F\/W|S\/S)\s*_?\s*/i,"").trim();   /* [화이트샌즈…]·26FW 빼기(2026-12-10 영업2팀) */
   return t||o;
 }
 function _anPicked(){
@@ -35689,6 +35689,9 @@ async function _anBuildInvoiceXlsx(){
       }
       kept.push(mc);
     });
+    /* 위탁 양식(코브·빌라쥬·코드) 공급자 「상호·주소·업태」 글자 칸(K)은 좁고 옆 L·M은 빈 칸인데 칸마다 선이 있어
+       '상|호'처럼 글자 가운데로 선이 지나갔다(엑셀·PDF 모두) — K:M을 한 칸으로 합친다(2026-12-10 영업2팀 "pdf 글자겹침이나 선 빠지지 않게") */
+    if(TPL.rateCell)[4,5,6].forEach(function(r){var ref="K"+r+":M"+r;if(!kept.some(function(mc){return mc.indexOf('"'+ref+'"')>=0;}))kept.push('<mergeCell ref="'+ref+'"/>');});
     return '<mergeCells count="'+kept.length+'">'+kept.join("")+'</mergeCells>';
   });
   /* 7) 공유수식(shared formula) 범위를 새 마지막 품목행으로 보정.
@@ -35712,6 +35715,64 @@ async function _anBuildInvoiceXlsx(){
     return a+Math.max(newTotal,1)+b;
   });
 
+  /* 9-1) 엑셀에서도 글자가 잘리지 않게(2026-12-10 영업2팀 "엑셀로 받아서 확인 · 글자겹침·선 빠지지 않게") —
+     엑셀로 인쇄하니 긴 품목명이 칸 양쪽에서 잘리고, 업태·종목(3줄)·남해 공급자 주소가 위아래로 잘렸다(줄 높이 고정 · 줄바꿈 없음).
+     칸 폭에 비해 긴 글(또는 줄바꿈 글)은 그 칸에 '줄바꿈' 서식을 붙이고, 줄 수만큼 줄 높이를 늘린다. 위아래로 합친 칸(공급받는자 등)은 건드리지 않는다 */
+  var stE=null;entries.forEach(function(e){if(/^xl\/styles\.xml$/i.test(e.name))stE=e;});
+  if(stE){
+    var stXml=new TextDecoder().decode(stE.method===0?stE.data:await _inflateRaw(stE.data));
+    var _cxM=/(<cellXfs[^>]*>)([\s\S]*?)(<\/cellXfs>)/.exec(stXml);
+    var _xfs=_cxM?(_cxM[2].match(/<xf[^>]*\/>|<xf[^>]*>[\s\S]*?<\/xf>/g)||[]):[];
+    var _fonts=((/<fonts[^>]*>([\s\S]*?)<\/fonts>/.exec(stXml)||[])[1]||"").match(/<font\/>|<font>[\s\S]*?<\/font>/g)||[];
+    var _ssE=null;entries.forEach(function(e){if(/^xl\/sharedStrings\.xml$/i.test(e.name))_ssE=e;});
+    var _sst=_ssE?((new TextDecoder().decode(_ssE.method===0?_ssE.data:await _inflateRaw(_ssE.data))).match(/<si>[\s\S]*?<\/si>|<si\/>/g)||[]).map(function(si){
+      return (si.match(/<t[^>]*>([\s\S]*?)<\/t>/g)||[]).map(function(t){return _xlUnesc(t.replace(/<t[^>]*>|<\/t>/g,""));}).join("");}):[];
+    var _cw={};(xml.match(/<col [^>]*\/>/g)||[]).forEach(function(c){var a=+(/min="(\d+)"/.exec(c)||[])[1],b=+(/max="(\d+)"/.exec(c)||[])[1],w=parseFloat((/width="([\d.]+)"/.exec(c)||[])[1]||"8.43");for(var k=a;k<=b&&k<=64;k++)_cw[k]=w;});
+    var _mg={};(xml.match(/<mergeCell ref="[^"]+"\/>/g)||[]).forEach(function(mc){var m=/ref="([A-Z]+)(\d+):([A-Z]+)(\d+)"/.exec(mc);if(m)_mg[m[1]+m[2]]={c2:_colNum(m[3]),rs:+m[4]-+m[2]+1};});
+    var _wrapMap={},_nx=_xfs.length;
+    var _sz=function(s){var f=_fonts[+((/fontId="(\d+)"/.exec(_xfs[s]||"")||[])[1]||0)]||"";return parseFloat((/<sz val="([\d.]+)"/.exec(f)||[])[1]||"11");};
+    var _wrapS=function(s){
+      var xf=_xfs[s]||"";if(/wrapText="1"/.test(xf))return s;if(s in _wrapMap)return _wrapMap[s];
+      var nx;
+      if(/<alignment[^>]*\/>/.test(xf))nx=xf.replace(/<alignment([^>]*)\/>/,function(m0,a){return "<alignment"+a.replace(/\sshrinkToFit="1"/,"")+' wrapText="1"/>';});
+      else if(/\/>$/.test(xf))nx=xf.replace(/\/>$/,'><alignment vertical="center" wrapText="1"/></xf>');
+      else nx=xf.replace(/<\/xf>$/,'<alignment vertical="center" wrapText="1"/></xf>');
+      if(!/applyAlignment="1"/.test(nx))nx=nx.replace(/^<xf/,'<xf applyAlignment="1"');
+      _xfs.push(nx);return (_wrapMap[s]=_xfs.length-1);
+    };
+    /* 글 폭 어림(엑셀 열폭 단위 — 11pt 숫자 한 자 = 1): 한글 2 · 영문·숫자 1 · 빈칸 0.5, 글자 크기에 비례 */
+    var _tw=function(t,sz){var w=0;for(var i=0;i<t.length;i++){var ch=t.charCodeAt(i);w+=(ch>=0x1100&&ch<=0xD7FF)||(ch>=0x3000&&ch<=0x9FFF)?2:ch===32?0.5:1;}return w*sz/11;};
+    xml=xml.replace(/<row([^>]*)>([\s\S]*?)<\/row>/g,function(m0,ra,body){
+      var rn=+((/\br="(\d+)"/.exec(ra)||[])[1]||0);if(!rn||rn>=newTotal)return m0;
+      var need=0;
+      body=body.replace(/<c r="([A-Z]+)(\d+)"([^>]*?)(\/>|>([\s\S]*?)<\/c>)/g,function(c0,col,r,at,end,inner){
+        if(!inner)return c0;
+        var t=(/\st="([^"]+)"/.exec(at)||[])[1]||"",txt="";
+        if(t==="s")txt=_sst[+((/<v>(\d+)<\/v>/.exec(inner)||[])[1])]||"";
+        else if(t==="inlineStr"||t==="str")txt=_xlUnesc(((/<t[^>]*>([\s\S]*?)<\/t>/.exec(inner)||/<v>([\s\S]*?)<\/v>/.exec(inner)||[])[1])||"");
+        if(!txt)return c0;
+        var mg=_mg[col+r];if(mg&&mg.rs>1)return c0;
+        var c1=_colNum(col),c2=mg?mg.c2:c1,W=0;for(var k=c1;k<=c2;k++)W+=(_cw[k]===undefined?8.43:_cw[k]);
+        var s=+((/\ss="(\d+)"/.exec(at)||[])[1]||0),sz=_sz(s),cap=Math.max(1,W*0.9-1);
+        var segs=String(txt).split(/\r?\n/);
+        if(segs.length<2&&_tw(txt,sz)<=W)return c0;   /* 칸 폭 안에 들어가면 그대로(짧은 '등록번호'가 두 줄이 되지 않게) */
+        var lines=0;segs.forEach(function(seg){lines+=Math.max(1,Math.ceil(_tw(seg,sz)/cap));});
+        if(lines<2)return c0;
+        need=Math.max(need,Math.ceil(lines*sz*1.4+6));
+        var ns=_wrapS(s);
+        return '<c r="'+col+r+'"'+(/\ss="\d+"/.test(at)?at.replace(/\ss="\d+"/,' s="'+ns+'"'):at+' s="'+ns+'"')+end;
+      });
+      var ht=parseFloat((/\bht="([\d.]+)"/.exec(ra)||[])[1]||"15");
+      if(need>ht)ra=(/\bht="/.test(ra)?ra.replace(/\bht="[\d.]+"/,'ht="'+need+'"'):ra+' ht="'+need+'"')+(/customHeight="1"/.test(ra)?"":' customHeight="1"');
+      return "<row"+ra+">"+body+"</row>";
+    });
+    if(_xfs.length>_nx){
+      var _cxNew=_cxM[1].replace(/count="\d+"/,'count="'+_xfs.length+'"')+_xfs.join("")+_cxM[3];
+      var stNew=stXml.replace(_cxM[0],function(){return _cxNew;});
+      var stBytes=new TextEncoder().encode(stNew),stDef=await _deflateRaw(stBytes),_stE=stE;
+      entries=entries.map(function(e){if(e!==_stE)return e;return {name:e.name,method:8,crc:_zipCrc32(stBytes),csize:stDef.length,usize:stBytes.length,flag:e.flag,time:e.time,date:e.date,data:stDef};});
+    }
+  }
   /* 10) 다시 압축 — calcChain은 삭제(엑셀이 자동 재생성, 남기면 파손 경고) */
   var outBytes=new TextEncoder().encode(xml);
   var deflated=await _deflateRaw(outBytes);
@@ -35857,7 +35918,7 @@ async function _xlsxToHtml(bytes,maxColOpt){
     /* 세로 쌓기(textRotation=255, 예: '공급받는자') — html2canvas가 writing-mode를 못 그려서 글자마다 줄을 바꾼다 */
     var stack=/textRotation="255"/.test(al);
     if(stack)css+="white-space:pre-line;line-height:1.15;";
-    else if(/wrapText="1"/.test(al))css+="white-space:pre-wrap;word-break:break-all;";
+    else if(/wrapText="1"/.test(al))css+="white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere;";   /* 낱말 가운데서 끊지 않는다(2026-12-10 — 빌라쥬 '품목|명'·'PJF40Z9|ZIVX') */
     else css+="white-space:nowrap;overflow:visible;";   /* 엑셀처럼 옆 빈 칸으로 넘쳐 흐른다 */
     var nf=numFmt[((/numFmtId="(\d+)"/.exec(xf)||[])[1]||"0")]||"";
     return {css:css,fmt:nf,align:ha||"",stack:stack};
@@ -35908,6 +35969,27 @@ async function _xlsxToHtml(bytes,maxColOpt){
   if(maxColOpt>0)maxC=maxColOpt;
   else if(!maxC)maxC=17;
 
+  /* 테두리는 엑셀처럼 — 합친 칸은 가장자리 칸들의 선, 선이 없으면 옆 칸의 맞닿은 선을 쓴다(2026-12-10 영업2팀 "pdf 선 빠지지 않게").
+     예전엔 첫 칸(왼쪽 위) 서식만 읽어 「공급자」 칸 왼쪽·아래, 오른쪽 위 끝, 남해 「매입단가」 세로선이 빠졌다 */
+  var _sty={},_sideC={};
+  rows.forEach(function(row){Object.keys(row.cells).forEach(function(c){_sty[row.n+","+c]=row.cells[c].s;});});
+  function _side(r,c,side){
+    var si=_sty[r+","+c];if(si===undefined)return "";
+    var k=si+side;if(k in _sideC)return _sideC[k];
+    var b=borders[+((/borderId="(\d+)"/.exec(xfs[si]||"")||[])[1]||0)]||"";
+    var m=new RegExp("<"+side+"([^>]*)(?:\\/>|>([\\s\\S]*?)<\\/"+side+">)").exec(b);
+    var t=m?((/style="([^"]+)"/.exec(m[1]||"")||[])[1]||""):"";
+    return (_sideC[k]=t?_xlBorderCss(t,_xlColor(m&&m[2])):"");
+  }
+  function _edge(r1,c1,r2,c2,side){
+    var opp={top:"bottom",bottom:"top",left:"right",right:"left"}[side],v="",i;
+    if(side==="top"||side==="bottom"){var r=side==="top"?r1:r2,rn=side==="top"?r1-1:r2+1;
+      for(i=c1;i<=c2&&!v;i++)v=_side(r,i,side);for(i=c1;i<=c2&&!v;i++)v=_side(rn,i,opp);}
+    else{var c=side==="left"?c1:c2,cn=side==="left"?c1-1:c2+1;
+      if(cn>maxC)cn=0;   /* 문서 폭 밖 칸은 보지 않는다 */
+      for(i=r1;i<=r2&&!v;i++)v=_side(i,c,side);for(i=r1;i<=r2&&!v&&cn;i++)v=_side(i,cn,opp);}
+    return v||"none";
+  }
   /* 표로 그리기 */
   var totalW=0;
   for(var c=1;c<=maxC;c++){if(cols[c]===undefined)cols[c]=64;totalW+=cols[c];}
@@ -35930,6 +36012,9 @@ async function _xlsxToHtml(bytes,maxColOpt){
       var nb=row.cells[c+(sp?sp.cs:1)],css=stl.css;
       if(!isNum&&txt!==""&&nb&&String(nb.v).trim()!==""&&css.indexOf("white-space:nowrap;overflow:visible;")>=0)
         css=css.replace("white-space:nowrap;overflow:visible;","white-space:normal;word-break:keep-all;overflow-wrap:anywhere;overflow:hidden;");
+      var _r2=row.n+(sp?sp.rs-1:0),_c2=c+(sp?sp.cs-1:0);
+      css=css.replace(/border-(left|right|top|bottom):[^;]*;/g,"")
+        +["left","right","top","bottom"].map(function(sd){return "border-"+sd+":"+_edge(row.n,c,_r2,_c2,sd)+";";}).join("");
       h+="<td"+(sp?' rowspan="'+sp.rs+'" colspan="'+sp.cs+'"':"")
         +' style="padding:1px 3px;'+css+extra+'">'+_xlText(txt).replace(/\r?\n/g,"<br>")+"</td>";
     }
