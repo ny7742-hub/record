@@ -9687,14 +9687,16 @@ function _epDoneRecent(){
   return (ecPo&&ecPo.src==="ss"&&ecPo.done||[]).filter(function(s){if(!s||!s.key)return false;var t=new Date(s.doneAt||s.date||0).getTime();return !(t<since);});
 }
 /* 세매 처리 완료된 발주끼리 같은 매장·같은 품목 — 이미 처리돼 뺄 수는 없고, 물류에 두 번 나갔는지 확인용 */
-function _epDupDone(){
+/* 이미 보낸·세매 처리한 발주와 비교하는 중복 표시는 2026-12-11 영업2팀 "판매가 되었거나 주말 판매가 예상되면 발주하는 것"으로 뺐다 — 다시 주문은 정상. 안 보낸 발주끼리 겹치는 것만 🔁 중복 */
+var EP_DUP_PAST=false;
+function _epDupDone(){if(!EP_DUP_PAST)return [];
   var m={},G=[];
   _epDoneRecent().forEach(function(s){(s.lines||[]).forEach(function(x){if(!(+x.qty>0)||!x.code)return;var k=_epDupKey(s.wh,x.code);(m[k]=m[k]||[]).push({s:s,x:x});});});
   Object.keys(m).forEach(function(k){var a=m[k],ks={};a.forEach(function(o){ks[o.s.key]=1;});
     if(Object.keys(ks).length>1){a.sort(function(p,q){return _epSlipNo(p.s)-_epSlipNo(q.s);});G.push({k:k,a:a});}});
   return G.sort(function(p,q){var a=String(p.a[0].s.whNm||p.a[0].s.wh),b=String(q.a[0].s.whNm||q.a[0].s.wh);return a<b?-1:a>b?1:0;});
 }
-function _epDupSent(){
+function _epDupSent(){if(!EP_DUP_PAST)return [];
   var since=Date.now()-3*864e5,sent={},R=[];
   _epDoneRecent().forEach(function(s){var at=s.doneAt||s.date||"";(s.lines||[]).forEach(function(x){if(!(+x.qty>0)||!x.code)return;var k=_epDupKey(s.wh,x.code);
     if(!sent[k]||String(sent[k].at)<String(at))sent[k]={at:at,lab:_epKeyLab(s),key:s.key,qty:x.qty,ss:true};});});
