@@ -35658,20 +35658,17 @@ async function _anBuildInvoiceXlsx(){
       byNum[docRow]=_rowSetCell(byNum[docRow],TPL.docCol||"C",docRow,M.docNo,/^\d+$/.test(String(M.docNo)));
     }
   }
-  /* 4-1) 공급율(V1)·수수료(U1) — 매입단가 수식이 이 값을 쓴다. 공급율 0.7이면 수수료 0.3 */
-  if(TPL.rateCell){
-    var _rr=TPL.rateRow||1;
-    if(byNum[_rr])byNum[_rr]=_rowSetCell(byNum[_rr],TPL.rateCell,_rr,Math.round(M.rate*10000)/10000,true);
-  }
-  if(TPL.feeCell){
-    /* 2026-12-10 영업2팀 "수수료 이거 빼주세요 거래명세서와 pdf를 빼주세요" — 남해 양식의 「수수료 30%」 칸(T1 글자·U1 값)을 지운다.
-       매입단가 수식은 $U$1 대신 수수료 숫자를 바로 넣어 그대로 계산되게 한다 */
-    var _fr=TPL.feeRow||1,_fee=Math.round((1-M.rate)*10000)/10000,_fc=TPL.feeCell,_lc=_colLetter(_colNum(_fc)-1);   /* 글자 칸 = 값 칸 바로 왼쪽(T1) */
-    var _ref=new RegExp("\\$?"+_fc+"\\$?"+_fr+"(?![0-9])","g");
-    Object.keys(byNum).forEach(function(k){
-      byNum[k]=byNum[k].replace(/(<f>)([\s\S]*?)(<\/f>)/g,function(m0,a,f,b){return a+f.replace(_ref,String(_fee))+b;});
-    });
-    if(byNum[_fr])byNum[_fr]=byNum[_fr].replace(new RegExp('<c r="('+_lc+'|'+_fc+')'+_fr+'"[^>]*?(?:\\/>|>[\\s\\S]*?<\\/c>)',"g"),"");
+  /* 4-1) 공급율(V1)·수수료(U1) — 매입단가 수식이 이 값을 쓴다. 공급율 0.7이면 수수료 0.3.
+     2026-12-10 영업2팀 "수수료 이거 빼주세요 거래명세서와 pdf를 빼주세요 · 엑셀에도 안보이게" — 그 칸을 엑셀·PDF에서 지운다:
+     수식의 $V$1·$U$1은 숫자로 바꿔 넣고(계산 그대로), 문서 폭(maxCol) 오른쪽의 머리 칸(공급율·(수수료30%)·↑ 공급율 확인 바랍니다 · 수수료 30%)은 뺀다 */
+  [[TPL.rateCell,TPL.rateRow,Math.round(M.rate*10000)/10000],[TPL.feeCell,TPL.feeRow,Math.round((1-M.rate)*10000)/10000]].forEach(function(o){
+    if(!o[0])return;
+    var _ref=new RegExp("\\$?"+o[0]+"\\$?"+(o[1]||1)+"(?![0-9])","g");
+    Object.keys(byNum).forEach(function(k){byNum[k]=byNum[k].replace(/(<f>)([\s\S]*?)(<\/f>)/g,function(m0,p,f,q){return p+f.replace(_ref,String(o[2]))+q;});});
+  });
+  if(TPL.maxCol&&(TPL.rateCell||TPL.feeCell)){
+    Object.keys(byNum).forEach(function(k){if(Number(k)>=FIRST)return;
+      byNum[k]=byNum[k].replace(/<c r="([A-Z]+)\d+"[^>]*?(?:\/>|>[\s\S]*?<\/c>)/g,function(m0,col){return _colNum(col)>TPL.maxCol?"":m0;});});
   }
   /* 5) 재조립 */
   var nums=Object.keys(byNum).map(Number).sort(function(a,b){return a-b;});
