@@ -1500,6 +1500,9 @@ label{font-size:14px!important}
       <select id="ccMonth" onchange="renderCostcoPage()" style="padding:5px 8px;border:1px solid #d1d5db;border-radius:8px;font-size:13px;color:#374151;background:white"></select>
       <label style="cursor:pointer"><span class="bs" style="padding:4px 10px;font-size:11px;display:inline-block">&#128194; 파일 업로드</span><input type="file" id="costcoFileIn" accept=".xlsx,.xls" multiple style="display:none" onchange="loadCostcoFile(this)"/></label>
       <!-- 끌어다 놓기 칸은 뺐다(2026-12-10 영업2팀 "삭제해주세요") — 파일 업로드 단추만, ccDropZoneInit은 칸이 없으면 그냥 돌아감 -->
+      <!-- 행사계약서(쿠폰 계약서 PDF) 올리기·끌어다 놓기(2026-12-10 영업2팀) — 자동화 PC가 글자를 읽어 세일 창에 기간·할인금액을 채운다(ccContractFiles) -->
+      <label id="ccCtZone" class="bs" title="코스트코 쿠폰 행사계약서 PDF — 눌러서 고르거나 여기로 끌어다 놓으면 품번·행사기간·쿠폰 금액을 읽어 세일 창에 채웁니다(확인 후 [추가])" style="cursor:pointer;padding:4px 10px;font-size:11px;display:inline-block;border-style:dashed">&#128196; 행사계약서 PDF (올리기·끌어다 놓기)<input type="file" accept=".pdf,application/pdf" multiple style="display:none" onchange="ccContractFiles(this.files);this.value=''"/></label>
+      <span id="ccCtMsg" style="font-size:11px;font-weight:600"></span>
       <span id="costcoMsg" style="font-size:11px;color:#059669;font-weight:600"></span>
     </div>
     <div style="margin-top:10px;padding-top:10px;border-top:1px solid #e5e7eb;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
@@ -29446,7 +29449,101 @@ function loadCostcoFile(input){
   input.value="";
 }
 /* 판매현황 드래그앤드롭 영역 초기화 (코스트코 탭 진입 시 1회) */
+/* ── 코스트코 행사계약서 PDF → 세일(2026-12-10 영업2팀 "행사계약서 파일업로드·끌어오기 하면 자동으로 행사기간, 매출금액에도 반영") ──
+   계약서는 스캔본이라 글자가 없다 → pdf.js로 쪽 그림(JPEG)을 만들어 ws/ccContractReq에 남기면 자동화 PC(cc-contract-ocr.mjs)가
+   Windows 한국어 OCR로 읽어 lines를 돌려준다 → 품번(상품관리 상품번호)·기간·쿠폰(-vat)을 찾아 세일 창에 채운다(할인금액 = 쿠폰 × 1.1, 10원 반올림).
+   저장은 사람이 세일 창 [추가]로(글자 읽기가 틀릴 수 있다). 같은 계약번호(72543-00)가 이미 세일에 있으면 그 세일 수정으로 연다 */
+var _ccSaleCt=null;
+function _ccCtMsg(t,col){var el=document.getElementById("ccCtMsg");if(el){el.textContent=t||"";el.style.color=col||"#1b6e82";}}
+function _ccCtInit(){
+  var z=document.getElementById("ccCtZone");if(!z||z._wired)return;z._wired=true;
+  z.addEventListener("dragover",function(e){e.preventDefault();z.style.background="#fde8df";});
+  z.addEventListener("dragleave",function(){z.style.background="";});
+  z.addEventListener("drop",function(e){e.preventDefault();z.style.background="";ccContractFiles(e.dataTransfer&&e.dataTransfer.files);});
+}
+async function ccContractFiles(files){
+  var L=Array.prototype.slice.call(files||[]).filter(function(f){return /\.pdf$/i.test(f.name)||f.type==="application/pdf";});
+  if(!L.length){_ccCtMsg("PDF 파일만 올릴 수 있습니다","#b85f3e");return;}
+  for(var i=0;i<L.length;i++){try{await _ccCtOne(L[i]);}catch(e){_ccCtMsg("⚠ "+L[i].name+" — "+(e&&e.message||e),"#b85f3e");}}
+}
+async function _ccCtOne(f){
+  if(!window.pdfjsLib)throw new Error("PDF 보기 도구(pdf.js)를 못 불러왔습니다 — 새로고침해 주세요");
+  if(typeof fbDB==="undefined")throw new Error("자비스에 로그인해야 올릴 수 있습니다");
+  _ccCtMsg("⏳ "+f.name+" — 쪽 그림 만드는 중");
+  var doc=await pdfjsLib.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise,pages=[];
+  for(var p=1;p<=Math.min(doc.numPages,4);p++){
+    var pg=await doc.getPage(p),v1=pg.getViewport({scale:1}),vp=pg.getViewport({scale:1800/v1.width});
+    var cv=document.createElement("canvas");cv.width=Math.round(vp.width);cv.height=Math.round(vp.height);
+    var cx=cv.getContext("2d");cx.fillStyle="#fff";cx.fillRect(0,0,cv.width,cv.height);
+    await pg.render({canvasContext:cx,viewport:vp}).promise;
+    pages.push(cv.toDataURL("image/jpeg",0.85));
+  }
+  var ref=fbDB.ref("ws/ccContractReq").push();
+  await ref.set({state:"요청",name:f.name,by:typeof _saipMe==="function"?_saipMe():"",at:new Date().toISOString(),pages:pages});
+  var off=typeof _saipWatchOk==="function"&&!_saipWatchOk();
+  _ccCtMsg("⏳ "+f.name+" — 자동화 PC가 글자를 읽는 중"+(off?" (자동화 PC 신호 없음 — 켜지면 읽습니다)":""));
+  var q=await new Promise(function(ok){
+    var t=setTimeout(function(){h&&ref.off("value",h);ok({state:"시간초과"});},4*60*1000);
+    var h=ref.on("value",function(s){var v=s.val()||{};if(v.state==="완료"||v.state==="실패"){clearTimeout(t);ref.off("value",h);ok(v);}});
+  });
+  if(q.state==="시간초과")throw new Error("4분 안에 글자를 못 읽었습니다 — 자동화 PC가 켜져 있는지 보고 다시 올려 주세요");
+  if(q.state!=="완료")throw new Error("글자 읽기 실패 — "+(q.msg||""));
+  ref.remove();
+  var R=_ccCtParse(q.lines||[],f.name);
+  if(!R.items.length)throw new Error("계약서에서 상품관리에 있는 품번(상품번호)을 못 찾았습니다 — 📦 상품관리의 상품번호를 확인하거나 세일 창에서 직접 넣어 주세요");
+  /* 같은 계약번호가 이미 세일에 있으면 그 세일 수정으로 */
+  var same=-1;(costcoDB.salePeriods||[]).forEach(function(sp,i){if(sp.contract&&R.contracts.some(function(c){return String(sp.contract).indexOf(c)>=0;}))same=i;});
+  if(same>=0){ccSaleEdit(same);_ccCtMsg("이미 세일에 있는 계약서입니다("+costcoDB.salePeriods[same].contract+") — 세일 수정 창을 열었습니다","#b85f3e");return;}
+  openSaleModal();
+  var st=document.getElementById("ccSaleStart"),en=document.getElementById("ccSaleEnd");
+  if(st&&R.start)st.value=R.start;if(en&&R.end)en.value=R.end;
+  R.items.forEach(function(it){
+    var pi=costcoDB.products.findIndex(function(x){return x.name===it.name;});if(pi<0)return;
+    var cb=document.getElementById("ccScb_"+it.name),inp=document.getElementById("ccSprice_"+it.name);
+    if(cb)cb.checked=true;if(inp&&it.off)inp.value=it.off;_ccSaleCalc(pi);
+  });
+  _ccSaleCt={contract:R.contracts.join(", ")||f.name,name:f.name};
+  var form=document.getElementById("ccSaleForm");
+  if(form){var nt=document.getElementById("ccSaleCtNote");if(!nt){nt=document.createElement("div");nt.id="ccSaleCtNote";form.insertBefore(nt,form.firstChild);}
+    nt.style.cssText="margin:0 0 8px;padding:7px 9px;border:1px solid #b85f3e;border-radius:8px;font-size:12px;line-height:1.6;background:#fff";
+    nt.innerHTML='<b>📄 행사계약서에서 읽음</b> — '+_escX(f.name)+(R.contracts.length?' · 계약 '+_escX(R.contracts.join(", ")):'')
+      +'<br>기간 <b>'+_escX(R.start||"못 읽음")+' ~ '+_escX(R.end||"못 읽음")+'</b> · '
+      +R.items.map(function(it){return _escX(_ccDispName(it.name))+' ('+it.code+') 쿠폰 '+(it.coupon?it.coupon.toLocaleString()+'원(-vat) → 할인 '+it.off.toLocaleString()+'원':'<b style="color:#b85f3e">못 읽음 — 직접 넣기</b>');}).join(' · ')
+      +'<br><span style="color:#5b6675">글자 읽기라 틀릴 수 있습니다 — 기간·할인금액을 확인하고 [추가]를 누르세요.</span>';
+    if(form.scrollIntoView)form.scrollIntoView({block:"start",behavior:"smooth"});}
+  _ccCtMsg("✅ "+f.name+" — 세일 창에 채웠습니다. 확인 후 [추가]");
+}
+/* OCR 줄 → {contracts, start, end, items:[{name,code,coupon,off}]} */
+function _ccCtParse(pagesLines,fname){
+  var lines=[];(pagesLines||[]).forEach(function(pl){(pl||[]).forEach(function(l){lines.push(String(l||""));});});
+  var text=lines.join("\n")+"\n"+String(fname||"");
+  var contracts=[];(text.match(/\b\d{5}-\d{2}\b/g)||[]).forEach(function(c){if(contracts.indexOf(c)<0)contracts.push(c);});
+  function dates(s){var o=[],re=/(20\d{2})\D{0,3}?(\d{1,2})\D{0,3}?(\d{1,2})(?!\d)/g,m;
+    while((m=re.exec(s))){var y=+m[1],mo=+m[2],d=+m[3];if(mo>=1&&mo<=12&&d>=1&&d<=31)o.push(y+"-"+String(mo).padStart(2,"0")+"-"+String(d).padStart(2,"0"));}return o;}
+  var per=[];lines.forEach(function(l){if(/기간|Start\s*Date/i.test(l))per=per.concat(dates(l));});
+  if(per.length<2){var all=[];lines.forEach(function(l){if(/발\s*송|Envelope|Signature|\d{1,2}\/\d{1,2}\/20\d{2}/i.test(l))return;all=all.concat(dates(l));});
+    all.sort();if(all.length>=2)per=[all[0],all[all.length-1]];else per=per.concat(all);}
+  per=per.filter(function(x,i){return per.indexOf(x)===i;}).sort();
+  var codes={};costcoDB.products.forEach(function(p){var c=String(p.code||"").trim();if(/^\d{6}$/.test(c)&&!codes[c])codes[c]=p.name;});
+  var items={},order=[],last=null;
+  lines.forEach(function(l){
+    var hit=null;(l.match(/\d{6}/g)||[]).forEach(function(c){if(codes[c])hit=c;});
+    if(hit){if(!items[hit]){items[hit]={name:codes[hit],code:hit,coupon:0,off:0};order.push(hit);}last=hit;}
+    var cm=l.match(/쿠\s*폰\s*([\d,\. ]{3,})\s*원/);
+    if(cm&&last&&!items[last].coupon){var v=+String(cm[1]).replace(/\D/g,"");if(v>0){items[last].coupon=v;items[last].off=Math.round(v*1.1/10)*10;}}
+  });
+  return {contracts:contracts,start:per[0]||"",end:per[per.length-1]||"",items:order.map(function(c){return items[c];})};
+}
+/* 그 날 온라인 행사가(인라인만 세일은 빼고, 겹치면 늦게 시작한 세일) — 판매현황 금액 계산용 */
+function _ccSalePriceOnDate(pn,d){
+  var best=null;(costcoDB.salePeriods||[]).forEach(function(sp){
+    if(sp.inlineOnly||!sp.items||!(Number(sp.items[pn])>0))return;
+    if(d>=_ccYMD(sp.start)&&d<=_ccYMD(sp.end)&&(!best||_ccYMD(sp.start)>=_ccYMD(best.start)))best=sp;
+  });
+  return best?Number(best.items[pn]):0;
+}
 function ccDropZoneInit(){
+  _ccCtInit();
   var zone=document.getElementById("ccDropZone");
   if(!zone||zone._wired)return;
   zone._wired=true;
@@ -34450,6 +34547,10 @@ function _ccPdfBuildSalesPlan(inclFileDup){
       var pp=costcoDB.products.find(function(x){return x.name===pn;});
       amt=Math.round(((pp&&pp.price)||0)*q);
     }
+    /* 행사 기간이면 행사가로(2026-12-10 영업2팀 "행사계약서 … 매출금액에도 반영") — 주문일 기준, 인라인만 세일은 뺀다. PlayMD 등록(행사가 × 0.7)과 같아진다 */
+    var _odm=String(r.orderDate||"").match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})$/),_od=_odm?new Date(+_odm[1],+_odm[2]-1,+_odm[3]):new Date();_od.setHours(0,0,0,0);
+    var _spr=_ccSalePriceOnDate(pn,_od);
+    if(_spr>0)amt=Math.round(_spr*q);
     /* 판매현황 금액 = 코스트코 판매가 × 0.7(PlayMD·세매 등록가와 같은 기준, 2026-11-24 영업2팀 "자비스 코스트코탭에 판매가의 0.7로") —
        r.amt(_ccPdfCostcoAmount)는 도매발주서 결제금액에도 쓰여 판매가 그대로 두고 여기서만 곱한다 */
     amt=Math.round(amt*_ccSalesRate());
@@ -36430,6 +36531,7 @@ function _ccSaleFormMode(){
 }
 function renderSaleModal(){
   _ccSaleEditIdx=null;
+  _ccSaleCt=null;var _ctn=document.getElementById("ccSaleCtNote");if(_ctn)_ctn.remove();   /* 행사계약서에서 채운 표시는 창을 다시 그리면 지움(ccContractFiles가 다시 채움) */
   /* 기존 세일 목록 — **끝난 세일은 여기서 감춘다**(진행중·예정만).
      자료는 지우지 않는다: 지난 달 표의 세일가와 판매현황 위 세일 배지가 그대로 나와야 하기 때문. */
   var listEl=document.getElementById("ccSaleList");
@@ -36547,6 +36649,7 @@ function addSalePeriodFromModal(){
     Object.keys(old.items||{}).forEach(function(n){var pp=costcoDB.products.find(function(x){return x.name===n;});if(!pp||!(Number(pp.price)>0))items[n]=old.items[n];});
     var io1=document.getElementById("ccSaleInlineOnly");
     var nsp={start:startEl.value,end:endVal,items:items};if(io1&&io1.checked)nsp.inlineOnly=true;
+    if(old.contract)nsp.contract=old.contract;
     costcoDB.salePeriods[_ccSaleEditIdx]=nsp;
     costcoDB.salePeriods.sort(function(a,b){return a.start.localeCompare(b.start);});
     saveCostcoDB();_ccSaleEditIdx=null;startEl.value="";if(endEl)endEl.value="";if(io1)io1.checked=false;
@@ -36558,12 +36661,14 @@ function addSalePeriodFromModal(){
     var sd0=_ccYMD(same.start),ed0=_ccYMD(same.end);
     if(!confirm("같은 시작일의 세일이 이미 있습니다("+(sd0.getMonth()+1)+"/"+sd0.getDate()+"~"+(ed0.getMonth()+1)+"/"+ed0.getDate()+", "+Object.keys(same.items||{}).join(", ")+").\n\n그 세일의 종료일·세일가를 이번 입력값으로 바꿀까요?"))return;
     same.end=endVal;Object.keys(items).forEach(function(n){same.items[n]=items[n];});
+    if(_ccSaleCt)same.contract=_ccSaleCt.contract;
     var io0=document.getElementById("ccSaleInlineOnly");if(io0&&io0.checked)same.inlineOnly=true;
     saveCostcoDB();startEl.value="";if(endEl)endEl.value="";renderSaleModal();renderCostcoPage();return;
   }
   var inlineOnlyEl=document.getElementById("ccSaleInlineOnly");
   var sp={start:startEl.value,end:endVal,items:items};
   if(inlineOnlyEl&&inlineOnlyEl.checked)sp.inlineOnly=true;
+  if(_ccSaleCt)sp.contract=_ccSaleCt.contract;   /* 행사계약서 계약번호 — 같은 계약서를 다시 올리면 알아본다 */
   costcoDB.salePeriods.push(sp);
   costcoDB.salePeriods.sort(function(a,b){return a.start.localeCompare(b.start);});
   saveCostcoDB();
