@@ -2249,7 +2249,7 @@ label{font-size:14px!important}
       <span id="hsMsg" style="font-size:12px;color:#1b6e82;font-weight:600"></span>
       <button type="button" class="big-btn" style="margin-left:auto" onclick="bigToggle('hs-table')" title="방송관리 표를 화면 가득 크게 봅니다">⛶ 크게 보기</button>
     </div>
-    <div style="margin-top:6px;font-size:12px;color:#111827">엑셀처럼 — 칸을 누르고 바로 입력 · 방향키·Tab·Enter로 이동 · Shift·끌기로 범위 · <b>Ctrl+C / Ctrl+V</b>(엑셀에서 복사한 표도 그대로) · Delete 지우기 · <b>Ctrl+Z</b> 되돌리기 · F2·더블클릭 고치기 · Ctrl+D 아래로 채우기 · Alt+Enter 줄바꿈 · 날짜는 12/1, 시간은 1430처럼 적어도 됩니다</div>
+    <!-- 표 사용법 안내 줄은 2026-12-10 영업2팀 "삭제해도 될 것 같습니다"로 뺐다 -->
   </div>
   <!-- 방송관리 표는 12줄 높이로 두고 안에서 스크롤(2026-10-23 영업2팀 "방송관리 상품 스크롤 할 수 있게" · 2026-12-01 "1번~12번 다 보이게" — _hsFitRows가 실제 줄 높이로 맞춤) — 머리줄은 고정(sticky). ⛶ 크게 보기면 전체 -->
   <div class="card" data-big="hs-table" style="padding:0;overflow:hidden">
@@ -35657,20 +35657,17 @@ async function _anBuildInvoiceXlsx(){
       byNum[docRow]=_rowSetCell(byNum[docRow],TPL.docCol||"C",docRow,M.docNo,/^\d+$/.test(String(M.docNo)));
     }
   }
-  /* 4-1) 공급율(V1)·수수료(U1) — 매입단가 수식이 이 값을 쓴다. 공급율 0.7이면 수수료 0.3 */
-  if(TPL.rateCell){
-    var _rr=TPL.rateRow||1;
-    if(byNum[_rr])byNum[_rr]=_rowSetCell(byNum[_rr],TPL.rateCell,_rr,Math.round(M.rate*10000)/10000,true);
-  }
-  if(TPL.feeCell){
-    /* 2026-12-10 영업2팀 "수수료 이거 빼주세요 거래명세서와 pdf를 빼주세요" — 남해 양식의 「수수료 30%」 칸(T1 글자·U1 값)을 지운다.
-       매입단가 수식은 $U$1 대신 수수료 숫자를 바로 넣어 그대로 계산되게 한다 */
-    var _fr=TPL.feeRow||1,_fee=Math.round((1-M.rate)*10000)/10000,_fc=TPL.feeCell,_lc=_colLetter(_colNum(_fc)-1);   /* 글자 칸 = 값 칸 바로 왼쪽(T1) */
-    var _ref=new RegExp("\\$?"+_fc+"\\$?"+_fr+"(?![0-9])","g");
-    Object.keys(byNum).forEach(function(k){
-      byNum[k]=byNum[k].replace(/(<f>)([\s\S]*?)(<\/f>)/g,function(m0,a,f,b){return a+f.replace(_ref,String(_fee))+b;});
-    });
-    if(byNum[_fr])byNum[_fr]=byNum[_fr].replace(new RegExp('<c r="('+_lc+'|'+_fc+')'+_fr+'"[^>]*?(?:\\/>|>[\\s\\S]*?<\\/c>)',"g"),"");
+  /* 4-1) 공급율(V1)·수수료(U1) — 매입단가 수식이 이 값을 쓴다. 공급율 0.7이면 수수료 0.3.
+     2026-12-10 영업2팀 "수수료 이거 빼주세요 거래명세서와 pdf를 빼주세요 · 엑셀에도 안보이게" — 그 칸을 엑셀·PDF에서 지운다:
+     수식의 $V$1·$U$1은 숫자로 바꿔 넣고(계산 그대로), 문서 폭(maxCol) 오른쪽의 머리 칸(공급율·(수수료30%)·↑ 공급율 확인 바랍니다 · 수수료 30%)은 뺀다 */
+  [[TPL.rateCell,TPL.rateRow,Math.round(M.rate*10000)/10000],[TPL.feeCell,TPL.feeRow,Math.round((1-M.rate)*10000)/10000]].forEach(function(o){
+    if(!o[0])return;
+    var _ref=new RegExp("\\$?"+o[0]+"\\$?"+(o[1]||1)+"(?![0-9])","g");
+    Object.keys(byNum).forEach(function(k){byNum[k]=byNum[k].replace(/(<f>)([\s\S]*?)(<\/f>)/g,function(m0,p,f,q){return p+f.replace(_ref,String(o[2]))+q;});});
+  });
+  if(TPL.maxCol&&(TPL.rateCell||TPL.feeCell)){
+    Object.keys(byNum).forEach(function(k){if(Number(k)>=FIRST)return;
+      byNum[k]=byNum[k].replace(/<c r="([A-Z]+)\d+"[^>]*?(?:\/>|>[\s\S]*?<\/c>)/g,function(m0,col){return _colNum(col)>TPL.maxCol?"":m0;});});
   }
   /* 5) 재조립 */
   var nums=Object.keys(byNum).map(Number).sort(function(a,b){return a-b;});
@@ -45666,6 +45663,24 @@ input:focus,select:focus,textarea:focus{border-color:var(--cl-coral)!important;b
   #a2Board .a2b{border-width:1px 1px 1px 3px}
   #a2Mem .mm-bar{flex:1 1 100%!important;max-width:100%!important;min-width:0!important}
 }
+/* 코스트코 판매현황 표 = 매장별 일별매출 표 모양(2026-12-10 영업2팀 "코스트코탭도 매장별 일별매출처럼 스타일 동일하게") — 크림 머리글·코랄 선, 빈 칸 흰색, 숫자 보통 굵기, 날짜 묶음 사이 코랄 굵은 선, 누계 줄 코랄 굵게 */
+#page-costco .cc-tbl{font-size:15px}
+#page-costco .cc-tbl th,#page-costco .cc-tbl thead .cc-sticky-0,#page-costco .cc-tbl thead [class*=cc-sticky]{background:#f5f0e8!important;color:#141413!important;border:1px solid #b85f3e!important;font-size:12.5px!important;font-weight:700!important}
+#page-costco .cc-tbl thead tr:first-child th:not([class*=cc-sticky]){color:#b85f3e!important;font-size:13px!important}
+#page-costco .cc-tbl thead th *{color:inherit}
+#page-costco .cc-tbl td{font-size:15px!important;font-weight:400!important;background:#fff!important;border-color:rgba(20,20,19,.14)!important}
+#page-costco .cc-tbl td.cc-prod-cell{font-weight:700!important;font-size:14px!important}
+#page-costco .cc-tbl td.cc-prod-cell br+span{font-weight:600}
+#page-costco .cc-tbl td.cc-color-cell{font-size:14px!important}
+#page-costco .cc-tbl td.cc-stk-cell.cc-stk-low,#page-costco .cc-tbl td.cc-stk-cell.cc-stk-out{color:#b85f3e!important;font-weight:700!important}
+#page-costco .cc-tbl td.cc-amt-diff{background:#f5f0e8!important;color:#b85f3e!important;font-weight:700!important}
+#page-costco .cc-tbl tr.cc-disc-row td:not(.cc-prod-cell){background:#f5f0e8!important}
+#page-costco .cc-tbl .cc-total-row td{background:#fff!important;color:#b85f3e!important;font-weight:800!important;border-top:1px solid #b85f3e!important;border-bottom:1px solid #b85f3e!important}
+#page-costco .cc-tbl td.cc-grp-cell{background:#f5f0e8!important;color:#b85f3e!important;font-weight:800!important;border:1px solid #b85f3e!important}
+#page-costco .cc-tbl td.cc-amt-cell,#page-costco .cc-tbl thead tr:nth-child(2) th:nth-child(2n){border-right:2px solid #b85f3e!important}
+#page-costco .cc-tbl thead tr:first-child th:not([class*=cc-sticky]){border-right:2px solid #b85f3e!important}
+#page-costco .cc-tbl td.cc-sticky-4,#page-costco .cc-tbl thead .cc-sticky-4{border-right:2px solid #b85f3e!important}
+@media (max-width:700px){#page-costco .cc-tbl th,#page-costco .cc-tbl td,#page-costco .cc-tbl td.cc-prod-cell,#page-costco .cc-tbl td.cc-color-cell{font-size:12px!important}}
 </style>
 <script id="dsCLjs">
 /* 칸 안에 직접 적은 옛 색(인라인 style·화면 코드의 <style>)도 새 색으로(2026-12-08 영업2팀 "네 변경해주세요").
