@@ -2476,6 +2476,7 @@ label{font-size:14px!important}
     #a2Mem .mm-x:disabled{opacity:.5;cursor:wait}
     #a2Mem .mm-tb{border:1px solid #93c5fd;border-radius:10px;background:#eff6ff;color:#1d4ed8;font-size:11px;font-weight:800;padding:2px 8px;cursor:pointer;font-family:inherit;white-space:nowrap}
     #a2Mem .mm-tb.on,#a2Mem .mm-tb:hover{background:#2563eb;color:#fff}
+    #a2Mem .mm-pw{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font-size:11px;font-weight:700}#a2Mem .mm-pw .mm-tb[disabled]{opacity:.5;cursor:default}   /* PC 끄기·켜기(2026-12-11) */
     #a2Mem .mm-tabs{flex-basis:100%;border-top:1px dashed #cbd5e1;padding-top:5px;max-height:45vh;overflow:auto}
     #a2Mem .mm-th{display:flex;align-items:center;gap:8px;font-size:12px}#a2Mem .mm-th span{color:#5b6675;font-size:11px}#a2Mem .mm-th .mm-tb{margin-left:auto}
     #a2Mem .mm-sec{margin:6px 0 2px;font-size:11.5px;font-weight:800;color:#334155}#a2Mem .mm-sec i{font-style:normal;font-weight:600;color:#5b6675;font-size:10.5px}
@@ -4221,6 +4222,8 @@ function fbListen(){
   apply("ws/pcMem","pcMem",function(d){if(d&&typeof d==="object")pcMem=d;},function(){if(typeof _a2MemRender==="function")_a2MemRender();});   /* PC 메모리 바(2026-12-04) */
   apply("ws/pcKillReq","pcKillReq",function(d){if(d&&typeof d==="object")pcKillReq=d;},function(){if(typeof _a2MemRender==="function")_a2MemRender();});   /* 메모리 바 ✕ 닫기(2026-12-04) */
   apply("ws/pcTabs","pcTabs",function(d){if(d&&typeof d==="object")pcTabs=d;},function(){if(typeof _a2MemRender==="function")_a2MemRender();});   /* 🔍 크롬 탭 보기(2026-12-04) */
+  apply("ws/pcPower","pcPower",function(d){if(d&&typeof d==="object")pcPower=d;},function(){if(typeof _a2MemRender==="function")_a2MemRender();});   /* PC 끄기·켜기(2026-12-11) */
+  apply("ws/pcPowerReq","pcPowerReq",function(d){if(d&&typeof d==="object")pcPowerReq=d;},function(){if(typeof _a2MemRender==="function")_a2MemRender();});
   apply("ws/plCheckReq","plCheckReq",
     function(d){if(d&&typeof d==="object")plCheckReq=d;},
     function(){if(typeof renderPortalLogin==="function")renderPortalLogin();}
@@ -12124,7 +12127,7 @@ var pcMem=(function(){try{return JSON.parse(localStorage.getItem("pcMem")||"null
 function _a2MemRender(){
   var el=document.getElementById("a2Mem");if(!el)return;
   var M=pcMem,gb=function(mb){return (mb/1024).toFixed(1);};
-  if(!M||!M.total){el.className="a2-prog s";el.innerHTML='<span class="mm-l">🖥 PC 메모리</span><span class="mm-bar"><span class="mm-txt">자동화 PC 소식 기다리는 중</span></span>';return;}
+  if(!M||!M.total){el.className="a2-prog s";el.innerHTML='<span class="mm-l">🖥 PC 메모리</span><span class="mm-bar"><span class="mm-txt">자동화 PC 소식 기다리는 중</span></span>'+_a2PwHtml();return;}
   var used=M.total-M.free,pct=Math.max(0,Math.min(100,Math.round(used/M.total*100)));
   var age=M.at?Math.round((Date.now()-new Date(M.at).getTime())/60000):null,stale=age==null||age>15;
   var c=stale?"s":pct>=90?"r":pct>=80?"o":pct>=60?"y":"g";
@@ -12132,7 +12135,7 @@ function _a2MemRender(){
   var kq=pcKillReq,kn=_a2MemKillNote();
   el.className="a2-prog "+c;el.title=tip;
   el.innerHTML='<span class="mm-l">🖥 '+(c==="r"?"메모리 부족":"PC 메모리")+(M.pc?' <span style="font-weight:600;color:#5b6675">'+_escX(M.pc)+'</span>':'')+'</span>'
-    +'<span class="mm-bar"><span class="mm-fill" style="width:'+pct+'%"></span><span class="mm-txt">'+pct+'% · '+gb(used)+' / '+gb(M.total)+'GB 사용 · '+gb(M.free)+'GB 남음'+(stale?' (확인 안 됨)':'')+'</span></span>'
+    +_a2PwHtml()+'<span class="mm-bar"><span class="mm-fill" style="width:'+pct+'%"></span><span class="mm-txt">'+pct+'% · '+gb(used)+' / '+gb(M.total)+'GB 사용 · '+gb(M.free)+'GB 남음'+(stale?' (확인 안 됨)':'')+'</span></span>'
     +(top.length?'<span class="mm-top">'+top.filter(function(t){return !PC_KILL_BLOCK.test(String(t[0]));}).slice(0,3).map(function(t){   /* 닫을 수 없는 프로그램(svchost·claude 등)은 칩에서 뺀다(2026-12-04 영업2팀) — 마우스를 올리면 뜨는 설명에는 그대로 */
         var nm=String(t[0]),lbl=_escX(nm)+' '+gb(t[1])+'GB';
         return '<span class="mm-p">'+lbl+'<button class="mm-x"'+(kq&&!kq.doneAt&&kq.name===nm?' disabled':'')+' data-nm="'+_escX(nm)+'" onclick="_a2MemKill(this.getAttribute(\'data-nm\'))" title="'+_escX(nm)+' 닫기 — 자동화 PC에서 이 프로그램을 닫습니다'+(/^(chrome|msedge)$/i.test(nm)?'(자동화 창은 빼고 사람이 연 창만)':'')+'">✕ 닫기</button></span>';
@@ -12215,6 +12218,35 @@ function _a2MemKill(nm){
   wsSetItem("pcKillReq",JSON.stringify(pcKillReq));_a2MemRender();
   setTimeout(_a2MemRender,61*1000);
   if(!_saipWatchOk())alert("요청을 남겼습니다.\n\n다만 자동화 PC 신호가 없습니다. 자동화 PC의 요청 받기 프로그램이 돌면 이어서 닫습니다.");
+}
+/* PC 끄기(절전)·켜기(2026-12-11 영업2팀 "주말에도 모바일 자비스로 회사 PC 켜고 끄기") — 메모리 바 왼쪽 상태 칩 + 단추.
+   [💤 PC 끄기] → ws/pcPowerReq {id,by,at,act:'sleep'} → 자동화 PC saip-watch가 ws/pcPower {state:'sleeping'} 적고 절전(등록 중이면 끝난 뒤).
+   [☀ PC 켜기] → act 'wake' → 잠든 PC는 작업 스케줄러 PC-Wake-Check가 5분마다 깨어 pc-wake-check.mjs로 확인 → 켜 둠(최대 5분).
+   사람이 PC에서 직접 깨우면 그 스크립트가 '켜짐'으로 고친다. 자동화 PC 쪽은 automation/pc-power.mjs 맨 위 */
+var pcPower=(function(){try{return JSON.parse(localStorage.getItem("pcPower")||"null");}catch(e){return null;}})();
+var pcPowerReq=(function(){try{return JSON.parse(localStorage.getItem("pcPowerReq")||"null");}catch(e){return null;}})();
+function _a2PwPending(){var Q=pcPowerReq;return !!(Q&&Q.at&&!Q.doneAt&&Date.now()-new Date(Q.at).getTime()<(Q.act==="wake"?15:12)*60000);}
+function _a2PwHtml(){
+  var P=pcPower||{},Q=pcPowerReq,pend=_a2PwPending(),slp=P.state==="sleeping";
+  var ago=function(t){var m=Math.round((Date.now()-new Date(t).getTime())/60000);return m<1?"방금":m<60?m+"분 전":Math.round(m/60)+"시간 전";};
+  var st,btn;
+  if(pend&&Q.act==="wake"){st="⏳ 켜는 중 — 5분 안에 켜집니다";btn='<button class="mm-tb" disabled>☀ PC 켜기</button>';}
+  else if(pend&&Q.act==="sleep"){st="⏳ 끄는 중"+(Q.note?" · "+Q.note:"");btn='<button class="mm-tb" disabled>💤 PC 끄기</button>';}
+  else if(slp){st="💤 절전 중"+(P.checkAt?" · "+ago(P.checkAt)+" 확인":"");btn='<button class="mm-tb" onclick="_a2PwGo(\'wake\')" title="잠든 자동화 PC가 5분마다 깨어 확인합니다 — 누르고 최대 5분 뒤 켜집니다">☀ PC 켜기</button>';}
+  else{st="✅ 켜짐";btn='<button class="mm-tb" onclick="_a2PwGo(\'sleep\')" title="자동화 PC를 절전으로 보냅니다 — 다시 켜려면 [☀ PC 켜기](최대 5분)">💤 PC 끄기</button>';}
+  var done=Q&&Q.doneAt&&Date.now()-new Date(Q.doneAt).getTime()<10*60000&&Q.note?' title="'+_escX(Q.note)+'"':"";
+  return '<span class="mm-pw"'+done+'>'+_escX(st)+btn+'</span>';
+}
+function _a2PwGo(act){
+  if(_a2PwPending()){alert("앞의 요청을 처리하는 중입니다 — 잠시 뒤 다시 눌러 주세요.");return;}
+  var nm=(pcMem&&pcMem.pc)||(pcPower&&pcPower.pc)||"자동화 PC";
+  var msg=act==="sleep"
+    ?nm+"를 절전(끄기)으로 보낼까요?\n\n· 자동화(등록·발주·메일 확인 등)가 모두 멈춥니다.\n· 등록 작업이 도는 중이면 끝난 뒤 절전합니다.\n· 다시 켜려면 [☀ PC 켜기] — 누르고 최대 5분 걸립니다.\n· 그 PC를 쓰는 사람이 있다면 먼저 알려 주세요."
+    :nm+"를 켤까요?\n\n· 잠든 PC가 5분마다 깨어 확인하므로 최대 5분 걸립니다.\n· 켜지면 자동화가 다시 돌아갑니다.";
+  if(!confirm(msg))return;
+  pcPowerReq={id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),by:_saipMe(),at:new Date().toISOString(),act:act};
+  wsSetItem("pcPowerReq",JSON.stringify(pcPowerReq));_a2MemRender();
+  if(act==="sleep"&&typeof _saipWatchOk==="function"&&!_saipWatchOk())alert("요청을 남겼습니다.\n\n다만 자동화 PC 신호가 없습니다. 요청 받기 프로그램이 돌면 이어서 절전합니다.");
 }
 setInterval(function(){try{_a2MemRender();}catch(e){}},60000);
 document.addEventListener("DOMContentLoaded",function(){try{_a2MemRender();}catch(e){}});
