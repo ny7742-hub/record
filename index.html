@@ -19119,11 +19119,16 @@ function _hsChInfo(ck){return HS_CH.filter(function(c){return c.ch===ck;})[0]||n
    [🔄 최신] → ws/hsSiteStockReq {id,by,at,site,codes} → saip-watch hsSiteReqTick이 바로 읽어 올림(1분 안팎, 읽기만). */
 var hsSiteStock=(function(){try{return JSON.parse(localStorage.getItem("hsSiteStock")||"null");}catch(e){return null;}})();
 var hsSiteStockReq=(function(){try{return JSON.parse(localStorage.getItem("hsSiteStockReq")||"null");}catch(e){return null;}})();
-var HS_SITE_OF={"현대홈쇼핑":"hmall"};
+var HS_SITE_OF={"현대홈쇼핑":"hmall","롯데홈쇼핑":"lotte"};
+/* 사이트마다 상품 URL 속 상품코드 — 현대 slitmCd · 롯데 goods_no(2026-12-11 롯데 연결: 상품목록조회 → 상품등록/수정 단품표, 주문가능수량·단품 판매상태) */
+var HS_SITE_NM={hmall:"현대",lotte:"롯데"};
+function _hsUrlCode(site,url){var m=String(url||"").match(site==="lotte"?/goods_no=(\d+)/:/slitmCd=(\d+)/);return m?m[1]:"";}
+function _hsStStop(site,x){return site==="lotte"?!!(x.st&&x.st!=="10"):!!(x.st&&x.st!=="00");}
+function _hsStNm(site,x){if(x.stNm)return String(x.stNm).replace(/\(.*\)/,"");return x.st==="11"?"일시중단":x.st==="19"?"영구중단":x.st==="00"?"진행":x.st;}
 function _hsSiteNorm(s){return String(s||"").replace(/\(.*?\)/g,"").replace(/츄/g,"추").replace(/크린/g,"그린").replace(/[\s\/&·,.\-]/g,"").toLowerCase();}
 var _hsSiteMapC=null;
 function _hsSiteCodes(site){
-  var out=[];(stockCheckResults||[]).forEach(function(r){if(HS_SITE_OF[_hsChGroup(r.ch)]!==site)return;var m=String(r.url||"").match(/slitmCd=(\d+)/);if(m&&out.indexOf(m[1])<0)out.push(m[1]);});
+  var out=[];(stockCheckResults||[]).forEach(function(r){if(HS_SITE_OF[_hsChGroup(r.ch)]!==site)return;var c=_hsUrlCode(site,r.url);if(c&&out.indexOf(c)<0)out.push(c);});
   return out;
 }
 function _hsSiteMap(){
@@ -19133,7 +19138,7 @@ function _hsSiteMap(){
   (stockCheckResults||[]).forEach(function(r){
     var site=HS_SITE_OF[_hsChGroup(r.ch)];if(!site)return;
     var g=groups[r.ch+"|"+r.name]||(groups[r.ch+"|"+r.name]={site:site,code:"",rows:[]});
-    g.rows.push(r);var mm=String(r.url||"").match(/slitmCd=(\d+)/);if(mm&&!g.code)g.code=mm[1];
+    g.rows.push(r);var mm=_hsUrlCode(site,r.url);if(mm&&!g.code)g.code=mm;
   });
   Object.keys(groups).forEach(function(gk){
     var g=groups[gk],S=hsSiteStock&&hsSiteStock.sites&&hsSiteStock.sites[g.site];if(!S||!S.rows||!g.code)return;
@@ -19147,16 +19152,18 @@ function _hsSiteMap(){
   _hsSiteMapC={sig:sig,m:m};return m;
 }
 function _hsSiteHead(){
-  var S=hsSiteStock&&hsSiteStock.sites&&hsSiteStock.sites.hmall,q=hsSiteStockReq;
+  var SS=hsSiteStock&&hsSiteStock.sites||{},q=hsSiteStockReq;
   var busy=q&&q.at&&!q.doneAt&&Date.now()-new Date(q.at).getTime()<5*60*1000;
   var bad=q&&q.doneAt&&q.note;
-  return '<div style="font-size:9.5px;font-weight:600;opacity:.85">'+(S&&S.at?'현대 '+_escX(_saipFmtAt(S.at)):'아직 없음')+'</div>'
-    +'<button onclick="event.stopPropagation();hsSiteRefresh()" title="'+_escX(bad?"지난번 못 받음: "+q.note:"현대홈쇼핑 협력사 사이트에서 지금 다시 읽어 옵니다(자동화 PC, 읽기만)")+'" style="margin-top:2px;cursor:pointer;border:1px solid rgba(255,255,255,.5);background:'+(bad?'#dc2626':'transparent')+';color:#fff;border-radius:5px;font-size:9.5px;font-weight:800;padding:0 5px">'+(busy?'⏳ 받는 중':bad?'🔄 다시':'🔄 최신')+'</button>';
+  var ats=Object.keys(HS_SITE_NM).filter(function(k){return SS[k]&&SS[k].at;}).map(function(k){return HS_SITE_NM[k]+' '+_saipFmtAt(SS[k].at);});
+  return '<div style="font-size:9.5px;font-weight:600;opacity:.85;white-space:nowrap">'+(ats.length?_escX(ats.join(' · ')):'아직 없음')+'</div>'
+    +'<button onclick="event.stopPropagation();hsSiteRefresh()" title="'+_escX(bad?"지난번 못 받음: "+q.note:"현대·롯데홈쇼핑 협력사 사이트에서 지금 다시 읽어 옵니다(자동화 PC, 읽기만)")+'" style="margin-top:2px;cursor:pointer;border:1px solid rgba(255,255,255,.5);background:'+(bad?'#dc2626':'transparent')+';color:#fff;border-radius:5px;font-size:9.5px;font-weight:800;padding:0 5px">'+(busy?'⏳ 받는 중':bad?'🔄 다시':'🔄 최신')+'</button>';
 }
 function hsSiteRefresh(){
-  var q=hsSiteStockReq;if(q&&q.at&&!q.doneAt&&Date.now()-new Date(q.at).getTime()<5*60*1000){alert("현대홈쇼핑 재고를 받는 중입니다 — 1분쯤 뒤 표가 바뀝니다.");return;}
-  var codes=_hsSiteCodes("hmall");if(!codes.length){alert("상품리스트에 현대홈쇼핑 상품 URL(slitmCd)이 없습니다.");return;}
-  hsSiteStockReq={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),by:_saipMe(),at:new Date().toISOString(),site:"hmall",codes:codes};
+  var q=hsSiteStockReq;if(q&&q.at&&!q.doneAt&&Date.now()-new Date(q.at).getTime()<5*60*1000){alert("홈쇼핑 사이트 재고를 받는 중입니다 — 1~2분 뒤 표가 바뀝니다.");return;}
+  var sites={};Object.keys(HS_SITE_NM).forEach(function(k){var c=_hsSiteCodes(k);if(c.length)sites[k]=c;});
+  if(!Object.keys(sites).length){alert("상품리스트에 현대(slitmCd)·롯데(goods_no) 상품 URL이 없습니다.");return;}
+  hsSiteStockReq={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),by:_saipMe(),at:new Date().toISOString(),sites:sites};
   wsSetItem("hsSiteStockReq",JSON.stringify(hsSiteStockReq));
   try{renderStockCheckResults();}catch(e){}
 }
@@ -19167,8 +19174,9 @@ function _hsSiteCell(r,NUM,bd){
   if(!S||!S.rows)return '<td style="'+NUM+bd+';color:#5b6675;font-weight:600" title="사이트 재고를 아직 받지 못했습니다 — 머리글 🔄 최신">–</td>';
   var k=_hsSiteMap()[r.ch+"|"+r.sku],x=k&&S.rows[k];
   if(!x)return '<td style="'+NUM+bd+';color:#b45309;font-weight:800" title="사이트 표에서 이 색을 못 찾았습니다(판매상품코드·색 이름 확인)">?</td>';
-  var stop=x.st&&x.st!=="00",stNm=x.st==="11"?"일시중단":x.st==="19"?"영구중단":x.st==="00"?"진행":x.st;
-  return '<td style="'+NUM+bd+';color:'+(x.q<=0?'#dc2626':'#0f172a')+'" title="'+_escX(x.n+" / "+x.c+" · 남은수량 "+x.q+" · "+stNm+" · 최대판매가능 "+x.max+" · 지금까지 판매 "+x.sold+" ("+k+")")+'">'
+  var stop=_hsStStop(site,x),stNm=_hsStNm(site,x);
+  var tip=site==="lotte"?x.n+" / "+x.c+" · 주문가능 "+x.q+" · "+stNm+" · 판매가능 "+x.max+" · 판매누적 "+x.sold+" ("+k+")":x.n+" / "+x.c+" · 남은수량 "+x.q+" · "+stNm+" · 최대판매가능 "+x.max+" · 지금까지 판매 "+x.sold+" ("+k+")";
+  return '<td style="'+NUM+bd+';color:'+(x.q<=0?'#dc2626':'#0f172a')+'" title="'+_escX(tip)+'">'
     +(Number(x.q)||0).toLocaleString()+(stop?'<div style="font-size:9.5px;font-weight:800;color:#475569">'+_escX(stNm)+'</div>':'')+'</td>';
 }
 /* 사이트 입력 → [📤 넣기](2026-12-11 영업2팀 "수량을 기재하면 홈쇼핑에도 수정") — ws/hsSiteSetReq {id,by,at,site,items:[{key,qty,name,color}],save:true}
@@ -19200,6 +19208,7 @@ function hsSiteSetGo(){
 function _hsSiteInCell(r,TD,bd){
   var site=HS_SITE_OF[_hsChGroup(r.ch)],S=site&&hsSiteStock&&hsSiteStock.sites&&hsSiteStock.sites[site];
   var k=S&&S.rows&&_hsSiteMap()[r.ch+"|"+r.sku];
+  if(site!=="hmall")return '<td style="'+TD+bd+';text-align:center;color:#5b6675" title="이 사이트에 넣기는 아직 준비 중입니다(읽기만)">–</td>';
   if(!k||!S.rows[k])return '<td style="'+TD+bd+';text-align:center;color:#5b6675">–</td>';
   var v=hsSiteIn[k]!=null?hsSiteIn[k]:"";
   return '<td style="'+TD+bd+';text-align:center;padding:2px 4px"><input type="text" inputmode="numeric" data-k="'+_escX(k)+'" value="'+v+'" oninput="hsSiteInInput(this)" placeholder="'+(Number(S.rows[k].q)||0)+'" title="현대홈쇼핑 남은수량을 이 수로 (0 = 일시중단) — 다 적고 머리글 📤 넣기" style="width:54px;padding:2px 4px;border:1px solid #cbd5e1;border-radius:5px;font-size:12px;text-align:right"></td>';
