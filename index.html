@@ -19956,13 +19956,13 @@ function _onsFillMallFilter(){
   if(!ms.length){box.innerHTML="";return;}
   var tab=function(key,label,rows,tone){
     var on=key===cur;
-    var fill=onlineStockDB.whApplied?rows.filter(_onsCanFill).length:0,close=onlineStockDB.whApplied?rows.filter(_onsMustClose).length:0;
+    var fill=_onsHasEc()?rows.filter(_onsCanFill).length:0,close=_onsHasEc()?rows.filter(_onsMustClose).length:0;
     var f=(onlineStockDB.files||{})[key];
     return '<button onclick="onsPickMall(\''+_escX(key)+'\')" style="cursor:pointer;text-align:left;border-radius:10px;padding:8px 16px;min-width:150px;'
       +(on?'background:'+tone[0]+';border:2px solid '+tone[0]+';color:#fff':'background:#fff;border:2px solid '+tone[1]+';color:'+tone[0])+'">'
       +'<div style="font-size:14px;font-weight:800">'+_escX(label)+(_onsStoreCode(key)?' <span style="font-size:10.5px;font-weight:800;opacity:.75">'+_onsStoreCode(key)+'</span>':'')+' <span style="font-size:11.5px;font-weight:700;opacity:.85">'+rows.length+'색</span></div>'
       +'<div style="font-size:11px;font-weight:700;margin-top:2px;'+(on?'color:rgba(255,255,255,.92)':'color:#5b6675')+'">'
-      +(onlineStockDB.whApplied?'해제가능 '+fill+' · 품절처리 '+close:'창고재고 대조 전')
+      +(_onsHasEc()?'해제가능 '+fill+' · 품절처리 '+close:'이카운트 재고 없음')
       +(f&&f.date?' · '+_escX(f.date.slice(5)):'')+'</div></button>';
   };
 
@@ -20152,10 +20152,14 @@ function onsSetOutMin(){
   if(el&&el.value!==""){try{localStorage.setItem("onsOutMin",String(onsOutMin()));}catch(e){}}
   renderOnlineStock();
 }
-/* 품절 해제 가능(보충가능) — 백화점몰은 품절인데 창고재고가 기준 이상 → 다시 판매 걸면 된다 */
-function _onsCanFill(r){return _onsIsOut(r)&&!_onsProdMarked(r)&&r.wh!==null&&r.wh!==undefined&&r.wh>=onsOutMin();}
-/* 품절 처리 필요 — 백화점몰은 판매중인데 창고재고가 기준 미만 → 품절로 걸어야 한다(창고재고를 모르는 색은 뺀다) */
-function _onsMustClose(r){return !_onsIsOut(r)&&r.wh!==null&&r.wh!==undefined&&r.wh<onsOutMin();}
+/* 할 일 판정은 이카운트 재고(2026-12-11 영업2팀 — 창고재고는 PlayMD 창고재고현황이라 12/2에 멈춰 옛 숫자였다).
+   _onsEcQ = 이카운트 본사 창고 재고(없으면 null) · _onsHasEc = 이카운트 재고 자료가 있나 */
+function _onsHasEc(){return typeof ecStock!=="undefined"&&!!ecStock&&typeof _ecStockKey==="function"&&!!_ecStockKey(_ecHq());}
+function _onsEcQ(r){if(!r||!r.sku||!_onsHasEc())return null;var q=ecStockQty(r.sku,_ecHq());return q==null?null:Number(q)||0;}
+/* 품절 해제 가능(보충가능) — 백화점몰은 품절인데 이카운트 재고가 기준 이상 → 다시 판매 걸면 된다 */
+function _onsCanFill(r){var q=_onsEcQ(r);return _onsIsOut(r)&&!_onsProdMarked(r)&&q!==null&&q>=onsOutMin();}
+/* 품절 처리 필요 — 백화점몰은 판매중인데 이카운트 재고가 기준 미만 → 품절로 걸어야 한다(이카운트 재고를 모르는 색은 뺀다) */
+function _onsMustClose(r){var q=_onsEcQ(r);return !_onsIsOut(r)&&q!==null&&q<onsOutMin();}
 function _onsLowLimit(){
   var el=document.getElementById("onsLow");
   var v=el?parseInt(el.value,10):5;
@@ -20250,18 +20254,17 @@ function renderOnlineStock(){
       +_onsStatBox("전체",prodCnt.toLocaleString()+"개 상품",all.length.toLocaleString()+"색 · 총 재고 "+total.toLocaleString()+"개","#1b6e82","#f0f9fb","#cfe0e5")
       +_onsStatBox("품절",nOut.toLocaleString()+"색","판매상태 품절·일시중단 또는 재고 0","#dc2626","#fef2f2","#fca5a5")
       +_onsStatBox("부족",nLow.toLocaleString()+"색",low+"개 이하","#b45309","#fffbeb","#fcd34d")
-      +(onlineStockDB.whApplied?_onsStatBox("품절 해제 가능",nFill.toLocaleString()+"색","품절 + 창고재고 "+onsOutMin()+"개 이상","#15803d","#f0fdf4","#86efac"):"")
+      +(_onsHasEc()?_onsStatBox("품절 해제 가능",nFill.toLocaleString()+"색","품절 + 이카운트 재고 "+onsOutMin()+"개 이상","#15803d","#f0fdf4","#86efac"):"")
       +'</div>'
       +'<div style="margin-top:8px;font-size:11px;color:#5b6675">'
       +(onlineStockDB.files?Object.keys(onlineStockDB.files).sort().filter(function(m){return _mSel==="*"||m===_mSel;}).map(function(m){var f=onlineStockDB.files[m];return _escX(m)+" 상품리스트 <b>"+_escX(f.date||f.name)+"</b>";}).join(" · ")
         :(onlineStockDB.date?"상품리스트 기준 <b>"+_escX(onlineStockDB.date)+"</b>":""))
-      +(onlineStockDB.whDate?" · 창고재고 기준일 <b>"+_escX(onlineStockDB.whDate)+"</b>":"")
-      +(onlineStockDB.whApplied?"":" · 창고재고현황을 올리면 보충 가능 여부를 함께 봅니다")
+      +(_onsHasEc()?(ecStock.at?" · 이카운트 재고 <b>"+_escX(_saipFmtAt(ecStock.at))+"</b>":""):" · 이카운트 재고를 받으면 보충 가능 여부를 함께 봅니다")
       +'</div></div>';
     /* ── 할 일 두 가지 ── 홈쇼핑몰 재고확인과 같다.
        검색·필터와 무관하게 전체 기준으로 뽑는다(해야 할 일이 필터에 가려지면 안 되므로). */
     var OUTMIN=onsOutMin();
-    var canOpen=all.filter(_onsCanFill).sort(function(a,b){return b.wh-a.wh;});
+    var canOpen=all.filter(_onsCanFill).sort(function(a,b){return _onsEcQ(b)-_onsEcQ(a);});
     var mustClose=all.filter(_onsMustClose).sort(function(a,b){return String(_onsMall(a)+a.name+a.color).localeCompare(String(_onsMall(b)+b.name+b.color));});
     var _oIdx=new Map();(onlineStockDB.rows||[]).forEach(function(r,i){_oIdx.set(r,i);});
     var actBox=function(title,sub,rows,color,bg,bd,doneSt,doneLabel){
@@ -20269,8 +20272,8 @@ function renderOnlineStock(){
         +'<div style="padding:7px 12px;border-bottom:1px solid '+bd+'">'
         +'<span style="font-size:13px;font-weight:800;color:'+color+'">'+title+' '+rows.length+'건</span>'
         +'<div style="font-size:10.5px;color:#5b6675;font-weight:600;margin-top:1px">'+sub+'</div></div>';
-      if(!onlineStockDB.whApplied){
-        b+='<div style="padding:10px 12px;font-size:12px;color:#5b6675">창고재고현황을 올리면 나옵니다</div></div>';
+      if(!_onsHasEc()){
+        b+='<div style="padding:10px 12px;font-size:12px;color:#5b6675">이카운트 재고를 받으면 나옵니다</div></div>';
         return b;
       }
       if(!rows.length){b+='<div style="padding:10px 12px;font-size:12px;color:#5b6675">해당 없음</div></div>';return b;}
@@ -20280,7 +20283,7 @@ function renderOnlineStock(){
           +(i?'border-top:1px solid rgba(0,0,0,.05);':'')+'">'
           +'<span style="font-size:10px;font-weight:700;color:#5b6675;width:58px;flex:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+_escX(_onsMall(r))+'</span>'
           +'<span style="flex:1;min-width:0;font-size:12px;font-weight:600;color:#334155;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+_escX(r.name)+' <span style="color:#5b6675">'+_escX(r.color)+'</span></span>'
-          +'<span title="창고재고" style="font-size:12px;font-weight:800;font-variant-numeric:tabular-nums;color:'+color+'">'+(_onsHasStore(_onsMall(r))?'<span style="font-size:10px;font-weight:700;color:#5b6675">창고 </span>':'')+Number(r.wh).toLocaleString()+'</span>'
+          +'<span title="이카운트 재고" style="font-size:12px;font-weight:800;font-variant-numeric:tabular-nums;color:'+color+'">'+(_onsHasStore(_onsMall(r))?'<span style="font-size:10px;font-weight:700;color:#5b6675">이카운트 </span>':'')+Number(_onsEcQ(r)).toLocaleString()+'</span>'
           +(function(){var sq=_onsStoreQty(r);if(sq===null)return '';var has=sq>0;
             return '<span title="'+_escX(_onsMall(r))+' 매장재고(매장재고현황'+(typeof tfSiDate!=="undefined"&&tfSiDate?" · "+tfSiDate:"")+')" style="flex:none;font-size:12px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;border-radius:6px;padding:0 6px;'
               +(has?'background:#dbeafe;color:#1d4ed8;border:1px solid #93c5fd':'background:#f1f5f9;color:#5b6675;border:1px solid #e2e8f0')+'">매장 '+Number(sq).toLocaleString()+'</span>';})()
@@ -20292,8 +20295,8 @@ function renderOnlineStock(){
       return b;
     };
     sumEl.innerHTML+='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:10px;margin-bottom:12px">'
-      +actBox("✅ 품절 해제 가능","백화점몰에는 품절인데 창고재고가 "+OUTMIN+"개 이상입니다 — 다시 판매로 거세요",canOpen,"#15803d","#f0fdf4","#86efac","sale","해제 완료")
-      +actBox("⛔ 품절 처리 필요","백화점몰에는 판매중인데 창고재고가 "+OUTMIN+"개 미만입니다 — 품절로 거세요"+(mustClose.some(function(r){return _onsHasStore(_onsMall(r));})?" · 잠실점은 매장재고(파랑)도 같이 보입니다":""),mustClose,"#dc2626","#fef2f2","#fca5a5","out","품절 완료")
+      +actBox("✅ 품절 해제 가능","백화점몰에는 품절인데 이카운트 재고가 "+OUTMIN+"개 이상입니다 — 다시 판매로 거세요",canOpen,"#15803d","#f0fdf4","#86efac","sale","해제 완료")
+      +actBox("⛔ 품절 처리 필요","백화점몰에는 판매중인데 이카운트 재고가 "+OUTMIN+"개 미만입니다 — 품절로 거세요"+(mustClose.some(function(r){return _onsHasStore(_onsMall(r));})?" · 잠실점은 매장재고(파랑)도 같이 보입니다":""),mustClose,"#dc2626","#fef2f2","#fca5a5","out","품절 완료")
       +'</div>';
     var _omN=Object.keys(onsStockMarks.c).length+Object.keys(onsStockMarks.p).length;
     sumEl.innerHTML+='<div style="font-size:11px;color:#5b6675;margin:-6px 0 10px">처리한 건은 <b>✔ 완료</b>를 누르면 목록에서 빠집니다(팀 공유) · 상품을 통째로 내렸으면 표의 상품명 칸에서 <b>전체 품절</b>을 누르세요 · 백화점몰 상품리스트를 새로 올려 상태가 바뀌면 체크는 저절로 풀립니다'
@@ -20325,7 +20328,10 @@ function renderOnlineStock(){
   var _ecAt=_hasEc&&ecStock.at?_saipFmtAt(ecStock.at):"";
   var cols=[["상품명","text-align:left","width:26%;min-width:200px"],["컬러","text-align:left","width:13%"],["상태","text-align:left","width:8%"],["몰 재고","text-align:right","width:8%"],["이카운트 재고"+(_ecAt?'<div style="font-size:9.5px;font-weight:600;opacity:.8">'+_escX(_ecAt)+'</div>':""),"text-align:right","width:9%"]];
   var _siCol=all.some(function(r){return _onsHasStore(_onsMall(r));});
-  if(onlineStockDB.whApplied){cols.push(["창고재고","text-align:right","width:"+(_siCol?"8%":"10%")]);if(_siCol)cols.push(["매장재고","text-align:right","width:8%"]);cols.push(["할 일","text-align:left","width:"+(_siCol?"14%":"18%")]);}
+  /* 창고재고 열은 뺐다(2026-12-11 — PlayMD 창고재고현황이 12/2에 멈춤). 반영할 재고 = 백화점몰 사이트에 넣을 수량(onsSiteIn) */
+  if(_siCol)cols.push(["매장재고","text-align:right","width:8%"]);
+  cols.push(["반영할 재고"+_onsSiteSetHead(),"text-align:center","width:10%"]);
+  if(_hasEc)cols.push(["할 일","text-align:left","width:"+(_siCol?"14%":"18%")]);
   /* 4분할(2026-12-11 영업2팀 "백화점몰도 4분할로") — 전체 몰이면 열마다 몰 하나(4곳 넘으면 넷째 열에 나머지), 몰 하나만 고르면 그 몰 상품을 색 줄 수로 4등분. 좁으면 auto-fit로 줄어든다 */
   var _onsTbl=function(groups){
   /* 상품명 머리글 = 그 표의 몰 이름(2026-12-11 영업2팀 "상품명 위치에는 몰이름으로") — 몰이 하나면 상품마다 붙던 몰 이름표·몰 구분 줄은 뺀다 */
@@ -20381,11 +20387,11 @@ function renderOnlineStock(){
       h+='<td title="'+_escX(_onsMall(r))+' 백화점몰 재고(올린 상품리스트 기준)" style="border:1px solid #e1e6ee;'+top+'padding:7px 10px;font-weight:700;text-align:right;color:'+(+r.qty>0?"#0f172a":"#dc2626")+';white-space:nowrap">'+(+r.qty||0).toLocaleString()+'</td>';
       var _ec=_hasEc&&r.sku?ecStockQty(r.sku,_ecHq()):null;
       h+='<td title="'+(_hasEc?_escX("이카운트 "+_ecHq()+" 창고 재고"):"이카운트 재고 자료가 아직 없습니다")+'" style="border:1px solid #e1e6ee;'+top+'padding:7px 10px;font-weight:700;text-align:right;color:'+(_ec===null?"#cbd5e1":(_ec>0?"#1d4ed8":"#5b6675"))+';white-space:nowrap">'+(_ec===null?"—":(+_ec||0).toLocaleString())+'</td>';
-      if(onlineStockDB.whApplied){
-        h+='<td style="border:1px solid #e1e6ee;'+top+'padding:7px 10px;text-align:right;color:'+(r.wh===null?"#cbd5e1":"#0f172a")+';white-space:nowrap">'+(r.wh===null?"—":r.wh.toLocaleString())+'</td>';
+      {
         if(_siCol){var _sq=_onsStoreQty(r);h+='<td title="'+_escX(_onsMall(r))+' 매장재고" style="border:1px solid #e1e6ee;'+top+'padding:7px 10px;font-weight:700;text-align:right;color:'+(_sq===null?"#cbd5e1":(_sq>0?"#1d4ed8":"#5b6675"))+';white-space:nowrap">'+(_sq===null?"—":_sq.toLocaleString())+'</td>';}
+        h+=_onsSiteInCell(r,top);
         var close=_onsMustClose(r);
-        h+='<td style="border:1px solid #e1e6ee;'+top+'padding:7px 10px;font-weight:700;color:'+(fill?"#15803d":(close?"#dc2626":"#cbd5e1"))+';white-space:nowrap">'+(fill?"✅ 품절 해제 가능":(close?"⛔ 품절 처리 필요":"—"))+'</td>';
+        if(_hasEc)h+='<td style="border:1px solid #e1e6ee;'+top+'padding:7px 10px;font-weight:700;color:'+(fill?"#15803d":(close?"#dc2626":"#cbd5e1"))+';white-space:nowrap">'+(fill?"✅ 품절 해제 가능":(close?"⛔ 품절 처리 필요":"—"))+'</td>';
       }
       h+='</tr>';
     });
@@ -20399,22 +20405,46 @@ function renderOnlineStock(){
   wrap.innerHTML='<div class="onsGrid4" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr));gap:8px;align-items:start">'
     +parts.map(function(P){return '<div style="min-width:0;overflow-x:auto">'+_onsTbl(P)+'</div>';}).join('')+'</div>';
 }
+/* 반영할 재고 → [📤 넣기](2026-12-11 영업2팀 "이카운트재고, 몰재고, 수정반영할 재고 넣을 수 있게") — 홈쇼핑몰 재고확인 '사이트 입력'과 같은 방식.
+   열쇠 = 몰~채널상품코드(롯데 120000…·현대 60B…-00001). 사이트에 넣는 자동화(자동화 PC)는 몰마다 차례로 붙인다 — ONS_SITE_READY에 든 몰만 넣기가 열린다 */
+var ONS_SITE_READY=[];
+var onsSiteIn=(function(){try{return JSON.parse(localStorage.getItem("onsSiteIn")||"{}")||{};}catch(e){return {};}})();
+function _onsSiteSave(){try{localStorage.setItem("onsSiteIn",JSON.stringify(onsSiteIn));}catch(e){}}
+function onsSiteInInput(el){var k=el.getAttribute("data-k"),v=String(el.value||"").replace(/[^0-9]/g,"");if(v==="")delete onsSiteIn[k];else onsSiteIn[k]=+v;_onsSiteSave();document.querySelectorAll(".onsSiteSetBtn").forEach(function(b){b.textContent=_onsSiteSetBtnTxt();});}
+function _onsSiteSetBtnTxt(){var n=Object.keys(onsSiteIn).length;return '📤 넣기'+(n?' '+n:'');}
+function _onsSiteSetHead(){
+  return '<div><button class="onsSiteSetBtn" onclick="event.stopPropagation();onsSiteSetGo()" title="적은 수량을 백화점몰 사이트 재고로 넣습니다" style="margin-top:2px;cursor:pointer;border:1px solid #b85f3e;background:#b85f3e;color:#fff;border-radius:5px;font-size:9.5px;font-weight:800;padding:0 5px">'+_onsSiteSetBtnTxt()+'</button></div>';
+}
+function _onsSiteInCell(r,top){
+  var m=_onsMall(r),k=m+"~"+(r.chCode||""),v=onsSiteIn[k]!=null?onsSiteIn[k]:"";
+  var TDs='border:1px solid #e1e6ee;'+top+'text-align:center;padding:2px 4px';
+  if(!r.chCode)return '<td style="'+TDs+';color:#5b6675" title="채널상품코드가 없어 넣을 수 없습니다">–</td>';
+  return '<td style="'+TDs+'"><input type="text" inputmode="numeric" data-k="'+_escX(k)+'" value="'+v+'" oninput="onsSiteInInput(this)" placeholder="'+(+r.qty||0)+'"'
+    +' title="'+_escX(m+" 사이트 재고를 이 수로 (지금 몰 재고 "+(+r.qty||0)+")")+'" style="width:52px;text-align:right;border:1px solid #cbd5e1;border-radius:5px;padding:2px 4px;font-size:12px"></td>';
+}
+function onsSiteSetGo(){
+  var keys=Object.keys(onsSiteIn);
+  if(!keys.length){alert("반영할 재고 칸에 넣을 수량을 먼저 적어 주세요.");return;}
+  var malls=keys.map(function(k){return k.slice(0,k.indexOf("~"));}).filter(function(v,i,A){return A.indexOf(v)===i;});
+  var notYet=malls.filter(function(m){return ONS_SITE_READY.indexOf(m)<0;});
+  if(notYet.length){alert(notYet.join(" · ")+" 사이트에 넣는 자동화는 아직 준비 중입니다.\n\n적은 수량 "+keys.length+"줄은 이 PC에 그대로 남겨 둡니다 — 준비되면 다시 눌러 주세요.");return;}
+}
 function onsExport(){
   var all=onlineStockDB.rows||[];
   if(!all.length){alert("다운로드할 데이터가 없습니다.\n먼저 백화점몰 상품리스트를 올려주세요.");return;}
   var low=_onsLowLimit();
-  var head=["몰","매장코드","상품명","컬러","상품코드","자사코드","바코드","백화점몰재고","이카운트재고","상태","창고재고","매장재고","할 일","판매상태","현재가","채널","점포","채널상품코드","스타일코드"];
+  var head=["몰","매장코드","상품명","컬러","상품코드","자사코드","바코드","백화점몰재고","이카운트재고","상태","매장재고","할 일","판매상태","현재가","채널","점포","채널상품코드","스타일코드"];
   var aoa=[head];
   var flat=[];
   _onsGroups(all).forEach(function(g){flat=flat.concat(g.rows);});   /* 같은 상품끼리 붙여서 내려받는다 */
   flat.forEach(function(r){
     var st=_onsIsOut(r)?"품절":(r.qty<=low?"부족":"판매중");
     aoa.push([_onsMall(r),_onsStoreCode(_onsMall(r)),r.name,r.color,r.code,r.sku,r.barcode,r.qty,(function(){var _e=(typeof ecStock!=="undefined"&&ecStock&&r.sku&&typeof _ecStockKey==="function"&&_ecStockKey(_ecHq()))?ecStockQty(r.sku,_ecHq()):null;return _e===null?"":_e;})(),st,
-      (r.wh===null?"":r.wh),(function(){var s=_onsStoreQty(r);return s===null?"":s;})(),(_onsCanFill(r)?"품절 해제 가능":(_onsMustClose(r)?"품절 처리 필요":"")),
+      (function(){var s=_onsStoreQty(r);return s===null?"":s;})(),(_onsCanFill(r)?"품절 해제 가능":(_onsMustClose(r)?"품절 처리 필요":"")),
       r.status,r.price,r.ch,r.store,r.chCode,r.style]);
   });
   var ws=XLSX.utils.aoa_to_sheet(aoa);
-  ws["!cols"]=[{wch:13},{wch:9},{wch:44},{wch:12},{wch:12},{wch:15},{wch:15},{wch:10},{wch:9},{wch:9},{wch:9},{wch:9},{wch:10},{wch:10},{wch:20},{wch:8},{wch:18},{wch:14}];
+  ws["!cols"]=[{wch:13},{wch:9},{wch:44},{wch:12},{wch:12},{wch:15},{wch:15},{wch:10},{wch:9},{wch:9},{wch:9},{wch:10},{wch:10},{wch:20},{wch:8},{wch:18},{wch:14}];
   var wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,ws,"백화점몰재고");
   var n=new Date();
