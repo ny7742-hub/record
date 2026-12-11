@@ -973,6 +973,7 @@ input[type=checkbox]:not([style*="width"]),input[type=radio]:not([style*="width"
   <button class="tab-btn" id="tab-floor2" onclick="switchTab('floor2')">🧊 3D 집기2</button>
   <button class="tab-btn" id="tab-daily" onclick="switchTab('daily')">📅 매장별 일별매출</button>
   <button class="tab-btn" id="tab-costco" onclick="switchTab('costco')">🛒 코스트코</button>
+  <button class="tab-btn" id="tab-ccmkt" onclick="switchTab('ccmkt')">📣 코스트코 마케팅비용</button><!-- 2026-12-11 영업2팀 — U+ 전자문서 받은입금표(코스트코 COUPON) → ws/ccMkt, docs/costco.md -->
   <button class="tab-btn" id="tab-homeshopping" onclick="switchTab('homeshopping')">📺 홈쇼핑</button>
   <button class="tab-btn" id="tab-margin" onclick="switchTab('margin')">💰 마진계산 · 공문</button>
   <button class="tab-btn" id="tab-wkmtg" onclick="switchTab('wkmtg')">🗓️ 주간회의</button>
@@ -1478,6 +1479,173 @@ input[type=checkbox]:not([style*="width"]),input[type=radio]:not([style*="width"
 
 <!-- ===== 주간회의 페이지 (2026-11-02 영업2팀) — 세일즈 매니지먼트 영업2팀 매출 + 공유캘린더 업무 · docs/meeting.md ===== -->
 <div id="page-teamcal" style="display:none"><div class="main" id="tcBody" style="max-width:none;padding:16px 20px"></div></div><!-- 📆 캘린더(2026-12-09) — docs/calendar.md -->
+<div id="page-ccmkt" style="display:none"><div class="main" id="cmBody" style="max-width:1100px;padding:16px 20px"></div></div><!-- 📣 코스트코 마케팅비용(2026-12-11) — docs/costco.md -->
+<script>
+/* 📣 코스트코 마케팅비용(2026-12-11 영업2팀) — U+ 전자문서 › 전자세금계산서 › 입금표 › 조회 › 받은입금표
+   (배달일 한 달 · 전체 · 목록수 100)의 코스트코 COUPON 입금표(입금유형 판매장려금)를 팀 공유 ws/ccMkt/<문서번호>에 두고
+   달별(배달월 ym)로 정리해 보여 준다. 입금표마다 U+ 미리보기 모양으로 그려 PNG로 내려받는다(🖼 · 달 전체 ⬇).
+   한 건 = {no,st,sup,biz,supRep,supAddr,supCond,supItem,supDprt,buy,buyBiz,buyRep,buyAddr,buyCond,buyItem,
+            cnt,dscr,pay,tax,sply,vat,amt,dt(작성일자),dlv(배달 ISO),ack(승인 ISO),ym,at}
+   자료 넣기: U+ 목록 표 붙여넣기(목록 칸만) 또는 JSON 배열(U+ getRemittanceInfo 상세 — Claude·자동화가 만든 것). docs/costco.md */
+(function(){
+  var M={data:{},ym:"",on:false,msg:""};
+  function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
+  function won(n){return (Number(n)||0).toLocaleString("ko-KR");}
+  function lastYm(){var d=new Date();d.setDate(1);d.setMonth(d.getMonth()-1);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");}
+  function ymOf(r){return r.ym||String(r.dt||"").slice(0,7);}
+  function ymKo(ym){var p=String(ym).split("-");return p.length===2?p[0]+"년 "+Number(p[1])+"월":ym;}
+  function kdt(iso){if(!iso)return "";var d=new Date(iso);if(isNaN(d))return String(iso);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+  function rbno(r){return (String(r.cnt||"").match(/RBNO\s*:?\s*(\d+)/)||[])[1]||"";}
+  function canWrite(){return typeof fbDB!=="undefined"&&fbDB&&(typeof _authState==="undefined"||_authState==="member"||_authState==="open");}
+  function listen(){
+    if(M.on||typeof fbDB==="undefined"||!fbDB)return;M.on=true;
+    try{fbDB.ref("ws/ccMkt").on("value",function(s){M.data=s.val()||{};paint();},function(e){M.msg="팀 자료를 읽지 못했습니다: "+(e&&e.message||e);paint();});}catch(e){}
+  }
+  function all(){return Object.keys(M.data).map(function(k){return M.data[k];}).filter(function(r){return r&&r.no;});}
+  function rowsOf(ym){return all().filter(function(r){return ymOf(r)===ym;}).sort(function(a,b){return String(a.dt||"").localeCompare(String(b.dt||""))||String(a.no).localeCompare(String(b.no));});}
+
+  /* 붙여넣기 → 행. JSON 배열이면 그대로, 아니면 U+ 목록 표(탭 나눔 또는 줄 글) */
+  function parse(txt){
+    txt=String(txt||"").trim();
+    if(/^\[/.test(txt)){try{return JSON.parse(txt).filter(function(r){return r&&r.no;}).map(function(r){r.no=String(r.no);r.amt=Number(r.amt)||0;return r;});}catch(e){return [];}}
+    var out=[],re=/(승인요청|승인|반려)\s+(\d{4,})\s+(.+?)\s+(\d{3}-\d{2}-\d{5})\s+(.*?)\s*(면세|과세)\s+(-?[\d,]+)\s+(\d{4}[\/.-]\d{2}[\/.-]\d{2})/;
+    txt.split(/\r?\n/).forEach(function(line){
+      var c=line.split("\t").map(function(x){return x.replace(/ /g," ").trim();}),m=null;
+      var i=c.findIndex(function(x){return /^(승인요청|승인|반려)$/.test(x);});
+      if(i>=0&&c.length>=i+9&&/^\d{4,}$/.test(c[i+1]||""))m=[null,c[i],c[i+1],c[i+2],c[i+3],(c[i+4]+" "+c[i+5]).trim(),c[i+6],c[i+7],c[i+8]];
+      if(!m)m=line.replace(/ /g," ").match(re);
+      if(!m)return;
+      var amt=Number(String(m[7]).replace(/,/g,""))||0;
+      out.push({st:m[1],no:String(m[2]),sup:String(m[3]).trim(),biz:m[4],cnt:String(m[5]||"").trim(),tax:m[6],sply:amt,vat:0,amt:amt,dt:String(m[8]).replace(/[\/.]/g,"-")});
+    });
+    return out;
+  }
+  window.ccMktSave=function(){
+    var ta=document.getElementById("cmPaste"),ym=(document.getElementById("cmPasteYm")||{}).value||M.ym;
+    var rows=parse(ta&&ta.value);
+    if(!rows.length){M.msg="❌ 입금표 줄을 찾지 못했습니다 — U+ 목록 표(순번~작성일자)를 끌어 복사해 붙여 주세요";paint();return;}
+    if(!canWrite()){M.msg="❌ 자비스에 로그인(승인된 계정)해야 저장할 수 있습니다";paint();return;}
+    var up={},at=new Date().toISOString();
+    rows.forEach(function(r){var old=M.data[r.no]||{};var n={};Object.keys(old).forEach(function(k){n[k]=old[k];});Object.keys(r).forEach(function(k){if(r[k]!==""&&r[k]!=null)n[k]=r[k];});n.ym=r.ym||ym;n.at=at;up[r.no]=n;});
+    fbDB.ref("ws/ccMkt").update(up).then(function(){M.ym=rows[0].ym||ym;M.msg="✅ 입금표 "+rows.length+"건 저장("+won(rows.reduce(function(a,r){return a+(Number(r.amt)||0);},0))+"원)";if(ta)ta.value="";paint();})
+      .catch(function(e){M.msg="❌ 저장 실패: "+(e&&e.message||e);paint();});
+  };
+  window.ccMktDel=function(no){
+    if(!canWrite()||!confirm("문서번호 "+no+" 입금표를 목록에서 지울까요?"))return;
+    fbDB.ref("ws/ccMkt/"+no).remove().catch(function(e){alert("지우지 못했습니다: "+(e&&e.message||e));});
+  };
+  window.ccMktYm=function(v){M.ym=v;paint();};
+
+  /* ── 입금표 그림(U+ 미리보기 모양) ── */
+  var F='"Malgun Gothic","맑은 고딕","Apple SD Gothic Neo",sans-serif',BL="#3a6fb7",LB="#eaf1fb";
+  function draw(r){
+    var W=1000,H=590,c=document.createElement("canvas");c.width=W*2;c.height=H*2;
+    var g=c.getContext("2d");g.scale(2,2);g.fillStyle="#fff";g.fillRect(0,0,W,H);
+    g.textBaseline="middle";
+    function box(x,y,w,h,fill){if(fill){g.fillStyle=fill;g.fillRect(x,y,w,h);}g.strokeStyle=BL;g.lineWidth=1;g.strokeRect(x+.5,y+.5,w,h);}
+    function txt(s,x,y,w,h,o){o=o||{};g.fillStyle=o.c||"#222";g.font=(o.b?"bold ":"")+(o.s||13)+"px "+F;
+      s=String(s==null?"":s);var al=o.a||"left",tx=al==="center"?x+w/2:al==="right"?x+w-8:x+8;g.textAlign=al;
+      while(s.length>1&&g.measureText(s).width>w-14)s=s.slice(0,-1);g.fillText(s,tx,y+h/2);}
+    function cell(lbl,val,x,y,lw,vw,h){box(x,y,lw,h,LB);txt(lbl,x,y,lw,h,{a:"center",c:BL,s:12});box(x+lw,y,vw,h);txt(val,x+lw,y,vw,h);}
+    var X=20,Y=20;
+    /* 제목 */
+    box(X,Y,W-40,64);txt("입 금 표",X,Y,600,64,{a:"center",b:true,s:26,c:BL});
+    txt("(공급받는자 보관용)",X+380,Y+20,200,30,{s:12,c:"#5b6675"});
+    cell("문서번호",r.no,X+600,Y,110,250,32);cell("작성일자",r.dt,X+600,Y+32,110,250,32);
+    /* 공급자 · 공급받는자 */
+    Y+=80;var half=(W-40-16)/2,rh=32,sl=34;
+    function side(x,title,o){
+      box(x,Y,sl,rh*7,LB);g.save();txt("",x,Y,sl,rh*7);g.fillStyle=BL;g.font="bold 14px "+F;g.textAlign="center";
+      title.split("").forEach(function(ch,i){g.fillText(ch,x+sl/2,Y+rh*3.5+(i-(title.length-1)/2)*20);});g.restore();
+      var lx=x+sl,lw=78,vw=half-sl-lw;
+      [["등록번호",o.biz],["상호",o.nm],["성명",o.rep],["주소",o.addr],["업태",o.cond],["종목",o.item],["담당부서",o.dprt]].forEach(function(a,i){cell(a[0],a[1],lx,Y+rh*i,lw,vw,rh);});
+    }
+    side(X,"공급자",{biz:r.biz,nm:r.sup,rep:r.supRep,addr:r.supAddr,cond:r.supCond,item:r.supItem,dprt:r.supDprt});
+    side(X+half+16,"공급받는자",{biz:r.buyBiz||"634-87-01986",nm:r.buy||"엔에이치그룹(주)",rep:r.buyRep,addr:r.buyAddr,cond:r.buyCond,item:r.buyItem,dprt:""});
+    /* 금액 */
+    Y+=rh*7+16;var TW=W-40;
+    cell("종류 선택",r.tax||"",X,Y,120,TW-120,32);Y+=40;
+    var cw=TW/4;["작성일자","공급가액","세액","합계금액"].forEach(function(h,i){box(X+cw*i,Y,cw,30,LB);txt(h,X+cw*i,Y,cw,30,{a:"center",c:BL,s:12});});
+    Y+=30;var sply=r.sply!=null?r.sply:r.amt,vat=r.vat||0;
+    [[r.dt,"center"],[won(sply),"right"],[won(vat),"right"],[won(r.amt),"right"]].forEach(function(v,i){box(X+cw*i,Y,cw,36);txt(v[0],X+cw*i,Y,cw,36,{a:v[1],b:i===3,s:i===3?15:13});});
+    Y+=52;
+    cell("내용",r.cnt,X,Y,120,TW/2-120,34);cell("입금유형",r.pay||"",X+TW/2,Y,120,TW/2-120,34);Y+=34;
+    cell("비고",String(r.dscr||"").replace(/\s{2,}/g,"  "),X,Y,120,TW-120,34);Y+=50;
+    txt("배달일 "+kdt(r.dlv)+(r.ack?"   ·   승인일 "+kdt(r.ack):"")+"   ·   상태 "+(r.st||""),X,Y,TW,22,{s:12,c:"#5b6675"});
+    txt("U+ 전자문서 받은입금표 · 자비스 📣 코스트코 마케팅비용에서 내려받음",X,Y,TW,22,{s:11,c:"#5b6675",a:"right"});
+    return c;
+  }
+  function fname(r){return "입금표_"+(r.dt||"")+"_"+r.no+(rbno(r)?"_RBNO"+rbno(r):"")+"_"+(Number(r.amt)||0)+"원.png";}
+  function dl(c,name){var a=document.createElement("a");a.download=name;a.href=c.toDataURL("image/png");document.body.appendChild(a);a.click();a.remove();}
+  window.ccMktView=function(no){
+    var r=M.data[no];if(!r)return;var c=draw(r);
+    var bg=document.createElement("div");bg.id="cmModal";bg.style.cssText="position:fixed;inset:0;background:rgba(20,20,19,.55);z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px";
+    bg.onclick=function(e){if(e.target===bg)bg.remove();};
+    var p=document.createElement("div");p.style.cssText="background:#fff;border-radius:10px;padding:14px;max-width:96vw;max-height:94vh;overflow:auto";
+    p.innerHTML='<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><b>입금표 '+esc(r.no)+'</b><span style="color:#5b6675;font-size:12px">'+esc(r.cnt)+' · '+won(r.amt)+'원</span><button class="btn" id="cmDlOne" style="margin-left:auto;padding:5px 12px">⬇ PNG 내려받기</button><button id="cmClose" style="border:none;background:none;font-size:18px;cursor:pointer">✕</button></div>';
+    c.style.cssText="width:min(1000px,90vw);height:auto;border:1px solid #e5e0d6";p.appendChild(c);bg.appendChild(p);document.body.appendChild(bg);
+    p.querySelector("#cmDlOne").onclick=function(){dl(c,fname(r));};p.querySelector("#cmClose").onclick=function(){bg.remove();};
+  };
+  window.ccMktDl=function(no){var r=M.data[no];if(r)dl(draw(r),fname(r));};
+  window.ccMktDlMonth=function(){
+    var rows=rowsOf(M.ym);if(!rows.length)return;
+    rows.forEach(function(r,i){setTimeout(function(){dl(draw(r),fname(r));},i*400);});
+  };
+  /* 한 달 입금표를 세로로 이어 붙인 한 장 */
+  window.ccMktDlMonthOne=function(){
+    var rows=rowsOf(M.ym);if(!rows.length)return;
+    var cs=rows.map(draw),W=cs[0].width,H=cs.reduce(function(a,c){return a+c.height;},0)+(cs.length-1)*40;
+    var o=document.createElement("canvas");o.width=W;o.height=H;var g=o.getContext("2d");g.fillStyle="#fff";g.fillRect(0,0,W,H);
+    var y=0;cs.forEach(function(c){g.drawImage(c,0,y);y+=c.height+40;});
+    dl(o,"코스트코_마케팅비용_입금표_"+M.ym+"_"+rows.length+"건.png");
+  };
+
+  function paint(){
+    var el=document.getElementById("cmBody");if(!el)return;
+    var A=all(),byYm={};A.forEach(function(r){var y=ymOf(r);(byYm[y]=byYm[y]||{n:0,t:0});byYm[y].n++;byYm[y].t+=Number(r.amt)||0;});
+    var ymList=Object.keys(byYm).sort().reverse();
+    if(!M.ym)M.ym=ymList[0]||lastYm();
+    var rows=rowsOf(M.ym),tot=rows.reduce(function(a,r){return a+(Number(r.amt)||0);},0);
+    var by={};rows.forEach(function(r){var k=rbno(r)||r.cnt||"-";(by[k]=by[k]||{n:0,t:0});by[k].n++;by[k].t+=Number(r.amt)||0;});
+    var td='padding:5px 8px;border-bottom:1px solid #eee;';
+    var h='<div class="card" style="padding:16px 18px">'+
+      '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">'+
+      '<b style="font-size:16px">📣 코스트코 마케팅비용</b>'+
+      '<span style="color:#5b6675;font-size:12px">U+ 전자문서 받은입금표 · 배달일 기준 달별</span>'+
+      '<a href="https://edocu.uplus.co.kr/w20/edi.remittance.listRemittance.do" target="_blank" rel="noopener" style="margin-left:auto;font-size:12px">↗ U+ 전자문서 열기</a></div>';
+    /* 달별 정리 */
+    var yrs={};ymList.forEach(function(y){yrs[y.slice(0,4)]=(yrs[y.slice(0,4)]||0)+byYm[y].t;});
+    h+='<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">'+
+      (ymList.length?ymList.map(function(y){var on=y===M.ym;return '<button onclick="ccMktYm(\''+y+'\')" style="cursor:pointer;text-align:left;min-width:130px;padding:8px 12px;border-radius:8px;border:'+(on?'2px solid #b85f3e':'1px solid #e5e0d6')+';background:'+(on?'#f5f0e8':'#fff')+'">'+
+        '<div style="font-size:12px;color:#5b6675">'+ymKo(y)+'</div><div style="font-size:16px;font-weight:700">'+won(byYm[y].t)+'원</div><div style="font-size:11px;color:#5b6675">'+byYm[y].n+'건</div></button>';}).join("")
+       :'<span style="color:#5b6675;font-size:13px">아직 저장된 입금표가 없습니다</span>')+'</div>';
+    if(Object.keys(yrs).length)h+='<div style="font-size:12px;color:#5b6675;margin:-6px 0 12px">연 합계: '+Object.keys(yrs).sort().reverse().map(function(y){return y+"년 "+won(yrs[y])+"원";}).join(" · ")+'</div>';
+    /* 고른 달 */
+    h+='<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px"><b style="font-size:15px">'+ymKo(M.ym)+'</b>'+
+      '<span style="font-size:13px">합계 <b>'+won(tot)+'원</b> · '+rows.length+'건</span>'+
+      (Object.keys(by).length?'<span style="font-size:12px;color:#5b6675">('+Object.keys(by).sort().map(function(k){return 'RBNO '+esc(k)+' '+won(by[k].t)+'원';}).join(" · ")+')</span>':'')+
+      (rows.length?'<span style="margin-left:auto;display:flex;gap:6px"><button class="btn" onclick="ccMktDlMonthOne()" style="padding:5px 10px" title="이 달 입금표를 세로로 이어 붙인 PNG 한 장">⬇ 입금표 한 장으로</button><button class="btn" onclick="ccMktDlMonth()" style="padding:5px 10px" title="입금표마다 PNG 한 장씩">⬇ 입금표 낱장 '+rows.length+'개</button></span>':'')+'</div>';
+    h+='<div style="overflow-x:auto"><table class="xl-off" style="width:100%;border-collapse:collapse;font-size:13px">'+
+      '<thead><tr style="background:#f5f0e8">'+["순번","상태","문서번호","공급자","내용","비고","입금유형","과세","금액","작성일자","입금표",""].map(function(t,i){return '<th style="padding:6px 8px;border-bottom:1px solid #e5e0d6;text-align:'+(i===8?'right':'left')+';white-space:nowrap">'+t+'</th>';}).join("")+'</tr></thead><tbody>'+
+      (rows.length?rows.map(function(r,i){return '<tr><td style="'+td+'">'+(i+1)+'</td><td style="'+td+'">'+esc(r.st)+'</td><td style="'+td+'">'+esc(r.no)+'</td><td style="'+td+'white-space:nowrap">'+esc(String(r.sup||"").replace(/[　]/g," "))+'</td><td style="'+td+'white-space:nowrap">'+esc(r.cnt)+'</td><td style="'+td+'font-size:12px;color:#5b6675">'+esc(r.dscr||"")+'</td><td style="'+td+'">'+esc(r.pay||"")+'</td><td style="'+td+'">'+esc(r.tax)+'</td><td style="'+td+'text-align:right;font-weight:600">'+won(r.amt)+'</td><td style="'+td+'white-space:nowrap">'+esc(r.dt)+'</td>'+
+          '<td style="'+td+'white-space:nowrap"><button onclick="ccMktView(\''+esc(r.no)+'\')" style="cursor:pointer;padding:2px 8px">🖼 보기</button> <button onclick="ccMktDl(\''+esc(r.no)+'\')" title="PNG 내려받기" style="cursor:pointer;padding:2px 8px">⬇</button></td>'+
+          '<td style="'+td+'"><button onclick="ccMktDel(\''+esc(r.no)+'\')" title="이 줄 지우기" style="border:none;background:none;cursor:pointer;color:#5b6675">✕</button></td></tr>';}).join("")+
+        '<tr style="background:#f5f0e8;font-weight:700"><td colspan="8" style="padding:6px 8px">합계</td><td style="padding:6px 8px;text-align:right">'+won(tot)+'</td><td colspan="3"></td></tr>'
+       :'<tr><td colspan="12" style="padding:14px;text-align:center;color:#5b6675">'+ymKo(M.ym)+' 입금표가 아직 없습니다 — 아래에 U+ 목록을 붙여 넣어 주세요</td></tr>')+
+      '</tbody></table></div>';
+    h+='<details style="margin-top:14px"><summary style="cursor:pointer;font-weight:600">＋ 입금표 넣기 (U+ 목록 붙여넣기)</summary>'+
+      '<div style="font-size:12px;color:#5b6675;margin:6px 0">U+ 전자문서 › 전자세금계산서 › 입금표 › 조회 › <b>받은입금표</b> · <b>배달일</b> 한 달(예: 2026-11-01~2026-11-30) · 상태 전체 · 목록수 100으로 조회한 뒤, 표(순번~작성일자)를 끌어 복사해 붙여 넣으세요. 같은 문서번호는 덮어씁니다. 목록에는 주소·비고가 없어 입금표 그림에 일부 칸이 비어 나옵니다.</div>'+
+      '<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px">배달월 <input type="month" id="cmPasteYm" value="'+esc(M.ym)+'" style="padding:3px 6px"></div>'+
+      '<textarea id="cmPaste" rows="6" style="width:100%;box-sizing:border-box;font-size:12px" placeholder="1	승인	286548	（주）코스트코　코리아	107-81-63829		COUPON RBNO:67627	면세	236,340	2026/11/25"></textarea>'+
+      '<div style="margin-top:6px"><button class="btn" onclick="ccMktSave()" style="padding:6px 14px">💾 저장</button></div></details>'+
+      (M.msg?'<div style="margin-top:10px;font-size:13px">'+esc(M.msg)+'</div>':'')+
+      '</div>';
+    el.innerHTML=h;
+  }
+  window.renderCcMkt=function(){listen();paint();};
+  window._ccMktParse=parse;window._ccMktDraw=draw;
+})();
+</script>
 <div id="page-wkmtg" style="display:none">
 <div class="main" id="wkmBody"></div>
 </div><!-- /page-wkmtg -->
@@ -14665,6 +14833,9 @@ function switchTab(tab){
   document.getElementById("page-teamcal").style.display=tab==="teamcal"?"block":"none";
   document.getElementById("tab-teamcal").classList.toggle("active",tab==="teamcal");
   if(tab==="teamcal")renderTeamCal();
+  document.getElementById("page-ccmkt").style.display=tab==="ccmkt"?"block":"none";
+  document.getElementById("tab-ccmkt").classList.toggle("active",tab==="ccmkt");
+  if(tab==="ccmkt"){try{renderCcMkt();}catch(e){}}
   document.getElementById("page-dept").style.display=tab==="dept"?"block":"none";
   document.getElementById("page-daily").style.display=tab==="daily"?"block":"none";
   document.getElementById("page-costco").style.display=tab==="costco"?"block":"none";
