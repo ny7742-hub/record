@@ -19188,26 +19188,31 @@ function _hsSiteCell(r,NUM,bd){
 }
 /* 사이트 입력 → [📤 넣기](2026-12-11 영업2팀 "수량을 기재하면 홈쇼핑에도 수정") — ws/hsSiteSetReq {id,by,at,site,items:[{key,qty,name,color}],save:true}
    → 자동화 PC saip-watch hsSiteSetReqTick → automation/hs-site-stock-set.mjs가 현대홈쇼핑 상품속성별 재고 현황에서 그 색만 바꿔 저장(F2) → 다시 읽어 확인 → {doneAt,note,results} · ws/hsSiteStock도 새로.
-   수량 > 0 = 최대판매가능수량(= 남은수량)에 넣고 일시중단이면 진행으로 · 0 = 일시중단(사이트가 0을 받지 않음). */
+   수량 > 0 = 최대판매가능수량(= 남은수량)에 넣고 일시중단이면 진행으로 · 0 = 일시중단(사이트가 0을 받지 않음).
+   롯데(2026-12-11 "수량+판매상태"): 상품정보일괄변경 — 판매가능수량 = 적은 수, 0이면 일시중단(사유 102)·1 이상이면 판매진행. 롯데는 수량만으로는 판매가 안 멈춰서 상태도 같이.
+   hsSiteIn 열쇠 = 사이트~상품|단품, 요청 items에 site — 한 번에 두 사이트도 보낸다(saip-watch가 사이트별로 나눠 넣음). */
 var hsSiteSetReq=(function(){try{return JSON.parse(localStorage.getItem("hsSiteSetReq")||"null");}catch(e){return null;}})();
-var hsSiteIn={};
+var hsSiteIn={};   /* "hmall~코드|속성" → 수 */
 function hsSiteInInput(el){var k=el.getAttribute("data-k"),v=String(el.value||"").replace(/[^0-9]/g,"");if(v==="")delete hsSiteIn[k];else hsSiteIn[k]=+v;document.querySelectorAll(".hsSiteSetBtn").forEach(function(b){b.innerHTML=_hsSiteSetBtnTxt();});}
 function _hsSiteSetBtnTxt(){var n=Object.keys(hsSiteIn).length,q=hsSiteSetReq;var busy=q&&q.at&&!q.doneAt&&Date.now()-new Date(q.at).getTime()<15*60*1000;return busy?'⏳ 넣는 중':'📤 넣기'+(n?' '+n:'');}
 function _hsSiteSetHead(){
   var q=hsSiteSetReq,t="";
   if(q&&q.doneAt){var R=q.results||[],ok=R.filter(function(x){return x.ok;}).length,bad=R.length-ok;t=(q.note?"❌ "+q.note:(bad?"⚠ "+ok+"/"+R.length+"줄":"✅ "+ok+"줄 넣음"))+" · "+_saipFmtAt(q.doneAt);}
-  var tip=q&&q.results?q.results.map(function(x){return (x.ok?"✅ ":"❌ ")+(x.color||x.key)+" "+x.before+"→"+x.want+(x.after!=null?" (사이트 "+x.after+")":"")+(x.why?" · "+x.why:"");}).join("\n"):"수량을 적고 누르면 현대홈쇼핑 사이트에 넣고 저장합니다";
+  var tip=q&&q.results?q.results.map(function(x){return (x.ok?"✅ ":"❌ ")+(x.site?"["+(HS_SITE_NM[x.site]||x.site)+"] ":"")+(x.color||x.key)+" "+x.before+"→"+x.want+(x.after!=null?" (사이트 "+x.after+")":"")+(x.why?" · "+x.why:"");}).join("\n"):"수량을 적고 누르면 현대·롯데홈쇼핑 사이트에 넣고 저장합니다";
   return '<button class="hsSiteSetBtn" onclick="event.stopPropagation();hsSiteSetGo()" title="'+_escX(tip)+'" style="margin-top:2px;cursor:pointer;border:1px solid rgba(255,255,255,.6);background:#b85f3e;color:#fff;border-radius:5px;font-size:9.5px;font-weight:800;padding:0 5px">'+_hsSiteSetBtnTxt()+'</button>'
     +(t?'<div title="'+_escX(tip)+'" style="font-size:9px;font-weight:700;opacity:.9;margin-top:1px;white-space:nowrap">'+_escX(t)+'</div>':'');
 }
 function hsSiteSetGo(){
-  var q=hsSiteSetReq;if(q&&q.at&&!q.doneAt&&Date.now()-new Date(q.at).getTime()<15*60*1000){alert("현대홈쇼핑에 넣는 중입니다 — 끝나면 표가 바뀝니다.");return;}
-  var S=hsSiteStock&&hsSiteStock.sites&&hsSiteStock.sites.hmall,keys=Object.keys(hsSiteIn);
+  var q=hsSiteSetReq;if(q&&q.at&&!q.doneAt&&Date.now()-new Date(q.at).getTime()<15*60*1000){alert("홈쇼핑 사이트에 넣는 중입니다 — 끝나면 표가 바뀝니다.");return;}
+  var keys=Object.keys(hsSiteIn);
   if(!keys.length){alert("사이트 입력 칸에 넣을 수량을 먼저 적어 주세요.");return;}
-  var items=keys.map(function(k){var x=S&&S.rows&&S.rows[k]||{};return {key:k,qty:hsSiteIn[k],name:x.n||"",color:x.c||"",cur:x.q};});
-  var msg=items.map(function(it){return "· "+(it.name||"").slice(0,24)+" / "+it.color+" : 남은 "+(it.cur==null?"?":it.cur)+" → "+it.qty+(it.qty===0?" (일시중단)":"");}).join("\n");
-  if(!confirm("현대홈쇼핑 협력사 사이트에 넣고 저장합니다.\n\n"+msg+"\n\n· 0은 사이트가 받지 않아 '일시중단'으로 바꿉니다.\n· 일시중단인 색에 수량을 넣으면 '진행'으로 바꿉니다.\n\n바로 사이트에 반영됩니다. 넣을까요?"))return;
-  hsSiteSetReq={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),by:_saipMe(),at:new Date().toISOString(),site:"hmall",items:items,save:true};
+  var items=keys.map(function(sk){var i=sk.indexOf("~"),site=sk.slice(0,i),k=sk.slice(i+1),S=hsSiteStock&&hsSiteStock.sites&&hsSiteStock.sites[site],x=S&&S.rows&&S.rows[k]||{};return {site:site,key:k,qty:hsSiteIn[sk],name:x.n||"",color:x.c||"",cur:x.q};});
+  var sites=items.map(function(it){return it.site;}).filter(function(v,i,A){return A.indexOf(v)===i;});
+  var msg=items.map(function(it){return "· ["+(HS_SITE_NM[it.site]||it.site)+"] "+(it.name||"").slice(0,22)+" / "+it.color+" : "+(it.site==="lotte"?"주문가능 ":"남은 ")+(it.cur==null?"?":it.cur)+" → "+it.qty+(it.qty===0?" (일시중단)":"");}).join("\n");
+  var how=(sites.indexOf("hmall")>=0?"\n[현대] 0은 사이트가 받지 않아 '일시중단'으로, 일시중단인 색에 수량을 넣으면 '진행'으로 바꿉니다.":"")
+    +(sites.indexOf("lotte")>=0?"\n[롯데] 판매가능수량을 그 수로 바꾸고, 0이면 '일시중단(품절)', 1 이상이면 '판매진행'으로 바꿉니다(영구중단은 그대로).":"");
+  if(!confirm(sites.map(function(s){return HS_SITE_NM[s]||s;}).join("·")+"홈쇼핑 협력사 사이트에 넣고 저장합니다.\n\n"+msg+"\n"+how+"\n\n바로 사이트에 반영됩니다. 넣을까요?"))return;
+  hsSiteSetReq={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),by:_saipMe(),at:new Date().toISOString(),site:sites.length===1?sites[0]:"multi",items:items,save:true};
   wsSetItem("hsSiteSetReq",JSON.stringify(hsSiteSetReq));
   hsSiteIn={};
   try{renderStockCheckResults();}catch(e){}
@@ -19215,10 +19220,11 @@ function hsSiteSetGo(){
 function _hsSiteInCell(r,TD,bd){
   var site=HS_SITE_OF[_hsChGroup(r.ch)],S=site&&hsSiteStock&&hsSiteStock.sites&&hsSiteStock.sites[site];
   var k=S&&S.rows&&_hsSiteMap()[r.ch+"|"+r.sku];
-  if(site!=="hmall")return '<td style="'+TD+bd+';text-align:center;color:#5b6675" title="이 사이트에 넣기는 아직 준비 중입니다(읽기만)">–</td>';
+  if(site!=="hmall"&&site!=="lotte")return '<td style="'+TD+bd+';text-align:center;color:#5b6675" title="이 사이트에 넣기는 아직 준비 중입니다(읽기만)">–</td>';
   if(!k||!S.rows[k])return '<td style="'+TD+bd+';text-align:center;color:#5b6675">–</td>';
-  var v=hsSiteIn[k]!=null?hsSiteIn[k]:"";
-  return '<td style="'+TD+bd+';text-align:center;padding:2px 4px"><input type="text" inputmode="numeric" data-k="'+_escX(k)+'" value="'+v+'" oninput="hsSiteInInput(this)" placeholder="'+(Number(S.rows[k].q)||0)+'" title="현대홈쇼핑 남은수량을 이 수로 (0 = 일시중단) — 다 적고 머리글 📤 넣기" style="width:54px;padding:2px 4px;border:1px solid #cbd5e1;border-radius:5px;font-size:12px;text-align:right"></td>';
+  var sk=site+"~"+k,v=hsSiteIn[sk]!=null?hsSiteIn[sk]:"";
+  if(site==="lotte"&&S.rows[k].st==="30")return '<td style="'+TD+bd+';text-align:center;color:#5b6675" title="영구중단 — 넣지 않습니다">–</td>';
+  return '<td style="'+TD+bd+';text-align:center;padding:2px 4px"><input type="text" inputmode="numeric" data-k="'+_escX(sk)+'" value="'+v+'" oninput="hsSiteInInput(this)" placeholder="'+(Number(S.rows[k].q)||0)+'" title="'+(site==="lotte"?"롯데홈쇼핑 판매가능수량을 이 수로 · 0 = 일시중단(품절), 1 이상 = 판매진행":"현대홈쇼핑 남은수량을 이 수로 (0 = 일시중단)")+' — 다 적고 머리글 📤 넣기" style="width:54px;padding:2px 4px;border:1px solid #cbd5e1;border-radius:5px;font-size:12px;text-align:right"></td>';
 }
 /* 상품명 줄이기(2026-12-11 영업2팀 "[화이트샌즈] 25SS 린넨 퍼퓰러 라운드 버킷햇 케디리(Kediri) → 케디리, 화이트샌즈 내맘대로 썬캡 UV차단 숏 카멜라 → 숏 카멜라")
    [..]·★·화이트샌즈·시즌(25SS)·괄호(영문)·"- 손목형" 같은 꼬리를 떼고 마지막 낱말(모델 이름). 앞 낱말이 숏·롱·뉴·미니·빅이면 붙이고, 마지막이 색이면 앞 낱말과 같이. 전체 이름은 풍선 도움말 */
@@ -19265,7 +19271,7 @@ function _hsListTable1(chGroups,_idx,isOutQ){
     +'<th style="'+TH+';text-align:left">컬러</th>'
     +'<th style="'+TH+';text-align:right" title="'+(hasEc?_escX("이카운트 "+_ecHq()+" 창고 재고"+(ecAt?" ("+ecAt+" 기준)":"")):"이카운트 재고 자료가 아직 없습니다")+'">이카운트 재고'+(ecAt?'<div style="font-size:9.5px;font-weight:600;opacity:.8">'+_escX(ecAt)+'</div>':'')+'</th>'
     +'<th style="'+TH+';text-align:right" title="판매사이트 재고 — 현대홈쇼핑은 협력사 사이트 남은수량(자동화 PC가 읽음), 다른 채널은 연결 전">사이트 재고'+_hsSiteHead()+'</th>'
-    +'<th style="'+TH+';text-align:center" title="현대홈쇼핑 남은수량을 바꿀 수 (0 = 일시중단) — 적고 📤 넣기">사이트 입력'+_hsSiteSetHead()+'</th>'
+    +'<th style="'+TH+';text-align:center" title="현대 남은수량·롯데 판매가능수량을 바꿀 수 (0 = 일시중단) — 적고 📤 넣기">사이트 입력'+_hsSiteSetHead()+'</th>'
     +'<th style="'+TH+';text-align:center;border-top-right-radius:9px;border-right:0" title="상품리스트의 품절표시(완료 체크 반영) · 이카운트 재고로 본 할 일">상태</th>'
     +'</tr></thead><tbody>';
   chGroups.forEach(function(g){
