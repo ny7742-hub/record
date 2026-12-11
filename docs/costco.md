@@ -105,7 +105,7 @@
 
 - **판매현황 금액 = 코스트코 판매가 × 0.7**(2026-11-24 영업2팀 "자비스 코스트코탭에 판매가의 0.7로 금액 변경" — PlayMD·세매 등록가와 같은 기준):
   `_ccSalesRate()`(= `CC_PM_RATE` 0.7)를 발주 등록 계획(`_ccPdfBuildSalesPlan` — 5단계 '예'·`cc-sales-register.mjs` 공통)과 판매현황 파일 업로드(`ccMergeWeekMap`) 금액에 곱한다.
-  `_ccPdfCostcoAmount`(줄 금액)는 **도매발주서 결제금액에도 쓰여 판매가 그대로** 두고 판매현황에 넣을 때만 곱한다. ~~행사가는 보지 않는다~~ → **2026-12-10부터 발주 등록 계획은 행사 기간이면 행사가 × 0.7**(영업2팀 "행사계약서 … 매출금액에도 반영", `_ccSalePriceOnDate` — 주문일 기준, `inlineOnly` 세일은 뺌, 겹치면 늦게 시작한 세일). PlayMD 등록(행사가×0.7)과 같아진다. 판매현황 **파일 업로드**(`ccMergeWeekMap`)는 파일 금액 그대로 × 0.7(쿠폰이 이미 빠진 금액인지 몰라 손대지 않음).
+  `_ccPdfCostcoAmount`(줄 금액)는 **도매발주서 결제금액에도 쓰여 판매가 그대로** 두고 판매현황에 넣을 때만 곱한다. **행사가는 보지 않는다**(행사 기간에도 정상가 × 0.7 — 2026-12-10 행사가로 바꿨다가 같은 날 영업2팀 "정상가로"로 되돌림. 행사계약서는 세일 기간 등록만 한다). `_ccSalePriceOnDate`(그 날 온라인 행사가)는 남겨 두었지만 지금 쓰는 곳은 없다.
 - **📄 행사계약서 PDF 올리기·끌어다 놓기**(2026-12-10 영업2팀, 판매 현황 머리 `#ccCtZone`, `ccContractFiles`·`_ccCtParse`): 코스트코 KO COUPON CONTRACT(+ 엔에이치그룹 공문) PDF는 **스캔본이라 글자가 없다**
   → pdf.js로 쪽 그림(폭 1800px JPEG, 4쪽까지)을 `ws/ccContractReq/{id} {state:'요청',name,by,at,pages}`에 남기면 자동화 PC `saip-watch` → `automation/cc-contract-ocr.mjs`(`ccContractLoop`, 4초마다)가
   `mall-mix-ocr.ps1`(Windows 한국어 OCR)로 읽어 `{state:'완료'|'실패', lines:[[쪽 줄…]], msg, doneAt}`(pages는 지움) → 자비스가 읽고 요청을 지운다(4분 넘으면 안내).
