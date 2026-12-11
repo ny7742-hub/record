@@ -19170,13 +19170,13 @@ function _hsSiteCell(r,NUM,bd){
    수량 > 0 = 최대판매가능수량(= 남은수량)에 넣고 일시중단이면 진행으로 · 0 = 일시중단(사이트가 0을 받지 않음). */
 var hsSiteSetReq=(function(){try{return JSON.parse(localStorage.getItem("hsSiteSetReq")||"null");}catch(e){return null;}})();
 var hsSiteIn={};
-function hsSiteInInput(el){var k=el.getAttribute("data-k"),v=String(el.value||"").replace(/[^0-9]/g,"");if(v==="")delete hsSiteIn[k];else hsSiteIn[k]=+v;var b=document.getElementById("hsSiteSetBtn");if(b)b.innerHTML=_hsSiteSetBtnTxt();}
+function hsSiteInInput(el){var k=el.getAttribute("data-k"),v=String(el.value||"").replace(/[^0-9]/g,"");if(v==="")delete hsSiteIn[k];else hsSiteIn[k]=+v;document.querySelectorAll(".hsSiteSetBtn").forEach(function(b){b.innerHTML=_hsSiteSetBtnTxt();});}
 function _hsSiteSetBtnTxt(){var n=Object.keys(hsSiteIn).length,q=hsSiteSetReq;var busy=q&&q.at&&!q.doneAt&&Date.now()-new Date(q.at).getTime()<15*60*1000;return busy?'⏳ 넣는 중':'📤 넣기'+(n?' '+n:'');}
 function _hsSiteSetHead(){
   var q=hsSiteSetReq,t="";
   if(q&&q.doneAt){var R=q.results||[],ok=R.filter(function(x){return x.ok;}).length,bad=R.length-ok;t=(q.note?"❌ "+q.note:(bad?"⚠ "+ok+"/"+R.length+"줄":"✅ "+ok+"줄 넣음"))+" · "+_saipFmtAt(q.doneAt);}
   var tip=q&&q.results?q.results.map(function(x){return (x.ok?"✅ ":"❌ ")+(x.color||x.key)+" "+x.before+"→"+x.want+(x.after!=null?" (사이트 "+x.after+")":"")+(x.why?" · "+x.why:"");}).join("\n"):"수량을 적고 누르면 현대홈쇼핑 사이트에 넣고 저장합니다";
-  return '<button id="hsSiteSetBtn" onclick="event.stopPropagation();hsSiteSetGo()" title="'+_escX(tip)+'" style="margin-top:2px;cursor:pointer;border:1px solid rgba(255,255,255,.6);background:#b85f3e;color:#fff;border-radius:5px;font-size:9.5px;font-weight:800;padding:0 5px">'+_hsSiteSetBtnTxt()+'</button>'
+  return '<button class="hsSiteSetBtn" onclick="event.stopPropagation();hsSiteSetGo()" title="'+_escX(tip)+'" style="margin-top:2px;cursor:pointer;border:1px solid rgba(255,255,255,.6);background:#b85f3e;color:#fff;border-radius:5px;font-size:9.5px;font-weight:800;padding:0 5px">'+_hsSiteSetBtnTxt()+'</button>'
     +(t?'<div title="'+_escX(tip)+'" style="font-size:9px;font-weight:700;opacity:.9;margin-top:1px;white-space:nowrap">'+_escX(t)+'</div>':'');
 }
 function hsSiteSetGo(){
@@ -19215,13 +19215,28 @@ function _hsQ(r){
   if(!has)return Number(r.qty)||0;
   var q=ecStockQty(r.sku,_ecHq());return q==null?0:Number(q)||0;
 }
+/* 2분할(2026-12-11 영업2팀 "간격이 멀어요 2분할 해도 될 것 같은데요") — 채널마다 상품을 색 수로 반씩 나눠 왼쪽·오른쪽 표에 놓는다.
+   화면이 좁으면(1100px 아래) 한 줄로 쌓인다. 채널 칸의 상품·색·품절 수는 그 채널 전체(g.full) */
 function _hsListTable(chGroups,_idx,isOutQ){
+  var L=[],R=[];
+  chGroups.forEach(function(g){
+    var full={n:g.prods.length,rowN:g.rowN,out:g.out},half=g.rowN/2,acc=0,a=[],b=[];
+    g.prods.forEach(function(p){(acc<half&&acc+p.rows.length/2<=half+0.01||!a.length?a:b).push(p);acc+=p.rows.length;});
+    var mk=function(ps,cont){return {ch:g.ch,prods:ps,rowN:ps.reduce(function(t,p){return t+p.rows.length;},0),out:g.out,full:full,cont:cont};};
+    L.push(mk(a,0));if(b.length)R.push(mk(b,1));
+  });
+  if(!R.length)return _hsListTable1(L,_idx,isOutQ);
+  return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(540px,1fr));gap:10px;align-items:start">'
+    +'<div style="min-width:0;overflow-x:auto">'+_hsListTable1(L,_idx,isOutQ)+'</div>'
+    +'<div style="min-width:0;overflow-x:auto">'+_hsListTable1(R,_idx,isOutQ)+'</div></div>';
+}
+function _hsListTable1(chGroups,_idx,isOutQ){
   var hasEc=typeof ecStock!=="undefined"&&ecStock&&typeof _ecStockKey==="function"&&!!_ecStockKey(_ecHq());
   var ecAt=hasEc&&ecStock.at?_saipFmtAt(ecStock.at):"";
   var TH='position:sticky;top:0;z-index:2;background:#1b6e82;color:#fff;font-weight:800;font-size:11.5px;padding:6px 8px;white-space:nowrap;border-right:1px solid rgba(255,255,255,.15)';
   var TD='padding:3px 8px;border-bottom:1px solid #eef1f5;font-size:12px;vertical-align:middle';
   var NUM=TD+';text-align:right;font-variant-numeric:tabular-nums;font-weight:800;white-space:nowrap';
-  var h='<table style="border-collapse:separate;border-spacing:0;width:100%;min-width:900px;background:#fff;border:1px solid #e1e6ee;border-radius:10px;margin-top:8px">'
+  var h='<table style="border-collapse:separate;border-spacing:0;width:100%;min-width:520px;background:#fff;border:1px solid #e1e6ee;border-radius:10px;margin-top:8px">'
     +'<thead><tr>'
     +'<th style="'+TH+';text-align:left;border-top-left-radius:9px">채널</th>'
     +'<th style="'+TH+';text-align:left">상품명</th>'
@@ -19236,8 +19251,8 @@ function _hsListTable(chGroups,_idx,isOutQ){
     /* 홈쇼핑별로 묶음(2026-12-11 영업2팀) — 머리 줄 대신 채널 칸 하나가 그 채널의 모든 줄을 덮는다 */
     var chCell='<td rowspan="'+Math.max(1,g.rowN)+'" style="'+TD+';border-bottom:2px solid #94a3b8;background:#e8f2f4;vertical-align:top;white-space:nowrap;padding-top:8px">'
       +'<div style="font-size:12.5px;font-weight:800;color:#1b6e82">'+_escX(g.ch)+'</div>'
-      +'<div style="font-size:10.5px;color:#5b6675;font-weight:700;margin-top:2px">'+(g.prods.length?g.prods.length+'상품 · '+g.rowN+'색'+(g.out?'<br><span style="color:#dc2626">품절 '+g.out+'</span>':''):'상품 없음')+'</div>'
-      +(ci?'<a href="'+_escX(ci.url)+'" target="_blank" rel="noopener" title="'+_escX(ci.ch)+' 협력사 사이트 새 탭" style="display:inline-block;margin-top:3px;font-size:10.5px;font-weight:700;color:#2563eb;text-decoration:none">↗ 협력사</a>':'')
+      +'<div style="font-size:10.5px;color:#5b6675;font-weight:700;margin-top:2px">'+(g.cont?'(이어서)':g.prods.length?(g.full||g).n+'상품 · '+(g.full||g).rowN+'색'+(g.out?'<br><span style="color:#dc2626">품절 '+g.out+'</span>':''):'상품 없음')+'</div>'
+      +(ci&&!g.cont?'<a href="'+_escX(ci.url)+'" target="_blank" rel="noopener" title="'+_escX(ci.ch)+' 협력사 사이트 새 탭" style="display:inline-block;margin-top:3px;font-size:10.5px;font-weight:700;color:#2563eb;text-decoration:none">↗ 협력사</a>':'')
       +'</td>';
     if(!g.prods.length){h+='<tr>'+chCell+'<td colspan="6" style="'+TD+';border-bottom:2px solid #94a3b8;color:#5b6675">상품리스트에 이 채널 상품이 없습니다</td></tr>';return;}
     var gLastP=g.prods[g.prods.length-1];
