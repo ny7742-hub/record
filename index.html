@@ -16070,7 +16070,7 @@ function fpSceneExport(R3){   /* 블렌더로 보낼 장면 — 선·그림자�
   return fpGltfReady().then(function(){
     var sc=R3.scene,hide=[];
     sc.traverse(function(n){var m=n.material&&[].concat(n.material)[0];
-      if(n.visible&&(n.isLine||n.isLineSegments||n.isLineLoop||(n.isMesh&&m&&m.isShadowMaterial)||(n.userData&&n.userData.fpEnv))){n.visible=false;hide.push(n);}});
+      if(n.visible&&(n.isLine||n.isLineSegments||n.isLineLoop||(n.isMesh&&m&&m.isShadowMaterial)||(n.userData&&(n.userData.fpEnv||n.userData.fpRefl)))){n.visible=false;hide.push(n);}});
     var ungap=fpGapItems(sc),unmat=fpRealMats(sc);
     return new Promise(function(res,rej){
       try{new THREE.GLTFExporter().parse(sc,function(buf){unmat();ungap();hide.forEach(function(n){n.visible=true;});res(buf);},{binary:true,onlyVisible:true,maxTextureSize:2048});}
@@ -16268,7 +16268,45 @@ window.fpLook=function(R3){
     });
     if(ch)n.material=Array.isArray(m)?arr:arr[0];
   });
+  _fpMirrors(R3,T);
 };
+/* 거울에 비치는 모습(2026-12-11 영업2팀 "거울, 선반집기 거울형은 거울에 비치는 것도 표현") — 거울 판(material.userData.mirror) 앞 1mm에
+   THREE.Reflector(평면 반사: 거울 건너편에서 장면을 한 번 더 찍어 붙임)를 한 장 붙인다. 거울 판의 얇은 축 + 쪽이 앞(모델·코드 모두 앞 = +Z).
+   구석 그늘(SSAO) 같은 덮어쓰기 재질로 그릴 때는 반사를 새로 찍지 않는다(색이 깨짐). 집기를 다시 그리면 떨어진 반사판은 정리(메모리) · 블렌더 내보내기에서는 뺀다 */
+function _fpMirrors(R3,T){
+  if(!T.Reflector)return;
+  var sc=R3.scene,L=R3.lk.refl||(R3.lk.refl=[]);
+  R3.lk.refl=L.filter(function(r){var o=r;while(o.parent)o=o.parent;if(o===sc)return true;try{r.getRenderTarget().dispose();r.geometry.dispose();r.material.dispose();}catch(e){}return false;});
+  var pr=Math.min(2,window.devicePixelRatio||1),add=[];
+  sc.traverse(function(n){
+    if(!n.isMesh||!n.visible||n.userData.fpRefl||n.userData.fpReflOn)return;
+    var m=n.material;if(Array.isArray(m)||!m||!m.userData||!m.userData.mirror)return;
+    add.push(n);
+  });
+  add.forEach(function(n){
+    var g=n.geometry;if(!g.boundingBox)g.computeBoundingBox();var b=g.boundingBox,sz=new T.Vector3(),c=new T.Vector3();b.getSize(sz);b.getCenter(c);
+    var ax=sz.z<=sz.x&&sz.z<=sz.y?"z":sz.x<=sz.y?"x":"y";
+    var pw=ax==="x"?sz.z:sz.x,ph=ax==="y"?sz.z:sz.y;if(pw<0.05||ph<0.05)return;
+    var ws=new T.Vector3();n.getWorldScale(ws);
+    var tw=Math.round(Math.min(1024,Math.max(256,pw*Math.abs(ax==="x"?ws.z:ws.x)*700*pr))),th=Math.round(Math.min(1024,Math.max(256,ph*Math.abs(ax==="y"?ws.z:ws.y)*700*pr)));
+    var r=new T.Reflector(new T.PlaneGeometry(pw*0.985,ph*0.985),{color:0xd2dbe0,textureWidth:tw,textureHeight:th,clipBias:0.003});
+    try{r.material.fragmentShader=r.material.fragmentShader.replace(/blendOverlay\(\s*base\.rgb\s*,\s*color\s*\)/,"base.rgb * color");r.material.polygonOffset=true;r.material.polygonOffsetFactor=-2;r.material.polygonOffsetUnits=-4;r.material.needsUpdate=true;}catch(e){}   /* 겹침(overlay) 대신 곱하기 — 흰 장면이 비칠 때도 거울처럼 살짝 어둡고 비친 집기 그늘이 보인다 */
+    r.userData.fpRefl=1;r.castShadow=false;r.receiveShadow=false;r.raycast=function(){};
+    var ob=r.onBeforeRender;r.onBeforeRender=function(ren,scn,cam){if(scn.overrideMaterial)return;var pv=n.visible,cc=ren.getClearColor(new T.Color()),ca=ren.getClearAlpha();n.visible=false;ren.setClearColor(0xffffff,1);try{ob.call(this,ren,scn,cam);}finally{n.visible=pv;ren.setClearColor(cc,ca);}};   /* 반사를 찍는 동안 바로 뒤 거울 판은 숨김 — 안 숨기면 판이 비쳐 푸른 한 색이 된다 */
+    var off=0.003/Math.max(1e-6,Math.abs(ax==="z"?ws.z:ax==="x"?ws.x:ws.y));
+    /* 앞면 = 집기 가운데에서 먼 쪽(모델마다 문이 +Z·-Z 어느 쪽인지 달라서) */
+    var pp=c.clone(),pm=c.clone();pp[ax]=b.max[ax];pm[ax]=b.min[ax];n.localToWorld(pp);n.localToWorld(pm);
+    /* 집기 가운데 = 거울 판을 품은 가장 가까운 묶음(거울 두께 방향으로 판보다 훨씬 두꺼운 것) — 매장 전체 묶음까지 올라가면 뒤쪽 벽 집기는 앞뒤가 바뀐다 */
+    var dir=pp.clone().sub(pm),thk=dir.length();dir.normalize();var C=null,up=n.parent;
+    while(up&&up!==sc){var bb=new T.Box3().setFromObject(up),bs=bb.getSize(new T.Vector3());if(Math.abs(bs.x*dir.x)+Math.abs(bs.y*dir.y)+Math.abs(bs.z*dir.z)>thk*4+0.05){C=bb.getCenter(new T.Vector3());break;}up=up.parent;}
+    if(!C)C=new T.Box3().setFromObject(n.parent||n).getCenter(new T.Vector3());
+    var plus=pp.distanceToSquared(C)>=pm.distanceToSquared(C),fv=plus?b.max[ax]+off:b.min[ax]-off;
+    if(ax==="z"){r.position.set(c.x,c.y,fv);if(!plus)r.rotation.y=Math.PI;}
+    else if(ax==="x"){r.rotation.y=plus?Math.PI/2:-Math.PI/2;r.position.set(fv,c.y,c.z);}
+    else{r.rotation.x=plus?-Math.PI/2:Math.PI/2;r.position.set(c.x,fv,c.z);}
+    n.add(r);n.userData.fpReflOn=1;R3.lk.refl.push(r);
+  });
+}
 /* ── 3D 부품(2026-12-08 영업2팀 "3D에 도움 되는 것 모두") — 지금 쓰는 Three.js r128에 맞는 공식 부품(examples/js)을 jsdelivr에서 한 번만 차례로 받는다.
    · RoundedBoxGeometry: 상자 집기 모서리를 살짝 둥글게(fpRoundGeo, mk가 씀) · RoomEnvironment: 매장 조명 같은 반사 빛 지도(fpLook)
    · SSAOPass(+EffectComposer의 Pass·FullScreenQuad, SSAOShader, SimplexNoise): 구석 그늘(AO) — 집기 밑·선반 안·벽 모서리가 자연스럽게 어두워짐(fpAORender)
@@ -16277,7 +16315,7 @@ window.fpLook=function(R3){
 window.fpAddons=function(){
   if(window._fpAdd)return window._fpAdd;
   var B="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/",
-      L=["geometries/RoundedBoxGeometry.js","environments/RoomEnvironment.js","postprocessing/EffectComposer.js","shaders/CopyShader.js","math/SimplexNoise.js","shaders/SSAOShader.js","postprocessing/SSAOPass.js","loaders/GLTFLoader.js"];
+      L=["geometries/RoundedBoxGeometry.js","environments/RoomEnvironment.js","postprocessing/EffectComposer.js","shaders/CopyShader.js","math/SimplexNoise.js","shaders/SSAOShader.js","postprocessing/SSAOPass.js","loaders/GLTFLoader.js","objects/Reflector.js"];
   window._fpAdd=new Promise(function(res){
     var i=0;
     (function next(){
