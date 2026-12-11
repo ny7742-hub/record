@@ -13646,25 +13646,37 @@ function _a2rSaip(k,dv,pct){   /* pct = 날짜별 % 계산용(_a2rDayPct) — �
    그 날 이카운트 반품이 확인되면 불량 줄만 이카운트 창고이동(NH→BAD)으로 옮긴다. 불량 = 반품리스트 물류답변 TRUE(r.bad) · 세매 등록 기록 retWsLog/{k}[key].b.
    자동: 끝난 날짜가 화면에서 빠져도 되게 표의 모든 날짜를 훑는다(_a2rBadSweep) — 조건이 되는 첫 날을 AUTO 탭을 연 화면이 한 번 요청(ws/a2rEcLog/{k}bad/{날짜}.req)
    → 자동화 PC ecount-move.mjs(kind a2r, k crbad·hrbad, 저장 직전 창고이동조회 중복 검사) → 끝나면 같은 자리에 {at,id,n,qty}(이미 옮겨져 있으면 found) */
-var A2R_BAD_FROM="NH",A2R_BAD_TO="BAD",A2R_BAD_LAB={cr:"코스트코",hr:"홈쇼핑"},_a2rBadFired={};
+var A2R_BAD_FROM="NH",A2R_BAD_TO="BAD",A2R_BAD_LAB={cr:"코스트코",hr:"홈쇼핑",dr:"백화점몰"},_a2rBadFired={};
 /* 저절로 옮기는 건 이 날짜부터 — 그 전 날(11/17~11/27 불량 5건)은 이카운트에서 손으로 옮겼을 수 있어 단추로만(같은 날 이동만 중복 검사가 잡는다) */
 var A2R_BAD_AUTO_FROM="2026-12-10";
 function _a2rWhNm(c){var w=(typeof EC_WHS!=="undefined"?EC_WHS:[]).filter(function(x){return x[0]===c;})[0];return w?w[1]:c;}
 function _a2rBadPath(){return _a2rWhNm(A2R_BAD_FROM)+'('+A2R_BAD_FROM+') → '+_a2rWhNm(A2R_BAD_TO)+'('+A2R_BAD_TO+')';}
 function _a2rBadLog(k,day){return ((a2rEcLog||{})[k+"bad"]||{})[day];}
 function _a2rBadList(k,day){
-  var WL=_a2rWsLogOf(k),out=[],seen={};
+  var out=[],seen={};
+  if(k==="dr"){   /* 백화점몰(2026-12-11 "백화점몰 반품 불량도") — 세매 등록 기록 drRetLog[key].b + 아직 안 올린 「도매」 줄(사유 불량 → x.bad) */
+    Object.keys(drRetLog||{}).forEach(function(key){var L=drRetLog[key];if(L&&L.d===day&&L.b&&L.c){seen[key]=1;out.push({key:key,code:String(L.c).toUpperCase(),qty:Math.abs(+L.q||0)||1,name:"",store:L.s||""});}});
+    try{_drTodo().forEach(function(x){if(!x.bad||seen[x.key])return;var V=_drVal(x),S=DR_STORE[x.store];if(!S||!V.code||V.X.inD!==day)return;seen[x.key]=1;out.push({key:x.key,code:V.code,qty:V.X.qty||1,name:x.prod||"",store:S.c});});}catch(e){}
+    return out;}
+  var WL=_a2rWsLogOf(k);
   Object.keys(WL).forEach(function(key){var L=WL[key];if(L&&L.d===day&&L.b&&L.c){seen[key]=1;out.push({key:key,code:String(L.c).toUpperCase(),qty:Math.abs(+L.q||0)||1,name:""});}});
   try{_a2rWsRows(k,day).forEach(function(x){if(x.bad&&x.code&&!seen[x.key]){seen[x.key]=1;out.push({key:x.key,code:x.code,qty:x.qty,name:x.prod||""});}});}catch(e){}
   return out;
 }
+/* 그 날 이카운트 반품이 들어왔는지 — 홈쇼핑·코스트코는 반품 표의 이카운트 칸, 백화점몰은 불량 줄 매장마다 이카운트 판매조회에 반품(음수·0원) 전표 */
+function _a2rBadEc(k,day,L,X){
+  if(k!=="dr"){X=X||_a2rX(k,day);return {ok:X.ec.st==="ok",txt:X.ec.txt};}
+  var V=ecSalView,inV=!!(V&&V.s&&V.from&&day>=V.from&&day<=V.to);if(!inV)return {ok:false,txt:"이카운트 판매조회 기간 밖"};
+  var st={},miss=[];L.forEach(function(x){if(x.store)st[x.store]=1;});
+  Object.keys(st).forEach(function(c){var cu=_ecSalCust(c);if(!(V.s[day+"_"+cu]||[]).some(function(a){return +a[0]<=0;}))miss.push(c);});
+  return Object.keys(st).length&&!miss.length?{ok:true,txt:"반품 전표 있음"}:{ok:false,txt:"반품 전표 없음 "+(miss.join(",")||"(매장 모름)")};}
 function _a2rBadItems(L){var by={};L.forEach(function(x){var o=by[x.code]||(by[x.code]={code:x.code,name:x.name||x.code,qty:0});o.qty+=x.qty;if(!o.name||o.name===o.code)o.name=x.name||o.name;});return Object.keys(by).map(function(c){return by[c];});}
 /* 한 날의 상태 — ok(옮김) · skip(불량 없음) · run(요청 중) · bad(실패) · wait(이카운트 반품 확인 전) · warn(요청했는데 결과 없음) · go(지금 요청할 차례) */
 function _a2rBadSt(k,day,X){
   var L=_a2rBadList(k,day),q=L.reduce(function(a,x){return a+x.qty;},0),Lg=_a2rBadLog(k,day),RL=_a2rReqLine("em",k+"bad",day);
   var o={L:L,q:q,Lg:Lg,RL:RL};
   if(Lg&&Lg.id)o.st="ok";else if(!L.length)o.st="skip";else if(RL)o.st=RL.st==="run"?"run":"bad";
-  else{X=X||_a2rX(k,day);o.ec=X.ec;o.st=X.ec.st!=="ok"?"wait":Lg&&Lg.req?"warn":day<A2R_BAD_AUTO_FROM?"old":"go";}
+  else{o.ec=_a2rBadEc(k,day,L,X);o.st=!o.ec.ok?"wait":Lg&&Lg.req?"warn":day<A2R_BAD_AUTO_FROM?"old":"go";}
   return o;
 }
 function _a2rBadOld(k,day,q){return '<button class="a2-btn sub" onclick="a2rBadGo(\''+k+'\',\''+day+'\')" title="이카운트에서 이미 손으로 옮겼으면 누르지 마세요">📥 '+_a2rMd(day)+' 불량 '+_a2rF(q)+'개 옮기기</button>';}
@@ -13686,11 +13698,13 @@ function _a2rBadRow(k,day,md,X,noneDay){
 }
 /* 표의 모든 날짜 훑기 — 요청할 차례인 첫 날을 자동 요청, 고른 날(dsel) 말고 남은 일(대기·실패)을 한 줄로 */
 function _a2rBadSweep(k,dsel){
-  var days=[];try{days=(_a2rRetDays(k)||[]).slice();}catch(e){}
-  var WL=_a2rWsLogOf(k),cut=_a2rAgo(40);Object.keys(WL).forEach(function(key){var L=WL[key];if(L&&L.b&&/^\d{4}-\d{2}-\d{2}$/.test(L.d||"")&&L.d>=cut&&days.indexOf(L.d)<0)days.push(L.d);});   /* 시트 정리로 반품리스트에서 빠진 날도(세매 등록 기록의 불량 표시) */
+  var days=[],cut=_a2rAgo(40);try{days=k==="dr"?[]:(_a2rRetDays(k)||[]).slice();}catch(e){}
+  if(k==="dr"){Object.keys(drRetLog||{}).forEach(function(key){var L=drRetLog[key];if(L&&L.b&&L.d>=cut&&days.indexOf(L.d)<0)days.push(L.d);});
+    try{_drTodo().forEach(function(x){if(!x.bad)return;var d=_drVal(x).X.inD;if(d&&d>=cut&&days.indexOf(d)<0)days.push(d);});}catch(e){}}
+  var WL=k==="dr"?{}:_a2rWsLogOf(k);Object.keys(WL).forEach(function(key){var L=WL[key];if(L&&L.b&&/^\d{4}-\d{2}-\d{2}$/.test(L.d||"")&&L.d>=cut&&days.indexOf(L.d)<0)days.push(L.d);});   /* 시트 정리로 반품리스트에서 빠진 날도(세매 등록 기록의 불량 표시) */
   days.sort();
-  var fired=false,wait=[],bad=[],old=[];
-  days.forEach(function(d){var Lg=_a2rBadLog(k,d);if(Lg&&Lg.id)return;
+  var fired=false,wait=[],bad=[],old=[],okN=0;
+  days.forEach(function(d){var Lg=_a2rBadLog(k,d);if(Lg&&Lg.id){okN++;return;}
     var B=_a2rBadSt(k,d);
     if(B.st==="go"){if(!fired&&_a2rBadFire(k,d))fired=true;if(d!==dsel)wait.push(_a2rMd(d)+' '+B.q+'개 요청');}
     else if(d===dsel)return;
@@ -13698,11 +13712,17 @@ function _a2rBadSweep(k,dsel){
     else if(B.st==="bad"||B.st==="warn")bad.push(_a2rBadAgain(k,d,B.q));
     else if(B.st==="old")old.push(_a2rBadOld(k,d,B.q));
     else if(B.st==="run")wait.push(_a2rMd(d)+' 진행 중');});
+  _a2rBadSweep.last={k:k,ok:okN,wait:wait.length,bad:bad.length,old:old.length};
   if(!wait.length&&!bad.length&&!old.length)return "";
   return '<div style="margin-top:6px;font-size:12.5px;border-left:3px solid #b85f3e;padding:3px 8px"><b>불량 창고이동 NH→BAD</b>'
     +(wait.length?' · 이카운트 반품 확인 뒤 저절로: '+_escX(wait.join(', ')):'')
     +(bad.length?'<div style="color:#b91c1c;margin-top:3px">요청했는데 끝나지 않은 날 — '+bad.join(' ')+'</div>':'')+(old.length?'<div style="margin-top:3px">'+_a2rMd(A2R_BAD_AUTO_FROM)+' 전 불량(이카운트에서 이미 옮겼는지 확인 뒤) — '+old.join(' ')+'</div>':'')+'</div>';
 }
+/* 백화점몰 반품 ⑥ — 날짜를 고르는 표가 없어 훑기 결과를 단계 한 줄로 */
+function _a2rBadDrRow(){
+  var h=_a2rBadSweep("dr",""),c=_a2rBadSweep.last||{},st=c.bad?"bad":c.old?"warn":c.wait?"":c.ok?"ok":"skip";
+  var body=h?h.replace(/^<div style="[^"]*"><b>불량 창고이동 NH→BAD<\/b>(?: · )?/,"").replace(/<\/div>$/,""):(c.ok?'<span style="color:#047857">불량 '+c.ok+'일 '+_a2rBadPath()+' 완료</span>':'<span style="color:#5b6675">불량 반품 없음 — 옮길 것 없음</span>');
+  return _a2rRow("⑥","불량 창고이동 NH→BAD (이카운트 반품 확인 뒤)",st,body);}
 function a2rBadGo(k,day,auto){
   var L=_a2rBadList(k,day);if(!L.length){if(!auto)alert(day+" 불량 반품 줄이 없습니다.");return;}
   var cur=(saipReq||{}).em;
@@ -13711,7 +13731,7 @@ function a2rBadGo(k,day,auto){
   if(auto&&Lg&&Lg.req)return;
   var LB=A2R_BAD_LAB[k]||k,items=_a2rBadItems(L),q=items.reduce(function(a,i){return a+i.qty;},0);
   if(!auto&&!confirm(_a2rMd(day)+" "+LB+" 반품 불량 "+items.length+"품목 "+q+"개를 이카운트 창고이동 "+_a2rWhNm(A2R_BAD_FROM)+" → "+_a2rWhNm(A2R_BAD_TO)+"으로 넣습니다.\n(저장 직전 이카운트에 같은 이동이 있으면 뺍니다)"))return;
-  var kb=k+"bad",id="em"+Date.now().toString(36)+(k==="hr"?"hb":"cb"),by=_saipMe(),at=new Date().toISOString();
+  var kb=k+"bad",id="em"+Date.now().toString(36)+(k==="hr"?"hb":k==="dr"?"db":"cb"),by=_saipMe(),at=new Date().toISOString();
   var slips=[{key:kb+"_"+day+"_b1",date:day,oid:"",sn:LB+" 반품 불량",from:A2R_BAD_FROM,to:A2R_BAD_TO,fromName:_a2rWhNm(A2R_BAD_FROM),toName:_a2rWhNm(A2R_BAD_TO),lab:"",memo:LB+" 반품 불량(자비스 AUTO)",items:items}];
   try{fbDB.ref("ws/ecMoveJob/"+id).set({id:id,by:by,at:at,kind:"a2r",k:kb,date:day,chk:true,slips:slips});
     fbDB.ref("ws/a2rEcLog/"+kb+"/"+day).set({req:at,reqId:id,by:by});}catch(e){if(!auto)alert("전표를 팀 공유에 올리지 못했습니다: "+e.message);return;}
@@ -14241,7 +14261,7 @@ function drRender(force){
     if(s==="run"||s==="bad")return [s,b];
     return ["",'<span style="color:#5b6675">⬜ 앞 단계('+prevN+')가 끝나면 진행합니다</span>'+(b?'<div style="opacity:.55;margin-top:2px">지난 기록 · '+b+'</div>':'')];};
   var g1=gate("①",s1,b1),g2=gate("②",s2,b2),g3=gate("③",s3,b3),g4=gate("④",s5,b5);
-  box.innerHTML=_a2rRow("①","반품리스트 읽기(도매 탭 · (백) 매장 전부)",g1[0],g1[1])+_a2rRow("②","목록 · 고치기(시트에도 저장) · 선택",g2[0],g2[1])+_a2rRow("③","선택한 줄 세매에 등록",g3[0],g3[1])+_a2rRow("④","시트 정리 — 「도매」 → 「도매(완료)」 이동(처리일 · 회색 음영)",g4[0],g4[1])+_drEcRow(gate);
+  box.innerHTML=_a2rRow("①","반품리스트 읽기(도매 탭 · (백) 매장 전부)",g1[0],g1[1])+_a2rRow("②","목록 · 고치기(시트에도 저장) · 선택",g2[0],g2[1])+_a2rRow("③","선택한 줄 세매에 등록",g3[0],g3[1])+_a2rRow("④","시트 정리 — 「도매」 → 「도매(완료)」 이동(처리일 · 회색 음영)",g4[0],g4[1])+_drEcRow(gate)+_a2rBadDrRow();
   _a2StepTiles(box);   /* 단계 칸(2026-12-07) */
   /* 등록건이 있으면 칸 이름을 「백화점몰 반품등록요망 (N건)」으로 바꾸고 깜빡(2026-12-01 영업2팀 "등록건이 있으면 백화점몰 반품등록요망으로 변경되고 깜빡이게 · 목록 고치기가 깜빡이는건 아닙니다").
      단계 칩은 _a2HdSync가 data-a2need를 보고 ❌ 멈춤 → 없으면 등록요망일 때 ③만 깜빡, 그 밖엔 깜빡이지 않는다 */
