@@ -3243,6 +3243,7 @@ input[type=checkbox]:not([style*="width"]),input[type=radio]:not([style*="width"
         <button onclick="fpZoom(0.85)" style="padding:4px 12px;border:1px solid #cbd5e1;background:#f8fafc;color:#334155;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer">＋</button>
         <button onclick="fpZoom(1.18)" style="padding:4px 12px;border:1px solid #cbd5e1;background:#f8fafc;color:#334155;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer">－</button>
         <span style="flex:1"></span>
+        <select class="fp-floor-sel" onchange="fpFloorSet(this.value)" title="바닥 타일 색 — 화면 3D와 저장 그림 모두" style="padding:3px 6px;border:1px solid #cbd5e1;background:#f8fafc;color:#334155;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer"></select>
         <button onclick="fpPng()" style="padding:4px 12px;border:1px solid #cbd5e1;background:#f8fafc;color:#334155;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer">🖼 3D 이미지 저장</button>
       </div>
       <div id="fpView" style="width:100%;position:relative;touch-action:none;cursor:grab;border-radius:8px;background:linear-gradient(180deg,#f8f6f2 0%,#ebe7e0 100%);overflow:hidden"><div id="fpLoad3d" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:13px;color:#5b6675">3D 화면을 불러오는 중…</div></div>
@@ -3332,6 +3333,7 @@ input[type=checkbox]:not([style*="width"]),input[type=radio]:not([style*="width"
         <button onclick="fp2Zoom(0.85)" style="padding:4px 12px;border:1px solid #cbd5e1;background:#f8fafc;color:#334155;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer">＋</button>
         <button onclick="fp2Zoom(1.18)" style="padding:4px 12px;border:1px solid #cbd5e1;background:#f8fafc;color:#334155;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer">－</button>
         <span style="flex:1"></span>
+        <select class="fp-floor-sel" onchange="fpFloorSet(this.value)" title="바닥 타일 색 — 화면 3D와 저장 그림 모두" style="padding:3px 6px;border:1px solid #cbd5e1;background:#f8fafc;color:#334155;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer"></select>
         <button onclick="fp2Png()" style="padding:4px 12px;border:1px solid #cbd5e1;background:#f8fafc;color:#334155;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer">🖼 3D 이미지 저장</button>
       </div>
       <div id="fp2View" style="width:100%;position:relative;touch-action:none;cursor:grab;border-radius:8px;background:linear-gradient(180deg,#f8f6f2 0%,#ebe7e0 100%);overflow:hidden"><div id="fp2Load3d" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:13px;color:#5b6675">3D 화면을 불러오는 중…</div></div>
@@ -16084,6 +16086,20 @@ var FP_PHOTO={amb:0.75,hemi:0.9,sun:1.25,sunPos:[-0.55,1,0.3],shadow:0.45,line:0
    · MeshLambert → MeshStandard(흰 칠 판 roughness .42 · 무늬 판 .7 · 은색 봉 금속 · 반투명 아크릴·유리 매끈) + 매장 조명 반사 환경맵(R3.lk.env, 천장 조명 판 있는 방을 PMREM으로)
    · 테두리 선은 옅게(그림 같은 검은 윤곽 대신 모서리 느낌) · 공간 밖 복도 바닥·바닥 반사(R3.env)는 숨김(저장본처럼 흰 바탕)
    두 3D 집기 탭의 render3d가 그리기 직전 부른다. 이게 걸린 화면(R3.lk)은 fpPhotoShot이 빛·선·색을 다시 바꾸지 않고 그대로 찍는다 → 화면 = 저장본 */
+/* 바닥 타일 색 고르기(2026-12-11 영업2팀 "바닥 타일 컬러 여러개 고를수 있게") — 집기1·2 툴바 select.fp-floor-sel, 이 PC에 기억(localStorage fpFloorKey).
+   c = 대리석 무늬에 곱하는 색(fpLook이 바닥에 넣음, 예전 FP_LOOK.floor) · g = 600 줄눈 색(그대로, 검정 섞지 않음). 화면·저장 그림 같이 바뀐다 */
+var FP_FLOORS=[
+  {k:"stone",n:"바닥: 밝은 회색(기본)",c:0xdcdcda,g:0x6e6c66},
+  {k:"white",n:"바닥: 화이트 대리석",c:0xf6f5f2,g:0x8e8b84},
+  {k:"beige",n:"바닥: 베이지 대리석",c:0xe8d8be,g:0x85765f},
+  {k:"warm",n:"바닥: 웜 그레이",c:0xc8bfb3,g:0x6a635b},
+  {k:"gray",n:"바닥: 그레이",c:0xa5a6a8,g:0x57585c},
+  {k:"dark",n:"바닥: 다크 그레이",c:0x6a6b6e,g:0x3a3b3e},
+  {k:"black",n:"바닥: 블랙",c:0x38383a,g:0x88888a}];
+function fpFloorCur(){var k=null;try{k=localStorage.getItem("fpFloorKey");}catch(e){}for(var i=0;i<FP_FLOORS.length;i++)if(FP_FLOORS[i].k===k)return FP_FLOORS[i];return FP_FLOORS[0];}
+function fpFloorFill(){var cur=fpFloorCur().k;document.querySelectorAll("select.fp-floor-sel").forEach(function(sl){if(!sl.options.length)sl.innerHTML=FP_FLOORS.map(function(f){return '<option value="'+f.k+'">'+f.n+'</option>';}).join("");sl.value=cur;});}
+window.fpFloorSet=function(k){try{localStorage.setItem("fpFloorKey",k);}catch(e){}fpFloorFill();[window.fpRedraw3d,window.fp2Redraw3d].forEach(function(f){if(f)try{f();}catch(e){}});};
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",fpFloorFill);else fpFloorFill();
 var FP_LOOK={amb:0.25,hemi:0.26,sun:0.85,edge:0.6,env:0.15,glassEnv:0.7,filter:"brightness(1.03) contrast(1.06)",floor:0xdcdcda,shadow:0.12};   /* 2026-12-08 영업2팀 "팝업 공간 바닥을 더 밝게 · 그림자 없애기/살짝" — floor 예전 #bdbdbb, shadow = 바닥 그림자 진하기(0 = 그림자·구석 그늘 없음, 예전 .45) */   /* 2026-12-08 영업2팀 "너무 밝아서 형태가 안 보입니다" — 빛·반사를 낮추고 선을 진하게(처음 값 amb .32·hemi .3·sun .8·env .22·유리 1·선 .32·밝기 1.08) */   /* 빛은 곱하기가 아니라 이 값으로(환경맵이 빛을 더해 예전 사진 모드 배율이면 하얗게 날아감) */
 function _fpLookRoom(T){
   var s=new T.Scene(),bx=new T.Mesh(new T.BoxGeometry(12,6,12),new T.MeshBasicMaterial({color:0xefebe4,side:T.BackSide}));bx.position.y=2.4;s.add(bx);
@@ -16111,12 +16127,13 @@ window.fpLook=function(R3){
     if(!n.visible)return;
     var m=n.material;if(!m||Array.isArray(m)&&!m.length)return;
     if(n.isLine||n.isLineSegments||n.isLineLoop){
+      if(n.userData&&n.userData.grout===1&&m.color){m.userData.lk=1;m.color.setHex(fpFloorCur().g);m.transparent=true;m.opacity=L.edge;m.depthWrite=false;return;}   /* 줄눈 = 고른 바닥 색의 줄눈 색(사진 바닥 줄눈 grout=2는 예전대로) */
       if(m.userData&&!m.userData.lk){m.userData.lk=1;if(m.color)m.color.lerp(to,P.line);m.transparent=true;m.opacity=L.edge;m.depthWrite=false;}
       return;
     }
     if(!n.isMesh)return;
     if(m.isShadowMaterial){m.opacity=L.shadow;return;}
-    if(m.isMeshPhongMaterial&&m.map){if(m.color.getHex()!==L.floor)m.color.setHex(L.floor);n.receiveShadow=false;}   /* 바닥은 그림자를 받지 않고 그 위 그림자 판(ShadowMaterial)이 L.shadow 진하기로만 */   /* 매장 바닥 = 실제 팝업 사진처럼 무채색 밝은 회색 돌(#b6b6b4 안팎), 예전 베이지 대리석 #b0aea9 */
+    if(m.isMeshPhongMaterial&&m.map){var fc=fpFloorCur().c;if(m.color.getHex()!==fc)m.color.setHex(fc);n.receiveShadow=false;}   /* 바닥은 그림자를 받지 않고 그 위 그림자 판(ShadowMaterial)이 L.shadow 진하기로만 */   /* 매장 바닥 = 실제 팝업 사진처럼 무채색 밝은 회색 돌(#b6b6b4 안팎), 예전 베이지 대리석 #b0aea9 */
     if(m.userData&&m.userData.glb&&env&&m.envMap!==env){m.envMap=env;m.envMapIntensity=m.userData.mirror?1.4:L.env;m.needsUpdate=true;}   /* 블렌더 모델 재질도 매장 빛 지도 반사 */
     var arr=[].concat(m),ch=false;
     arr=arr.map(function(a){
@@ -16259,8 +16276,29 @@ window.fpScreenShot=function(o){
   var R3=o.R3,hid=[],c=null;if(!R3||!R3.scene)return null;
   R3.scene.traverse(function(n){if(n.userData&&n.userData.selBox&&n.visible){n.visible=false;hid.push(n);}});
   R3.cropMask=1;
+  /* 줄눈 굵기 화면과 같게(2026-12-11 영업2팀 "바닥 타일 맞나요?") — 줄눈은 1픽셀 선이라 가로 3840으로 크게 찍으면 화면보다 3~4배 가늘어 거의 안 보였다.
+     찍는 동안만 줄눈 자리에 화면 1픽셀 폭(카메라 거리로 잰 m)의 얇은 띠를 깔아, 크게 찍어도 화면에서 보던 굵기·진하기가 나온다 */
+  var gAdd=[];
+  try{var T=window.THREE,cam=R3.cam||R3.camera,el=R3.ren&&R3.ren.domElement;
+    if(T&&cam&&el&&el.clientHeight){
+      R3.scene.updateMatrixWorld(true);
+      R3.scene.traverse(function(n){
+        if(!(n.userData&&n.userData.grout&&n.visible&&n.geometry&&n.geometry.attributes.position))return;
+        var cp=new T.Vector3();cam.getWorldPosition(cp);var ctr=new T.Vector3();n.getWorldPosition(ctr);
+        var px=2*cp.distanceTo(ctr)*Math.tan((cam.fov||45)*Math.PI/360)/el.clientHeight,hw=px*0.6;
+        var a=n.geometry.attributes.position,v=[],i;
+        for(i=0;i+1<a.count;i+=2){
+          var x1=a.getX(i),z1=a.getZ(i),x2=a.getX(i+1),z2=a.getZ(i+1),dx=x2-x1,dz=z2-z1,L=Math.sqrt(dx*dx+dz*dz)||1,nx=-dz/L*hw,nz=dx/L*hw,y=a.getY(i)+0.0004;
+          v.push(x1+nx,y,z1+nz, x1-nx,y,z1-nz, x2+nx,y,z2+nz, x2+nx,y,z2+nz, x1-nx,y,z1-nz, x2-nx,y,z2-nz);
+        }
+        var g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(v,3));
+        var m=new T.Mesh(g,new T.MeshBasicMaterial({color:n.material.color,side:T.DoubleSide,transparent:!!n.material.transparent,opacity:n.material.opacity,depthWrite:false}));
+        m.matrixAutoUpdate=false;m.matrix.copy(n.matrixWorld);m.matrixWorld.copy(n.matrixWorld);m.renderOrder=n.renderOrder;
+        R3.scene.add(m);gAdd.push(m);
+      });
+    }}catch(e){console.warn("줄눈 띠 실패",e);}
   try{c=o.shot();}catch(e){console.warn("3D 그림 실패",e);c=null;}
-  finally{R3.cropMask=0;hid.forEach(function(n){n.visible=true;});try{o.redraw&&o.redraw();}catch(e){}}
+  finally{R3.cropMask=0;hid.forEach(function(n){n.visible=true;});gAdd.forEach(function(m){R3.scene.remove(m);m.geometry.dispose();m.material.dispose();});try{o.redraw&&o.redraw();}catch(e){}}
   return c;
 };
 window.fpPhotoShot=function(o){
@@ -41159,7 +41197,7 @@ function rebuild3d(){
     var pts=[];
     for(i=0.6;i<w-1e-6;i+=0.6){pts.push(new THREE.Vector3(i-w/2,0,-d/2),new THREE.Vector3(i-w/2,0,d/2));}
     for(i=0.6;i<d-1e-6;i+=0.6){pts.push(new THREE.Vector3(-w/2,0,i-d/2),new THREE.Vector3(w/2,0,i-d/2));}
-    root.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:phF?0xb4b2a9:0xc9c4ba})));   /* 600 타일 줄눈 */
+    var grL=new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:phF?0xb4b2a9:0xc9c4ba}));grL.userData.grout=phF?2:1;root.add(grL);   /* 600 타일 줄눈 — 저장 그림에서는 fpScreenShot이 화면 굵기로 넓힌다 */
     var bd=[new THREE.Vector3(-w/2,0.005,-d/2),new THREE.Vector3(w/2,0.005,-d/2),new THREE.Vector3(w/2,0.005,d/2),new THREE.Vector3(-w/2,0.005,d/2)];
     root.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(bd),new THREE.LineBasicMaterial({color:0x8f8b82})));
     /* 그림자 받는 바닥(투명, 그림자만 보임) */
@@ -41198,6 +41236,7 @@ function rebuild3d(){
   });
 }
 window.fpView=function(t,p){T3.th=t;T3.ph=p;render3d();};
+window.fpRedraw3d=function(){if(T3.ready)render3d();};
 window.fpZoom=function(f){T3.rad=clampR(T3.rad*f);render3d();};
 window.fpTilt=function(d){T3.ph=Math.max(0.12,Math.min(1.55,T3.ph+d*Math.PI/180));render3d();};   /* 시선 10°씩(2026-12-09 영업2팀, 같은 날 위아래 반대로 — ▲ = d+10 정면 쪽, ▼ = 위에서 내려다보게) — 범위는 끌기와 같게 */
 window.fpTurn=function(d){T3.th+=d*Math.PI/180;render3d();};   /* 좌우 10°씩(2026-12-09 영업2팀) — ◀는 마우스를 왼쪽으로 끈 것과 같은 쪽 */
@@ -43630,7 +43669,7 @@ function rebuild3d(){
     var pts=[];
     for(i=0.6;i<w-1e-6;i+=0.6){pts.push(new THREE.Vector3(i-w/2,0,-d/2),new THREE.Vector3(i-w/2,0,d/2));}
     for(i=0.6;i<d-1e-6;i+=0.6){pts.push(new THREE.Vector3(-w/2,0,i-d/2),new THREE.Vector3(w/2,0,i-d/2));}
-    root.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:phF?0xb4b2a9:0xc9c4ba})));   /* 600 타일 줄눈 */
+    var grL=new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:phF?0xb4b2a9:0xc9c4ba}));grL.userData.grout=phF?2:1;root.add(grL);   /* 600 타일 줄눈 — 저장 그림에서는 fpScreenShot이 화면 굵기로 넓힌다 */
     var bd=[new THREE.Vector3(-w/2,0.005,-d/2),new THREE.Vector3(w/2,0.005,-d/2),new THREE.Vector3(w/2,0.005,d/2),new THREE.Vector3(-w/2,0.005,d/2)];
     root.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(bd),new THREE.LineBasicMaterial({color:0x8f8b82})));
     /* 그림자 받는 바닥(투명, 그림자만 보임) */
@@ -43669,6 +43708,7 @@ function rebuild3d(){
   });
 }
 window.fp2View=function(t,p){T3.th=t;T3.ph=p;render3d();};
+window.fp2Redraw3d=function(){if(T3.ready)render3d();};
 window.fp2Zoom=function(f){T3.rad=clampR(T3.rad*f);render3d();};
 window.fp2Tilt=function(d){T3.ph=Math.max(0.12,Math.min(1.55,T3.ph+d*Math.PI/180));render3d();};   /* 시선 10°씩(2026-12-09 영업2팀, 같은 날 위아래 반대로 — ▲ = d+10 정면 쪽, ▼ = 위에서 내려다보게) — 범위는 끌기와 같게 */
 window.fp2Turn=function(d){T3.th+=d*Math.PI/180;render3d();};   /* 좌우 10°씩(2026-12-09 영업2팀) — ◀는 마우스를 왼쪽으로 끈 것과 같은 쪽 */
