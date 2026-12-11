@@ -9777,8 +9777,10 @@ function _epHistHtml(){
   ids.forEach(function(id){
     var H=epHist[id]||{},op=!!_epHistSel[id],res=T&&T.id===id?(T.ok?'<span style="color:#047857">✅ 보냄</span>':'<span style="color:#b91c1c">❌ 실패</span>'):((H.slips||[]).some(function(s){return _epSentOf(s.key);})?'<span style="color:#047857">✅ 보냄</span>':'<span style="color:#5b6675">요청함</span>');
     h+='<div style="margin-top:6px;border:1px solid #e2e8f0;border-radius:8px;background:#fff">'
-      +'<div onclick="epHistToggle(\''+E(id)+'\')" style="cursor:pointer;padding:6px 10px;font-size:12.5px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><b>'+(op?'▴':'▾')+' '+E(_saipFmtAt(H.at))+'</b> · '+E(H.by||"")+' · '+res+' · <b>'+E(H.lines||0)+'줄 '+E(H.qty||0)+'개</b> <span style="color:#5b6675">('+E(H.stores||"")+')</span>'
-      +((H.slips||[]).length?' <span style="color:#5b6675">세매 '+E((H.slips||[]).map(function(s){return s.lab;}).join(", "))+'</span>':'')+'</div>';
+      +'<div onclick="epHistToggle(\''+E(id)+'\')" style="cursor:pointer;padding:6px 10px;font-size:12.5px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><b>'+(op?'▴':'▾')+' '+E(_saipFmtAt(H.at))+'</b> · '+E(H.by||"")+' · '+res+' · <b>총 '+E(H.qty||0)+'개</b> <span style="color:#5b6675">('+E((function(){var m={},o=[];(H.slips||[]).forEach(function(s){var k=s.whNm||s.wh||"";if(!(k in m)){m[k]=0;o.push(k);}(s.lines||[]).forEach(function(x){m[k]+=+x.qty||0;});});(H.extra||[]).forEach(function(r){var k=r.store||"";if(!(k in m)){m[k]=0;o.push(k);}m[k]+=+r.qty||0;});return o.length?o.map(function(k){return k.replace(/^롯데백화점\s*|^현대백화점\s*/,"")+' '+m[k]+'개';}).join(', '):String(H.stores||"").replace(/\s*\d+줄/g,"");})())+')</span>'
+      +((H.slips||[]).length?' <span style="color:#5b6675" title="세매 [매장 판매 › 발주]의 발주 번호와 매장이 올린 시각 — 이 메일에 들어간 매장 발주">세매 발주 '+E((H.slips||[]).map(function(s){return s.lab;}).join(", "))+'</span>':'')+'</div>'
+      +(op?'':(function(){var a=[];(H.slips||[]).forEach(function(s){(s.lines||[]).forEach(function(x){a.push([s.whNm||s.wh||"",_epItemName(x),x.qty]);});});(H.extra||[]).forEach(function(r){a.push([r.store||"",r.name||r.code,r.qty]);});
+        return a.length?'<div onclick="epHistToggle(\''+E(id)+'\')" style="cursor:pointer;padding:0 10px 6px;font-size:12px;color:#334155">'+a.slice(0,8).map(function(x){return E(_ccHistNm(x[1]))+' <b>'+E(x[2])+'</b>';}).join(' · ')+(a.length>8?' <span style="color:#5b6675">외 '+(a.length-8)+'종</span>':'')+'</div>':'';})());
     if(op){
       h+='<div style="padding:0 10px 8px;overflow:auto"><table style="border-collapse:collapse;font-size:12px;width:100%"><tr style="color:#5b6675;background:#f8fafc"><td style="padding:3px 6px">세매 발주</td><td style="padding:3px 6px">매장</td><td style="padding:3px 6px">품목코드</td><td style="padding:3px 6px">품목명</td><td style="padding:3px 6px;text-align:right">수량</td><td style="padding:3px 6px;text-align:right">주희물류 '+E(_ecHq())+'(지금)</td><td style="padding:3px 6px;text-align:right">매장 창고(지금)</td></tr>';
       (H.slips||[]).forEach(function(s){
@@ -32134,6 +32136,40 @@ function ccManualGo(){
   if(_ccManualRecord(d))alert(md+" 수기 발주로 기록했습니다.\n\n물류 회신이 오면 ⑤에서 ✅ 승인을 눌러 주세요.");
 }
 var CC_EC_HOLD=true;   /* ⑦ 이카운트 판매등록 보류(2026-11-12 영업2팀) — 자동화 PC saip-watch CC_CHAIN.ecOff와 같이 바꾼다 */
+/* 📜 코스트코 보낸 내역(2026-12-11 영업2팀 "코스트코 자동발주도 도매발주처럼 보낸 내역 확인 · 줄 수는 의미없고 상품과 수량") —
+   ws/ccOrderLog 날짜별(최근 20일). items = 발주 때 도매발주서 줄(costco-order가 남김), 11/25~12/10은 세매 코코 온라인 파일에서 채움(itemsSrc '세매') */
+var _ccHistOpen=false,_ccHistSel={};
+function ccHistToggle(d){if(d)_ccHistSel[d]=!_ccHistSel[d];else _ccHistOpen=!_ccHistOpen;ccAutoRender();}
+function _ccHistNm(n){return String(n||"").replace(/^\s*\[[^\]]*\]\s*/,"").replace(/^\d{2}(SS|FW)\s+/,"").trim();}
+function _ccHistItems(L){
+  var m={},o=[];(L.items||[]).forEach(function(x){var k=x.colorCode||x.prodName;if(!m[k]){m[k]={nm:_ccHistNm(x.prodName),code:x.colorCode||"",qty:0,amt:0};o.push(m[k]);}m[k].qty+=+x.qty||0;m[k].amt+=+x.amt||0;});
+  return o.sort(function(a,b){return b.qty-a.qty||a.nm.localeCompare(b.nm);});
+}
+function _ccHistHtml(){
+  var E=_escX,O=ccOrderLog||{},ds=Object.keys(O).filter(function(d){return O[d]&&+O[d].orders>0;}).sort().reverse().slice(0,20);
+  var h='<div style="margin-top:10px;border-top:1px dashed #cbd5e1;padding-top:8px"><a href="javascript:void(0)" onclick="ccHistToggle()" style="color:#1b6e82;font-weight:800;font-size:13px">📜 보낸 내역 '+ds.length+'건 '+(_ccHistOpen?'▴':'▾')+'</a>';
+  if(!_ccHistOpen||!ds.length)return h+'</div>';
+  ds.forEach(function(d){
+    var L=O[d],it=_ccHistItems(L),op=!!_ccHistSel[d],dt=new Date(d+"T00:00:00"),q=it.length?it.reduce(function(s,x){return s+x.qty;},0):(+L.qty||0);
+    var st=L.manual?'<span style="color:#047857">🖐 수기</span>':L.state==="sent"?'<span style="color:#047857">✅ 보냄</span>':'<span style="color:#b45309">아직 안 보냄</span>';
+    var tm=(L.accounts||[]).map(function(a){return _ccTeamNm(a.who)+' '+(a.orders||0)+'건';}).join(' · ');
+    var sum=it.slice(0,op?0:6).map(function(x){return E(x.nm)+' <b>'+x.qty+'</b>';}).join(' · ')+(!op&&it.length>6?' <span style="color:#5b6675">외 '+(it.length-6)+'종</span>':'');
+    h+='<div style="margin-top:6px;border:1px solid #e2e8f0;border-radius:8px;background:#fff">'
+      +'<div onclick="ccHistToggle(\''+d+'\')" style="cursor:pointer;padding:6px 10px;font-size:12.5px"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><b>'+(op?'▴':'▾')+' '+(dt.getMonth()+1)+'/'+dt.getDate()+'('+"일월화수목금토".charAt(dt.getDay())+')</b> · '+E(_saipFmtAt(L.sentAt||L.at))+' · '+E(L.sentBy||L.by||"")+' · '+st+' · <b>총 '+q+'개</b>'+(L.amt?' · '+Number(L.amt).toLocaleString()+'원':'')+' <span style="color:#5b6675">('+E(tm||((L.orders||0)+'건'))+')</span></div>'
+      +(sum?'<div style="margin-top:3px;color:#334155">'+sum+'</div>':'')+'</div>';
+    if(op){
+      if(!it.length)h+='<div style="padding:0 10px 8px;font-size:12px;color:#5b6675">이 날은 상품 기록이 없습니다(11/25 전 발주) — 주문번호 '+E((L.orderNos||[]).join(", "))+'</div>';
+      else{
+        h+='<div style="padding:0 10px 8px;overflow:auto">'+(L.itemsSrc==="세매"?'<div style="font-size:11.5px;color:#5b6675;margin-bottom:3px">세매에 등록한 코코 온라인 기준(출고된 상품)</div>':'')
+          +'<table style="border-collapse:collapse;font-size:12px;width:100%"><tr style="color:#5b6675;background:#f8fafc"><td style="padding:3px 6px">상품</td><td style="padding:3px 6px">품번</td><td style="padding:3px 6px;text-align:right">수량</td><td style="padding:3px 6px;text-align:right">금액</td></tr>';
+        it.forEach(function(x){h+='<tr style="border-top:1px dashed #e2e8f0"><td style="padding:2px 6px">'+E(x.nm)+'</td><td style="padding:2px 6px;font-family:monospace">'+E(x.code)+'</td><td style="padding:2px 6px;text-align:right;font-weight:700">'+x.qty+'</td><td style="padding:2px 6px;text-align:right">'+(x.amt?Number(x.amt).toLocaleString():'')+'</td></tr>';});
+        h+='<tr style="border-top:1px solid #cbd5e1;font-weight:700"><td style="padding:3px 6px">합계 '+it.length+'종</td><td></td><td style="padding:3px 6px;text-align:right">'+q+'</td><td style="padding:3px 6px;text-align:right">'+(it.some(function(x){return x.amt;})?it.reduce(function(s,x){return s+x.amt;},0).toLocaleString():'')+'</td></tr></table></div>';
+      }
+    }
+    h+='</div>';
+  });
+  return h+'</div>';
+}
 function ccAutoRender(){
   var box=document.getElementById("ccAutoStatus");if(!box)return;
   var h="",R=(saipReq||{}).co,S=ccOrderStatus,L=(ccOrderLog||{})[_ccToday()];
@@ -32346,6 +32382,7 @@ function ccAutoRender(){
   /* 평일 8:30 자동 발주(2026-10-06 영업2팀 8:40 → 10-08 8:30 — 자동화 PC saip-watch ccAutoOrder, 로그인이 풀려 있으면 로그인 창·슬랙 요청 뒤 기다림). 메일은 초안까지라 보내기는 사람이 */
   /* 2026-10-12 영업2팀: 8:30 자동 발주를 끄고 버튼으로만 — 누르기 전에 [🔢 건수 확인]으로 건수를 본다 */
   /* 단계 안내 한 줄은 뺐다(2026-12-04 영업2팀 "지워 주세요" — 제목 줄 단계 칩과 같은 내용) */
+  h+=_ccHistHtml();   /* 📜 보낸 내역(2026-12-11) */
   box.innerHTML=h;
   _apCopy("ccAutoStatus","auto2CcStatus");   /* ⚡ AUTO 탭(2026-11-17) */
   _ccProgTick();
