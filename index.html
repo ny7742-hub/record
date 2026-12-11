@@ -13633,6 +13633,47 @@ function _a2rSaip(k,dv,pct){   /* pct = 날짜별 % 계산용(_a2rDayPct) — �
   if(dv)return {inner:inner,need:need,lab:lab,L:L,act:act,it:it,canReg:canReg};
   return _a2rCard(k,false,inner,btns);
 }
+/* 코스트코 반품 불량 NH→BAD 창고이동(2026-12-11 영업2팀 "불량은 BAD로") — 반품은 세매 → 세매가 이카운트로 송신(창고 NH)하므로,
+   그 날 이카운트 반품이 확인되면 불량 줄만 이카운트 창고이동(NH→BAD)으로 옮긴다. 불량 = 반품리스트 물류답변 TRUE(r.bad) · 세매 등록 기록 retWsLog/cr[key].b.
+   자동: 조건이 되면 AUTO 탭을 연 화면이 한 번 요청(ws/a2rEcLog/crbad/{날짜}.req) → 자동화 PC ecount-move.mjs(kind a2r, k crbad, 저장 직전 창고이동조회 중복 검사) → 끝나면 같은 자리에 {at,id,n,qty} */
+var A2R_BAD_FROM="NH",A2R_BAD_TO="BAD",_a2rCrBadFired={};
+function _a2rWhNm(c){var w=(typeof EC_WHS!=="undefined"?EC_WHS:[]).filter(function(x){return x[0]===c;})[0];return w?w[1]:c;}
+function _a2rCrBadList(day){
+  var WL=_a2rWsLogOf("cr"),out=[],seen={};
+  Object.keys(WL).forEach(function(key){var L=WL[key];if(L&&L.d===day&&L.b&&L.c){seen[key]=1;out.push({key:key,code:String(L.c).toUpperCase(),qty:Math.abs(+L.q||0)||1,name:""});}});
+  try{_a2rWsRows("cr",day).forEach(function(x){if(x.bad&&x.code&&!seen[x.key]){seen[x.key]=1;out.push({key:x.key,code:x.code,qty:x.qty,name:x.prod||""});}});}catch(e){}
+  return out;
+}
+function _a2rCrBadItems(L){var by={};L.forEach(function(x){var o=by[x.code]||(by[x.code]={code:x.code,name:x.name||x.code,qty:0});o.qty+=x.qty;if(!o.name||o.name===o.code)o.name=x.name||o.name;});return Object.keys(by).map(function(c){return by[c];});}
+function _a2rCrBadRow(day,md,X,noneDay){
+  if(!day)return "";
+  var L=_a2rCrBadList(day),q=L.reduce(function(a,x){return a+x.qty;},0),Lg=((a2rEcLog||{}).crbad||{})[day],RL=_a2rReqLine("em","crbad",day),st="",tx="";
+  var path=_a2rWhNm(A2R_BAD_FROM)+'('+A2R_BAD_FROM+') → '+_a2rWhNm(A2R_BAD_TO)+'('+A2R_BAD_TO+')';
+  if(Lg&&Lg.id){st="ok";tx=md+' 불량 '+(Lg.found?'— 이카운트에 이미 옮겨져 있음':_a2rF(Lg.qty||q)+'개 '+path+' 완료')+' <span style="color:#5b6675">· '+_escX(_saipFmtAt(Lg.at))+'</span>';}
+  else if(noneDay||!L.length){st="skip";tx=md+' 불량 반품 없음 — 옮길 것 없음';}
+  else if(RL){st=RL.st;tx=RL.txt+(RL.st==="bad"?'<div style="margin-top:5px"><button class="a2-btn" onclick="a2rCrBadGo(\''+day+'\')">🔁 다시 — 불량 '+_a2rF(q)+'개 창고이동</button></div>':'');}
+  else if(X.ec.st!=="ok"){tx=md+' 불량 '+_a2rF(q)+'개 — 이카운트에 반품이 들어온 것이 확인되면 '+path+'로 저절로 옮깁니다 <span style="color:#5b6675">· 지금 이카운트: '+_escX(X.ec.txt)+'</span>';}
+  else if(Lg&&Lg.req){st="warn";tx=md+' 불량 '+_a2rF(q)+'개 창고이동을 요청했는데('+_escX(_saipFmtAt(Lg.req))+') 결과가 없습니다'+(ecMoveStatus&&ecMoveStatus.id===Lg.reqId&&ecMoveStatus.msg?' — '+_escX(ecMoveStatus.msg):'')
+    +'<div style="margin-top:5px"><button class="a2-btn" onclick="a2rCrBadGo(\''+day+'\')">🔁 다시 — 불량 '+_a2rF(q)+'개 창고이동</button></div>';}
+  else{st="run";tx=md+' 불량 '+_a2rF(q)+'개 '+path+' — 자동으로 요청합니다';
+    if(!_a2rCrBadFired[day]&&!_saipReqActive((saipReq||{}).em)&&_saipWatchOk()){_a2rCrBadFired[day]=1;setTimeout(function(){a2rCrBadGo(day,true);},800);}}
+  return _a2rRow("⑤","불량 창고이동 NH→BAD ("+md+")",st,tx+(L.length?'<div style="font-size:12px;color:#5b6675">'+_a2rCrBadItems(L).map(function(i){return _escX(String(i.name||i.code).replace(/^\s*\[화이트샌즈\]\s*/,"").slice(0,30))+' '+_escX(i.code)+' '+i.qty+'개';}).join(' · ')+'</div>':''));
+}
+function a2rCrBadGo(day,auto){
+  var L=_a2rCrBadList(day);if(!L.length){if(!auto)alert(day+" 불량 반품 줄이 없습니다.");return;}
+  var cur=(saipReq||{}).em;
+  if(_saipReqActive(cur)){if(!auto)alert("이카운트 창고이동 넣기가 이미 "+(cur.state==="처리중"?"진행 중":"요청돼 있습니다")+" ("+(cur.by||"?")+").");return;}
+  var Lg=((a2rEcLog||{}).crbad||{})[day];if(Lg&&Lg.id){if(!auto)alert("이미 옮겼습니다.");return;}
+  if(auto&&Lg&&Lg.req)return;
+  var items=_a2rCrBadItems(L),q=items.reduce(function(a,i){return a+i.qty;},0);
+  if(!auto&&!confirm(_a2rMd(day)+" 코스트코 반품 불량 "+items.length+"품목 "+q+"개를 이카운트 창고이동 "+_a2rWhNm(A2R_BAD_FROM)+" → "+_a2rWhNm(A2R_BAD_TO)+"으로 넣습니다.\n(저장 직전 이카운트에 같은 이동이 있으면 뺍니다)"))return;
+  var id="em"+Date.now().toString(36)+"cb",by=_saipMe(),at=new Date().toISOString();
+  var slips=[{key:"crbad_"+day+"_b1",date:day,oid:"",sn:"코스트코 반품 불량",from:A2R_BAD_FROM,to:A2R_BAD_TO,fromName:_a2rWhNm(A2R_BAD_FROM),toName:_a2rWhNm(A2R_BAD_TO),lab:"",memo:"코스트코 반품 불량(자비스 AUTO)",items:items}];
+  try{fbDB.ref("ws/ecMoveJob/"+id).set({id:id,by:by,at:at,kind:"a2r",k:"crbad",date:day,chk:true,slips:slips});
+    fbDB.ref("ws/a2rEcLog/crbad/"+day).set({req:at,reqId:id,by:by});}catch(e){if(!auto)alert("전표를 팀 공유에 올리지 못했습니다: "+e.message);return;}
+  _saipReqSet("em",{id:id,by:by,at:at,state:"요청",mode:"save",n:1,a2r:"crbad",date:day});
+  a2rRender();
+}
 var A2R_EC_CHECKONLY={cr:1,hr:1,dr:1};   /* 백화점몰 반품도 확인만(2026-12-07 영업2팀 "이카운트는 등록여부만 확인" — ⑤ 등록 단추 뺌) */
 /* 홈쇼핑 반품 이카운트 등록 보류(2026-11-23 영업2팀 "보류 해주세요") — 등록 단추를 빼고 확인만. 다시 하려면 hr를 두 곳에서 지운다 */
 var A2R_EC_HOLD={hr:1};
@@ -13842,7 +13883,8 @@ function _a2rRet(k){
       +_a2rRow("②","미리보기 · 코드·공급가 확인(저장 안 함)",w2,b2)
       +_a2rRow("③","세매 반품 등록 ("+md+")",w3,c3)
       +(noPm?'':_a2rRow("④","저장 — 선택"+(k==="hr"||k==="cr"?" (불량은 NH→BAD 이동까지)":""),w4,c4))
-      +_a2rRow(noPm?"④":"⑤","이카운트 — 등록 여부 확인만 ("+md+")",w5,c5);
+      +_a2rRow(noPm?"④":"⑤","이카운트 — 등록 여부 확인만 ("+md+")",w5,c5)
+      +(k==="cr"?_a2rCrBadRow(dsel,md,X,noneDay):"");
   }
   return _a2rCard(k,true,inner,btns);
 }
