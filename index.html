@@ -3402,11 +3402,11 @@ input[type=checkbox]:not([style*="width"]),input[type=radio]:not([style*="width"
         <label>총매출(원)</label>
         <div style="display:flex;gap:6px">
           <input id="lrSales" type="text" inputmode="numeric" oninput="fmtTargetInput(this);lrSave()" style="flex:1">
-          <button class="bs" onclick="lrAutoFillSales()" title="매장별 일별매출·판매일보에서 다시 가져오기" style="padding:0 12px">🔄</button>
+          <button class="bs" onclick="lrAutoFillSales()" title="매장별 일별매출에서 매출·수량 다시 가져오기" style="padding:0 12px">🔄</button>
         </div>
       </div>
-      <div class="fg"><label id="lrQtyLabel">총판매수량(개) — 판매일보 기준, 증정(0원) 제외</label><input id="lrQty" type="text" inputmode="numeric" oninput="fmtTargetInput(this);lrSave();lrRenderSummary()"></div>
-      <div class="fg" id="lrRateWrap"><label>로스 공제율</label><select id="lrRate" onchange="lrSave();lrRenderSummary()"><option value="auto">자동 — 할인판매 1% · 균일가판매 1.5%(판매일보 할인율 31% 이상)</option><option value="1.5">판매수량의 1.5%</option><option value="1">판매수량의 1%</option></select></div>
+      <div class="fg"><label id="lrQtyLabel">총판매수량(개) — 매장별 일별매출 기준</label><input id="lrQty" type="text" inputmode="numeric" oninput="fmtTargetInput(this);lrSave();lrRenderSummary()"></div>
+      <div class="fg" id="lrRateWrap"><label>로스 공제율</label><select id="lrRate" onchange="lrSave();lrRenderSummary()"><option value="auto">자동 — 할인율 자료가 있을 때만(지금은 없음, 1%·1.5%를 고르세요)</option><option value="1.5">판매수량의 1.5%</option><option value="1">판매수량의 1%</option></select></div>
       <div class="fg"><label>운영일수</label><input id="lrDays" type="text" disabled style="background:#f3f4f6"></div>
     </div>
     <div id="lrSalesMsg" style="font-size:11px;margin-top:6px"></div>
@@ -18286,7 +18286,7 @@ function _lrPaintKind(){
   var h=document.getElementById("lrKindHint");if(h)h.textContent=own?"로스 공제 없음 · 판매수량은 판매가 0원 제외":"로스 공제 · 상계처리";
   var rw=document.getElementById("lrRateWrap");if(rw)rw.style.display=own?"none":"";
   var pw=document.getElementById("lrPartnerWrap");if(pw)pw.style.display=own?"none":"";
-  var ql=document.getElementById("lrQtyLabel");if(ql)ql.textContent=own?"총판매수량(개) — 판매일보 기준, 판매가 0원 제외":"총판매수량(개) — 판매일보 기준, 증정(0원) 제외";
+  var ql=document.getElementById("lrQtyLabel");if(ql)ql.textContent="총판매수량(개) — 매장별 일별매출 기준";
 }
 function lrFillPopupSelect(){
   var sel=document.getElementById("lrPopupSel");if(!sel)return;
@@ -18389,6 +18389,7 @@ function _lrTagMap(){
 }
 function _lrSoldFromSS(store,start,end){
   var out={found:false,n0:0,n1:0,n15:0,gift:0,unk:0,amt:0,stores:{},est:0};
+  return out;   /* 2026-12-11 영업2팀 "PlayMD 안 쓴다 · 매출, 수량 자비스 매장별일별매출에서" — 판매일보(PlayMD) 자료는 읽지 않는다. 아래는 예전 코드 */
   if(typeof storeSalesDB==="undefined"||!store||!start||!end)return out;
   var d0=new Date(start+"T00:00:00"),d1=new Date(end+"T00:00:00");
   if(isNaN(d0)||isNaN(d1)||d0>d1)return out;
@@ -18457,7 +18458,7 @@ function _lrCoverKey(){return [(document.getElementById("lrStore").value||"").tr
 function _lrCoverText(cv){
   if(!cv||cv.key!==_lrCoverKey())return "";
   var p=cv.key.split("|"),per=p[1]+" ~ "+p[2];
-  if(cv.none)return "⛔ 운영기간("+per+") 동안 '"+p[0]+"' 판매데이터(판매일보)가 없습니다.\n판매수량을 셀 수 없습니다 — 총판매수량을 직접 넣어 주세요.";
+  if(cv.none)return "⛔ 운영기간("+per+") 동안 '"+p[0]+"' 판매수량이 매장별 일별매출에 없습니다.\n총판매수량을 직접 넣어 주세요.";
   if(cv.gap&&cv.gap.length)return "⚠ 운영기간("+per+") 중 판매데이터(판매일보)가 빠진 날이 있습니다 — "+cv.gap.join(" · ")+"\n판매수량이 적게 잡혔습니다 — 총판매수량을 확인해 직접 고쳐 주세요.";
   return "";
 }
@@ -18479,7 +18480,7 @@ function lrAutoFillSales(notify){
   var d0=new Date(start+"T00:00:00"),d1=new Date(end+"T00:00:00");
   if(isNaN(d0)||isNaN(d1)||d0>d1){if(msg)msg.textContent="";lrDB.cover=null;_lrPaintWarn();return;}
   var normTarget=_dsNormStoreName(store);
-  var sumEdi=0,sumEdiQ=0,found=false,ediDays={},hasDs=typeof dailySalesDB!=="undefined"&&dailySalesDB.data;
+  var sumEdi=0,sumEdiQ=0,sumPm=0,sumDeptQ=0,found=false,ediDays={},hasDs=typeof dailySalesDB!=="undefined"&&dailySalesDB.data;
   for(var d=new Date(d0);hasDs&&d<=d1;d.setDate(d.getDate()+1)){
     var mk=d.getFullYear()+"-"+(d.getMonth()+1<10?"0"+(d.getMonth()+1):(d.getMonth()+1));
     var day=d.getDate();
@@ -18492,40 +18493,21 @@ function lrAutoFillSales(notify){
         if(_e)ediDays[mk+"-"+String(day).padStart(2,"0")]=1;
         sumEdi+=_e;
         sumEdiQ+=Number(String(md[day][sn].ediQ||0).replace(/,/g,""))||0;
+        sumPm+=Number(String(md[day][sn].playmd||0).replace(/,/g,""))||0;     /* 11월부터 이카운트 칸 */
+        sumDeptQ+=Number(String(md[day][sn].deptQ||0).replace(/,/g,""))||0;
       }
     });
   }
-  /* 총매출은 일별매출(EDI), 판매수량은 판매일보(증정 제외) — 2026-10-07 영업2팀 */
-  var ss=_lrSoldFromSS(store,start,end),lines=[];
-  if(found)document.getElementById("lrSales").value=sumEdi.toLocaleString();
-  else if(ss.found)document.getElementById("lrSales").value=Math.round(ss.amt).toLocaleString();
-  if(ss.found){
-    document.getElementById("lrQty").value=ss.sold.toLocaleString();
-    lrDB.band={v:2,n0:ss.n0,n1:ss.n1,n15:ss.n15,gift:ss.gift,unk:ss.unk,est:ss.est,stores:Object.keys(ss.stores)};
-  }else{
-    lrDB.band=null;
-    /* 다른 팝업을 불러왔는데 판매데이터가 없으면 앞 매장 판매수량이 남지 않게 비운다(직접 친 값은 🔄·칸 이동 때는 그대로) */
-    if(notify)document.getElementById("lrQty").value="";
-  }
-  lines.push(found?"✔ 총매출: 매장별 일별매출 "+sumEdi.toLocaleString()+"원":ss.found?"✔ 총매출: 일별매출이 없어 판매일보 판매금액 "+Math.round(ss.amt).toLocaleString()+"원":"⚠ 총매출: 일별매출·판매일보에서 찾지 못했습니다 — 직접 입력하세요");
-  if(ss.found&&_lrOwn())lines.push("✔ 판매수량: 판매일보("+Object.keys(ss.stores).join(", ")+") "+ss.sold.toLocaleString()+"개 — 판매가 0원 "+ss.gift.toLocaleString()+"개 제외");
-  else if(ss.found)lines.push("✔ 판매수량: 판매일보("+Object.keys(ss.stores).join(", ")+") "+ss.sold.toLocaleString()+"개 — 증정(0원·할인 100%) "+ss.gift.toLocaleString()+"개 제외"
-    +" · 할인판매(할인 30% 이하) "+(ss.n0+ss.n1).toLocaleString()+"개 · 균일가판매(31% 이상) "+ss.n15.toLocaleString()+"개"
-    +(ss.unk?" · 할인율 모름 "+ss.unk.toLocaleString()+"개":"")+(ss.est?" (할인율 칸 없이 올린 예전 자료 "+ss.est.toLocaleString()+"개는 TAG가로 어림)":""));
-  else lines.push("⚠ 판매수량: 판매일보에서 '"+store+"' 매장의 해당 기간 자료를 찾지 못했습니다 — 직접 입력하고 공제율을 고르세요");
-  /* 판매일보가 기간 일부만 있으면(2026-10-22 영업2팀 — 동부산 5/1~9/30인데 9월 24일치만 있어 285개로 나왔다) 빠진 달을 알린다.
-     일별매출이 있으면 EDI 매출이 있던 날만 센다(9/25처럼 매출 없는 날은 판매일보에도 줄이 없다) */
-  var gap=[];
-  if(ss.found){
-    var per={};
-    for(var d=new Date(d0);d<=d1;d.setDate(d.getDate()+1)){
-      var ym=(d.getMonth()+1)+"월",k=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
-      if(found&&!ediDays[k]&&!(ss.days&&ss.days[k]))continue;
-      var p=per[ym]||(per[ym]={n:0,h:0});p.n++;if(ss.days&&ss.days[k])p.h++;
-    }
-    Object.keys(per).forEach(function(ym){if(per[ym].h<per[ym].n)gap.push(ym+" "+per[ym].h+"/"+per[ym].n+"일");});
-  }
-  lrDB.cover={key:_lrCoverKey(),none:!ss.found,gap:gap};
+  /* 매출·수량 = 매장별 일별매출(2026-12-11 영업2팀 "PlayMD 안 쓴다 · 매출, 수량 자비스 매장별일별매출에서") — 매출 EDI(없으면 이카운트 칸), 수량 EDI 수량(없으면 백화점 수량) */
+  var lines=[],amt=sumEdi||sumPm,qty=sumEdiQ||sumDeptQ,ok=found&&qty>0,gap=[];
+  lrDB.band=null;
+  if(found&&amt)document.getElementById("lrSales").value=amt.toLocaleString();
+  if(ok)document.getElementById("lrQty").value=qty.toLocaleString();
+  else if(notify)document.getElementById("lrQty").value="";
+  lines.push(found&&amt?"✔ 총매출: 매장별 일별매출 "+(sumEdi?"EDI ":"이카운트 ")+amt.toLocaleString()+"원":"⚠ 총매출: 매장별 일별매출에서 찾지 못했습니다 — 직접 입력하세요");
+  lines.push(ok?"✔ 판매수량: 매장별 일별매출 "+(sumEdiQ?"EDI 수량 ":"백화점 수량 ")+qty.toLocaleString()+"개":"⚠ 판매수량: 매장별 일별매출에 '"+store+"' 수량이 없습니다 — 직접 입력하세요");
+  var ss={found:ok};
+  lrDB.cover={key:_lrCoverKey(),none:!ok,gap:gap};
   lrSave();lrRenderSummary();_lrPaintWarn();
   var qe=document.getElementById("lrQty");if(qe)qe.style.background=!ss.found||gap.length?"#fffbeb":"";
   if(notify){var _wt=_lrCoverText(lrDB.cover);if(_wt)setTimeout(function(){alert(_wt);},50);}
@@ -18776,7 +18758,7 @@ function _lrCalc(sumQty,sumAmt){
     var p1=Math.round(n1*0.01*1000)/1000,p15=Math.round(n15*0.015*1000)/1000,ps=Math.round((p1+p15)*1000)/1000;
     free=B?ps:0;
     /* 문구: 할인판매(할인 30% 이하, 정상가 포함) 1% · 균일가판매(31% 이상) 1.5% — 2026-10-07 영업2팀. 뒤에 ' = 합 개수 × 개당 평균'이 붙는다 */
-    desc=!B?"판매일보 할인율 없음"
+    desc=!B?"할인율 자료 없음 — 공제율 1%·1.5%를 직접 고르세요"
       :n1&&n15?"할인판매 "+n1.toLocaleString()+"개 × 1% = "+p1+"개 + 균일가판매 "+n15.toLocaleString()+"개 × 1.5% = "+p15+"개"
       :n15?"균일가판매 "+n15.toLocaleString()+"개 × 1.5%":"할인판매 "+n1.toLocaleString()+"개 × 1%";
   }else{
@@ -18833,7 +18815,7 @@ function lrRenderSummary(){
     +'<div style="margin-top:4px;font-weight:600;color:#334155">로스 공제: '+_esc(c.desc)+' = <b>'+c.free.toLocaleString()+'개</b>'
     +(c.used<c.free?' (로스수량 '+c.lq+'개까지만)':'')+' × 개당 평균 '+c.avg.toLocaleString()+'원 = '+c.cut.toLocaleString()+'원 공제</div>'
     +'<div style="margin-top:2px;font-size:15px;color:#1b6e82">공제 후 로스 금액 <b>'+c.after.toLocaleString()+'원</b></div>'
-    +(c.noBand?'<div style="color:#b45309;font-weight:600">⚠ 판매일보 할인율 자료가 없어 자동 공제를 계산하지 못했습니다 — 총매출 옆 🔄로 다시 가져오거나 공제율을 직접 고르세요</div>'
+    +(c.noBand?'<div style="color:#b45309;font-weight:600">⚠ 할인율 자료가 없어 자동 공제를 계산하지 못했습니다 — 로스 공제율을 1% 또는 1.5%로 직접 고르세요</div>'
       :!c.auto&&!c.sold?'<div style="color:#b45309;font-weight:600">⚠ 총판매수량을 넣어야 공제가 계산됩니다</div>':'');
 }
 function lrClear(){
