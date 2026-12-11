@@ -15858,17 +15858,18 @@ function fpMaskApply(url,mask){   /* Promise<dataURL> — 틀 밖(검정)은 흰
 }
 /* 블렌더로 보낼 때만 재질을 실물처럼(2026-12-11 영업2팀 "블렌더 재질 넣어 주세요" — 샘플 확인 후, 집기는 크림색 말고 흰색):
    흰 판 = 흰색 반광(거칠기 .32) · 거울(거울형 문 포함) = 실제로 비치는 거울 · 흰 각관 틀 = 흰 금속 · 받침·발 = 검은 금속 · 걸레받이 = 회색 금속 ·
-   매장 바닥 = 600 타일(줄눈) 반광. 화면 3D·① 그림은 그대로 — 내보내는 동안만 재질을 바꿔 끼우고 끝나면 되돌린다 */
+   매장 바닥 = 화면과 같은 대리석(600 줄눈 옅게) 반광. 화면 3D·① 그림은 그대로 — 내보내는 동안만 재질을 바꿔 끼우고 끝나면 되돌린다 */
 var FP_REAL={white:0xededed,frame:0xebebeb};
-function fpFloorTex(T,w,d){
+function fpFloorTex(T,w,d,src){   /* 화면 3D와 같은 대리석(2026-12-11 영업2팀 "바닥타일 변경" → "화면 3D와 같은 대리석") — 화면 바닥 무늬(marbleTex, 1.2m마다 반복)를 바닥 전체 한 장으로 펴고 600 줄눈을 옅게 */
   var ppm=Math.min(340,2048/Math.max(w,d)),cw=Math.max(8,Math.round(w*ppm)),ch=Math.max(8,Math.round(d*ppm));
-  var c=document.createElement("canvas");c.width=cw;c.height=ch;var g=c.getContext("2d"),t=0.6*ppm,i,j,s=7;
-  function rnd(){s=(s*16807)%2147483647;return s/2147483647;}
-  for(i=0;i*t<cw;i++)for(j=0;j*t<ch;j++){var v=Math.round(221+rnd()*7);g.fillStyle="rgb("+v+","+v+","+(v-1)+")";g.fillRect(i*t,j*t,t,t);}
-  g.fillStyle="rgb(172,172,170)";var gw=Math.max(1.5,0.004*ppm);
+  var c=document.createElement("canvas");c.width=cw;c.height=ch;var g=c.getContext("2d"),t=0.6*ppm,R=1.2*ppm,i,j;
+  g.fillStyle="#e3dfd7";g.fillRect(0,0,cw,ch);
+  if(src)for(i=0;i*R<cw;i++)for(j=0;j*R<ch;j++)g.drawImage(src,i*R,j*R,R+0.5,R+0.5);
+  g.globalCompositeOperation="multiply";g.fillStyle="#ece2d2";g.fillRect(0,0,cw,ch);g.globalCompositeOperation="source-over";   /* 화면의 바닥 색(0xb0aea9 곱하기)처럼 살짝 따뜻하게 */
+  g.fillStyle="rgba(150,143,132,.45)";var gw=Math.max(1,0.003*ppm);
   for(i=1;i*t<cw;i++)g.fillRect(i*t-gw/2,0,gw,ch);
   for(j=1;j*t<ch;j++)g.fillRect(0,j*t-gw/2,cw,gw);
-  var tx=new T.CanvasTexture(c);tx.encoding=T.sRGBEncoding;return tx;
+  var tx=new T.CanvasTexture(c);tx.encoding=T.sRGBEncoding;tx.format=T.RGBFormat;return tx;   /* RGB면 GLB에 JPEG로 들어가 가볍다(PNG는 6MB) */
 }
 function fpRealMats(sc){
   var T=window.THREE,undo=[],made=[],cache={};if(!T||!sc)return function(){};
@@ -15876,7 +15877,7 @@ function fpRealMats(sc){
   sc.traverse(function(n){
     if(!n.isMesh||!n.visible||Array.isArray(n.material)||!n.material||n.material.isShadowMaterial)return;
     var m=n.material,nm=String(m.name||"").toUpperCase().replace(/\.\d+$/,""),c=m.color||new T.Color(1,1,1),nw=null;
-    if(n.userData&&n.userData.fpFloor){var F=n.userData.fpFloor;nw=new T.MeshStandardMaterial({map:fpFloorTex(T,F.w,F.d),roughness:0.24,metalness:0});nw.name="FLOOR";made.push(nw);if(nw.map)made.push(nw.map);}
+    if(n.userData&&n.userData.fpFloor){var F=n.userData.fpFloor;nw=new T.MeshStandardMaterial({map:fpFloorTex(T,F.w,F.d,m.map&&m.map.image),roughness:0.2,metalness:0});nw.name="FLOOR";made.push(nw);if(nw.map)made.push(nw.map);}
     else if(m.map||m.transparent&&m.opacity<0.6||m.isMeshBasicMaterial)return;   /* 그림 붙은 판·반투명·빛 판은 그대로 */
     else if(nm==="MIRROR"||nm==="DOOR"&&c.b>c.r+0.03)nw=std("MIRROR",{color:0xebedee,metalness:1,roughness:0.03});
     else if(nm==="FRAME")nw=std("FRAME",{color:FP_REAL.frame,metalness:0.55,roughness:0.3});
