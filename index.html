@@ -737,6 +737,18 @@ label{font-size:14px!important}
 .au-tag.manual{background:#e0e7ff;color:#4338ca}
 .au-tag.none{background:#fee2e2;color:#b91c1c}
 .au-sub{font-size:11.5px;color:#5b6675;line-height:1.5}
+/* 홈쇼핑몰 재고확인 3분할(2026-12-11) — 세 표가 한 화면 폭에 들어가게 좁힌다: 채널 칸 세로 글씨, 상품명 칸 좁게, 머리글·상태 칸 줄바꿈 */
+.hsGrid2 .hsListT{min-width:0!important}
+.hsGrid2 .hsListT th,.hsGrid2 .hsListT td{padding:3px 4px!important;font-size:11px!important}
+.hsGrid2 .hsListT th,.hsGrid2 .hsListT th div,.hsGrid2 .hsListT .hsSiteAt{white-space:normal!important}
+.hsGrid2 .hsListT .hsChCell{writing-mode:vertical-rl;padding:6px 2px!important;white-space:nowrap!important}
+.hsGrid2 .hsListT .hsChCell .hsChSub{display:none!important}
+.hsGrid2 .hsListT .hsPrCell{min-width:80px!important;max-width:104px!important}
+.hsGrid2 .hsListT .hsPrCell div{flex-wrap:wrap!important}
+.hsGrid2 .hsListT .hsPrCell button{margin-left:0!important;font-size:9.5px!important;padding:0 4px!important}
+.hsGrid2 .hsListT td:last-child{white-space:normal!important;line-height:1.5}
+.hsGrid2 .hsListT td:last-child button{font-size:9.5px!important;padding:0 4px!important;margin-top:1px}
+.hsGrid2 .hsListT input{width:40px!important}
 /* ── 모바일 전체 보정 (2026-12-08 영업2팀 "모바일 확인하고 전체 최적화") — 화면 밖으로 넘쳐 옆으로 밀리던 칸들. 메인 스타일 끝(닫는 style 태그 바로 앞)이라 앞 규칙을 이긴다 — 주석에 닫는 태그 글자를 쓰면 스타일이 끊긴다 ── */
 @media (max-width:700px){
   /* 홈쇼핑몰 재고확인 표(2026-12-11 영업2팀 "모바일도") — 2분할은 한 줄로, 채널 칸은 세로 글씨로 좁게, 상품명 칸 줄이고 머리글은 줄바꿈 → 이카운트·사이트 재고·입력 칸이 첫 화면에 */
@@ -19245,18 +19257,20 @@ function _hsQ(r){
 }
 /* 2분할(2026-12-11 영업2팀 "간격이 멀어요 2분할 해도 될 것 같은데요") — 채널마다 상품을 색 수로 반씩 나눠 왼쪽·오른쪽 표에 놓는다.
    화면이 좁으면(1100px 아래) 한 줄로 쌓인다. 채널 칸의 상품·색·품절 수는 그 채널 전체(g.full) */
+/* 3분할(2026-12-11 영업2팀 "3분할해도 될것 같아요" — 처음엔 2분할): 홈쇼핑마다 상품을 색 줄 수 기준으로 3등분해 세 표에 나눠 담는다(상품은 쪼개지 않음) */
+var HS_SPLIT=3;
 function _hsListTable(chGroups,_idx,isOutQ){
-  var L=[],R=[];
+  var K=HS_SPLIT,parts=[];for(var i=0;i<K;i++)parts.push([]);
   chGroups.forEach(function(g){
-    var full={n:g.prods.length,rowN:g.rowN,out:g.out},half=g.rowN/2,acc=0,a=[],b=[];
-    g.prods.forEach(function(p){(acc<half&&acc+p.rows.length/2<=half+0.01||!a.length?a:b).push(p);acc+=p.rows.length;});
+    var full={n:g.prods.length,rowN:g.rowN,out:g.out},per=g.rowN/K,acc=0,bk=[];for(var i=0;i<K;i++)bk.push([]);
+    g.prods.forEach(function(p){var j=Math.min(K-1,Math.floor((acc+p.rows.length/2)/per));if(!bk[0].length)j=0;bk[j].push(p);acc+=p.rows.length;});
     var mk=function(ps,cont){return {ch:g.ch,prods:ps,rowN:ps.reduce(function(t,p){return t+p.rows.length;},0),out:g.out,full:full,cont:cont};};
-    L.push(mk(a,0));if(b.length)R.push(mk(b,1));
+    var first=true;bk.forEach(function(ps,j){if(ps.length||j===0){parts[j].push(mk(ps,first?0:1));first=false;}});
   });
-  if(!R.length)return _hsListTable1(L,_idx,isOutQ);
-  return '<div class="hsGrid2" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(540px,1fr));gap:10px;align-items:start">'
-    +'<div style="min-width:0;overflow-x:auto">'+_hsListTable1(L,_idx,isOutQ)+'</div>'
-    +'<div style="min-width:0;overflow-x:auto">'+_hsListTable1(R,_idx,isOutQ)+'</div></div>';
+  parts=parts.filter(function(x){return x.length;});
+  if(parts.length<2)return _hsListTable1(parts[0]||[],_idx,isOutQ);
+  return '<div class="hsGrid2" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(430px,1fr));gap:8px;align-items:start">'
+    +parts.map(function(P){return '<div style="min-width:0;overflow-x:auto">'+_hsListTable1(P,_idx,isOutQ)+'</div>';}).join('')+'</div>';
 }
 function _hsListTable1(chGroups,_idx,isOutQ){
   var hasEc=typeof ecStock!=="undefined"&&ecStock&&typeof _ecStockKey==="function"&&!!_ecStockKey(_ecHq());
