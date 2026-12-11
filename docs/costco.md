@@ -106,6 +106,15 @@
 - **판매현황 금액 = 코스트코 판매가 × 0.7**(2026-11-24 영업2팀 "자비스 코스트코탭에 판매가의 0.7로 금액 변경" — PlayMD·세매 등록가와 같은 기준):
   `_ccSalesRate()`(= `CC_PM_RATE` 0.7)를 발주 등록 계획(`_ccPdfBuildSalesPlan` — 5단계 '예'·`cc-sales-register.mjs` 공통)과 판매현황 파일 업로드(`ccMergeWeekMap`) 금액에 곱한다.
   `_ccPdfCostcoAmount`(줄 금액)는 **도매발주서 결제금액에도 쓰여 판매가 그대로** 두고 판매현황에 넣을 때만 곱한다. **행사가는 보지 않는다**(행사 기간에도 정상가 × 0.7 — 2026-12-10 행사가로 바꿨다가 같은 날 영업2팀 "정상가로"로 되돌림. 행사계약서는 세일 기간 등록만 한다). `_ccSalePriceOnDate`(그 날 온라인 행사가)는 남겨 두었지만 지금 쓰는 곳은 없다.
+- **「세일」은 화면 이름을 모두 「행사」로 바꿨다**(2026-12-11 영업2팀 "코스트코 탭에 세일은 행사로 변경") — 단추·창·칩·안내·확인창 글자만. 자료 열쇠(`salePeriods`·`ccSale*` 함수·`#ccSale*` id)는 그대로. 「세일즈 매니지먼트」「홀세일」은 다른 말이라 그대로.
+- **📨 하이웍스 행사계약서 메일 → 행사 자동 등록**(2026-12-11 영업2팀 "하이웍스 메일에서 행사약정서가 올라오면 자동으로 · 형태는 공문이 들어가고 직인이 들어가 있으면 됩니다", 자동화 PC `automation/cc-contract-mail.mjs` + `pdf-lines.py`, saip-watch 7~21시 20분마다):
+  메일 흐름(실제로 확인): 코스트코(@costcokr.com)가 「[베이직]행사계약서 전달의 건_691716」으로 **서명 전 계약서**(글자 PDF, `온라인 행사 - D31_1.pdf`) → 우리가 공문(직인) 붙여 회신 → 코스트코가 「Re: …」로 **공문 + DocuSign 서명 계약서**(`CB 67627-00.pdf`, 스캔 2쪽).
+  **완성본만 등록**: 보낸 사람 @costcokr.com · 제목에 계약서/약정서 · PDF에 `Docusign Envelope ID` · 2쪽 이상(공문). 서명 전 것은 「서명 전」으로 건너뛴다. 2026-12-11 이후 받은 메일만(지난 계약은 손으로 넣어 둠).
+  읽기: 글자 있는 쪽은 PyMuPDF, 스캔 쪽은 그림 → `mall-mix-ocr.ps1`. 해석은 `_ccCtParse`와 같은 규칙(+ `Coupon Value ₩N` · 표에서 따로 읽힌 날짜 줄 · **숫자 사이 L·I·l·|·O → 1·0**: CB 67627 공문이 `2026.1L15`로 읽혔다 — 자비스 `_ccCtParse`도 같이 고침).
+  저장: `ws/costco` `salePeriods`에 `{start,end,items:{상품:정상가−할인},contract,auto:'mail',mailNo,at}`(ETag `updateWs`). 같은 계약번호 있으면 「이미 있음」, 같은 시작일·같은 상품 행사가 있으면 계약번호만 붙임, 품번·쿠폰·기간을 못 읽거나 기간이 62일 넘으면 넣지 않고 「확인 필요」(6시간마다 다시).
+  기록 `ws/ccContractMail`(최근 30건) → 판매 현황 머리 `#ccCtMail`(`_ccCtMailRender`, 2주). 새 등록이 생기면 공유본을 다시 읽어 표에 반영.
+  **다른 화면 저장에 지워지지 않게**: `_ccMergeRemote`가 공유본의 계약번호 있는 행사를 받아 둔다(이 화면 것이 더 최신이어도). 행사를 지우면 계약번호를 `costcoDB.ctDeleted`에 남겨 다시 넣지 않는다(자동화도 봄).
+  시험: CB 67627(바르셀 쿠폰 5,455 → 할인 6,000 · 11/2~11/15) 등록 판정 · CB 72543&72544 이미 있음 · 서명 전 PDF 건너뜀. `node cc-contract-mail.mjs --dry [--file <pdf>]`.
 - **📄 행사계약서 PDF 올리기·끌어다 놓기**(2026-12-10 영업2팀, 판매 현황 머리 `#ccCtZone`, `ccContractFiles`·`_ccCtParse`): 코스트코 KO COUPON CONTRACT(+ 엔에이치그룹 공문) PDF는 **스캔본이라 글자가 없다**
   → pdf.js로 쪽 그림(폭 1800px JPEG, 4쪽까지)을 `ws/ccContractReq/{id} {state:'요청',name,by,at,pages}`에 남기면 자동화 PC `saip-watch` → `automation/cc-contract-ocr.mjs`(`ccContractLoop`, 4초마다)가
   `mall-mix-ocr.ps1`(Windows 한국어 OCR)로 읽어 `{state:'완료'|'실패', lines:[[쪽 줄…]], msg, doneAt}`(pages는 지움) → 자비스가 읽고 요청을 지운다(4분 넘으면 안내).
