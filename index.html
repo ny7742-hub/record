@@ -15989,15 +15989,47 @@ function fpMaskApply(url,mask){   /* Promise<dataURL> — 틀 밖(검정)은 흰
     im.onerror=function(){res(url);};im.src=url;
   });
 }
+/* 블렌더로 보낼 때만 재질을 실물처럼(2026-12-11 영업2팀 "블렌더 재질 넣어 주세요" — 샘플 확인 후, 집기는 크림색 말고 흰색):
+   흰 판 = 흰색 반광(거칠기 .32) · 거울(거울형 문 포함) = 실제로 비치는 거울 · 흰 각관 틀 = 흰 금속 · 받침·발 = 검은 금속 · 걸레받이 = 회색 금속 ·
+   매장 바닥 = 600 타일(줄눈) 반광. 화면 3D·① 그림은 그대로 — 내보내는 동안만 재질을 바꿔 끼우고 끝나면 되돌린다 */
+var FP_REAL={white:0xededed,frame:0xebebeb};
+function fpFloorTex(T,w,d){
+  var ppm=Math.min(340,2048/Math.max(w,d)),cw=Math.max(8,Math.round(w*ppm)),ch=Math.max(8,Math.round(d*ppm));
+  var c=document.createElement("canvas");c.width=cw;c.height=ch;var g=c.getContext("2d"),t=0.6*ppm,i,j,s=7;
+  function rnd(){s=(s*16807)%2147483647;return s/2147483647;}
+  for(i=0;i*t<cw;i++)for(j=0;j*t<ch;j++){var v=Math.round(221+rnd()*7);g.fillStyle="rgb("+v+","+v+","+(v-1)+")";g.fillRect(i*t,j*t,t,t);}
+  g.fillStyle="rgb(172,172,170)";var gw=Math.max(1.5,0.004*ppm);
+  for(i=1;i*t<cw;i++)g.fillRect(i*t-gw/2,0,gw,ch);
+  for(j=1;j*t<ch;j++)g.fillRect(0,j*t-gw/2,cw,gw);
+  var tx=new T.CanvasTexture(c);tx.encoding=T.sRGBEncoding;return tx;
+}
+function fpRealMats(sc){
+  var T=window.THREE,undo=[],made=[],cache={};if(!T||!sc)return function(){};
+  function std(key,o){if(!cache[key]){cache[key]=new T.MeshStandardMaterial(o);cache[key].name=key;made.push(cache[key]);}return cache[key];}
+  sc.traverse(function(n){
+    if(!n.isMesh||!n.visible||Array.isArray(n.material)||!n.material||n.material.isShadowMaterial)return;
+    var m=n.material,nm=String(m.name||"").toUpperCase().replace(/\.\d+$/,""),c=m.color||new T.Color(1,1,1),nw=null;
+    if(n.userData&&n.userData.fpFloor){var F=n.userData.fpFloor;nw=new T.MeshStandardMaterial({map:fpFloorTex(T,F.w,F.d),roughness:0.24,metalness:0});nw.name="FLOOR";made.push(nw);if(nw.map)made.push(nw.map);}
+    else if(m.map||m.transparent&&m.opacity<0.6||m.isMeshBasicMaterial)return;   /* 그림 붙은 판·반투명·빛 판은 그대로 */
+    else if(nm==="MIRROR"||nm==="DOOR"&&c.b>c.r+0.03)nw=std("MIRROR",{color:0xebedee,metalness:1,roughness:0.03});
+    else if(nm==="FRAME")nw=std("FRAME",{color:FP_REAL.frame,metalness:0.55,roughness:0.3});
+    else if(nm==="DARK")nw=std("DARK",{color:0x0d0d0d,metalness:0.8,roughness:0.35});
+    else if(nm==="KICK")nw=std("KICK",{color:0x8c8a86,metalness:0.7,roughness:0.28});
+    else if(/^(WHITE|WHITE2|DOOR)$/.test(nm)||c.r+c.g+c.b>2.5&&Math.max(c.r,c.g,c.b)-Math.min(c.r,c.g,c.b)<0.08)nw=std("WHITE",{color:FP_REAL.white,metalness:0,roughness:0.32});   /* 크림 끼 없이 흰색 */
+    if(!nw)return;
+    n.material=nw;undo.push(function(){n.material=m;});
+  });
+  return function(){for(var i=undo.length-1;i>=0;i--)undo[i]();made.forEach(function(x){try{x.dispose();}catch(e){}});};
+}
 function fpSceneExport(R3){   /* 블렌더로 보낼 장면 — 선·그림자판·바깥 바닥은 빼고 */
   return fpGltfReady().then(function(){
     var sc=R3.scene,hide=[];
     sc.traverse(function(n){var m=n.material&&[].concat(n.material)[0];
       if(n.visible&&(n.isLine||n.isLineSegments||n.isLineLoop||(n.isMesh&&m&&m.isShadowMaterial)||(n.userData&&n.userData.fpEnv))){n.visible=false;hide.push(n);}});
-    var ungap=fpGapItems(sc);
+    var ungap=fpGapItems(sc),unmat=fpRealMats(sc);
     return new Promise(function(res,rej){
-      try{new THREE.GLTFExporter().parse(sc,function(buf){ungap();hide.forEach(function(n){n.visible=true;});res(buf);},{binary:true,onlyVisible:true,maxTextureSize:2048});}
-      catch(e){ungap();hide.forEach(function(n){n.visible=true;});rej(e);}
+      try{new THREE.GLTFExporter().parse(sc,function(buf){unmat();ungap();hide.forEach(function(n){n.visible=true;});res(buf);},{binary:true,onlyVisible:true,maxTextureSize:2048});}
+      catch(e){unmat();ungap();hide.forEach(function(n){n.visible=true;});rej(e);}
     });
   }).then(function(buf){
     var u8=new Uint8Array(buf),s="";for(var i=0;i<u8.length;i+=32768)s+=String.fromCharCode.apply(null,u8.subarray(i,i+32768));
@@ -41382,7 +41414,7 @@ function rebuild3d(){
       :new THREE.MeshPhongMaterial({map:marbleTex(),color:0xb0aea9,specular:0x262626,shininess:90,transparent:true,opacity:0.88});   /* 광택 대리석 — 살짝 비쳐 아래 거꾸로 놓은 집기(반사)가 은은히 보인다 */
     if(!phF)floorMat.map.repeat.set(w/1.2,d/1.2);
     var fl=new THREE.Mesh(new THREE.PlaneGeometry(w,d),floorMat);
-    fl.rotation.x=-Math.PI/2;fl.position.y=-0.002;root.add(fl);
+    fl.rotation.x=-Math.PI/2;fl.position.y=-0.002;if(!phF)fl.userData.fpFloor={w:w,d:d};root.add(fl);
     var pts=[];
     for(i=0.6;i<w-1e-6;i+=0.6){pts.push(new THREE.Vector3(i-w/2,0,-d/2),new THREE.Vector3(i-w/2,0,d/2));}
     for(i=0.6;i<d-1e-6;i+=0.6){pts.push(new THREE.Vector3(-w/2,0,i-d/2),new THREE.Vector3(w/2,0,i-d/2));}
@@ -43855,7 +43887,7 @@ function rebuild3d(){
       :new THREE.MeshPhongMaterial({map:marbleTex(),color:0xb0aea9,specular:0x262626,shininess:90,transparent:true,opacity:0.88});   /* 광택 대리석 — 살짝 비쳐 아래 거꾸로 놓은 집기(반사)가 은은히 보인다 */
     if(!phF)floorMat.map.repeat.set(w/1.2,d/1.2);
     var fl=new THREE.Mesh(new THREE.PlaneGeometry(w,d),floorMat);
-    fl.rotation.x=-Math.PI/2;fl.position.y=-0.002;root.add(fl);
+    fl.rotation.x=-Math.PI/2;fl.position.y=-0.002;if(!phF)fl.userData.fpFloor={w:w,d:d};root.add(fl);
     var pts=[];
     for(i=0.6;i<w-1e-6;i+=0.6){pts.push(new THREE.Vector3(i-w/2,0,-d/2),new THREE.Vector3(i-w/2,0,d/2));}
     for(i=0.6;i<d-1e-6;i+=0.6){pts.push(new THREE.Vector3(-w/2,0,i-d/2),new THREE.Vector3(w/2,0,i-d/2));}
