@@ -11239,13 +11239,20 @@ function _saipColorSum(kind,mmdd,rows){
     var code=fx.code||r.code||"",k=code||("?"+(r.prod||"")),u=_saipUnitOf(kind,mmdd,r).un,q=+r.qty||0;
     if(!m[k]){m[k]={code:code,prod:r.prod||"",qty:0,amt:0,had:0};o.push(m[k]);}
     if(r.had)m[k].had+=q;else{m[k].qty+=q;m[k].amt+=(u>0?u:0)*q;}});
-  o=o.filter(function(x){return x.qty>0||x.had>0;}).sort(function(a,b){return b.qty-a.qty||String(a.prod).localeCompare(String(b.prod),"ko");});
+  o=o.filter(function(x){return x.qty>0||x.had>0;});
   if(!o.length)return "";
+  /* 상품별 정렬(2026-12-11 영업2팀 "상품별 정렬도") — 품번(상품코드 앞 8자리, 컬러·사이즈 앞)으로 묶어 상품 합계 많은 순, 그 안은 컬러 수량 많은 순 */
+  var sty=function(x){return x.code&&x.code.length>=11?x.code.slice(0,8):"?"+x.prod;},G={};
+  o.forEach(function(x){var k=sty(x);x.g=k;G[k]=(G[k]||0)+x.qty;});
+  o.sort(function(a,b){return (a.g===b.g?0:(G[b.g]-G[a.g])||String(a.g).localeCompare(String(b.g)))||b.qty-a.qty||String(a.prod).localeCompare(String(b.prod),"ko");});
   var tq=o.reduce(function(s,x){return s+x.qty;},0),ta=o.reduce(function(s,x){return s+x.amt;},0),hd=o.some(function(x){return x.had;});
   var td='padding:2px 6px;border-top:1px solid #eef2f7;';
   return '<div style="margin-top:6px;font-size:12.5px;font-weight:700">상품 컬러별 수량 <span style="font-weight:400;color:#5b6675">'+o.length+'종 · '+f(tq)+'개</span></div>'
     +'<div style="overflow:auto;max-height:260px;margin-top:3px;border:1px solid #e2e8f0;border-radius:6px"><table class="xl-off" style="border-collapse:collapse;width:100%;font-size:12px"><tr style="background:#f1f5f9;text-align:left;position:sticky;top:0;z-index:1"><th style="padding:2px 6px">상품명</th><th style="padding:2px 6px">상품코드</th><th style="padding:2px 6px;text-align:right">수량</th><th style="padding:2px 6px;text-align:right">금액</th>'+(hd?'<th style="padding:2px 6px;text-align:right" title="이미 등록돼 이번에 등록하지 않는 수량">이미 등록</th>':'')+'</tr>'
-    +o.map(function(x){return '<tr><td style="'+td+'">'+e(x.prod)+'</td><td style="'+td+'font-family:monospace;white-space:nowrap;'+(x.code?'':'color:#b91c1c;font-weight:700')+'">'+(x.code?e(x.code):'코드 없음')+'</td><td style="'+td+'text-align:right;font-weight:700">'+f(x.qty)+'</td><td style="'+td+'text-align:right;white-space:nowrap">'+(x.amt?f(x.amt):'')+'</td>'+(hd?'<td style="'+td+'text-align:right;color:#5b6675">'+(x.had?f(x.had):'')+'</td>':'')+'</tr>';}).join('')
+    +o.map(function(x,i){var nx=o[i+1],first=!i||o[i-1].g!==x.g,last=!nx||nx.g!==x.g,cnt=o.filter(function(y){return y.g===x.g;});
+      var tdx=td,trx=first&&i?' style="border-top:2px solid #94a3b8"':'';
+      var sub=last&&cnt.length>1?'<tr style="background:#f8fafc;color:#334155"><td style="padding:1px 6px 3px;font-size:11.5px" colspan="2">└ 상품 합계 '+cnt.length+'컬러</td><td style="padding:1px 6px 3px;text-align:right;font-size:11.5px;font-weight:700">'+f(G[x.g])+'</td><td style="padding:1px 6px 3px;text-align:right;font-size:11.5px">'+f(cnt.reduce(function(s,y){return s+y.amt;},0))+'</td>'+(hd?'<td></td>':'')+'</tr>':'';
+      return '<tr'+trx+'><td style="'+tdx+'">'+e(x.prod)+'</td><td style="'+td+'font-family:monospace;white-space:nowrap;'+(x.code?'':'color:#b91c1c;font-weight:700')+'">'+(x.code?e(x.code):'코드 없음')+'</td><td style="'+td+'text-align:right;font-weight:700">'+f(x.qty)+'</td><td style="'+td+'text-align:right;white-space:nowrap">'+(x.amt?f(x.amt):'')+'</td>'+(hd?'<td style="'+td+'text-align:right;color:#5b6675">'+(x.had?f(x.had):'')+'</td>':'')+'</tr>'+sub;}).join('')
     +'<tr style="border-top:1px solid #cbd5e1;font-weight:700;background:#f8fafc"><td style="padding:3px 6px">합계</td><td></td><td style="padding:3px 6px;text-align:right">'+f(tq)+'</td><td style="padding:3px 6px;text-align:right">'+(ta?f(ta):'')+'</td>'+(hd?'<td></td>':'')+'</tr></table></div>'
     +'<div style="margin-top:6px;font-size:12px;color:#5b6675">줄별 목록(고치기·삭제)</div>';
 }
