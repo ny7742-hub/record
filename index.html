@@ -18811,11 +18811,15 @@ function lrAutoFillSales(notify){
 /* 로스 세부내역 머리줄(상품명 열이 있는 줄) → 열 번호. 엑셀 업로드·붙여넣기가 같이 쓴다 */
 function _lrHeaderOf(row){
   row=row||[];
-  var cName=_ocCol(row,["상품명","상품코드명"]);if(cName<0)return null;
+  var cName=_ocCol(row,["상품명","상품코드명","품목명"]);if(cName<0)return null;
   var H={name:cName};
   H.color=_ocCol(row,["칼라명","컬러명"]);
   if(H.color<0)H.color=_ocCol(row,["색상","칼라","컬러"]);
   H.qty=_ocCol(row,["수량","로스수량","조정수량","재고수량"]);
+  /* 이카운트 재고현황(ESZ018R, 2026-12-11 영업2팀): 품목코드·품목명·칼라명·바코드·…·합계·매장 — 수량은 합계 열, 품목코드(자사코드)로 상품데이터와 맞춘다 */
+  if(H.qty<0)H.qty=_ocCol(row,["합계"]);
+  H.code=_ocCol(row,["품목코드","자사코드"]);
+  H.bar=_ocCol(row,["바코드"]);
   H.tag=_ocCol(row,["TAG가","택가","TAG가격","단가","판매가"]);
   H.disc=_ocCol(row,["할인율","할인율(%)","할인"]);
   H.amt=_ocCol(row,["로스금액","로스금액(원)","금액"]);
@@ -18826,7 +18830,21 @@ function _lrRowFrom(row,H){
   var g=function(c){return c>=0?String(row[c]==null?"":row[c]).trim():"";};
   var o={name:g(H.name),color:g(H.color),qty:g(H.qty).replace(/,/g,""),tag:g(H.tag).replace(/[,원]/g,""),disc:g(H.disc).replace(/[%\s]/g,"")};
   var am=g(H.amt).replace(/[,원\s]/g,"");if(am!==""&&!o.disc)o.amtIn=am;   /* 할인율 칸이 비고 로스금액만 있으면 금액으로 할인율을 센다 */
+  var d=_lrBySku(g(H.code),g(H.bar));   /* 품목코드(자사코드)·바코드가 상품데이터에 있으면 그 상품명·칼라명·TAG가로 */
+  if(d){
+    var nm=String(d["상품명"]||"").trim(),cn=String(d["칼라명"]||"").trim(),tg=parseInt(d["TAG가"],10)||0;
+    if(nm)o.name=nm;if(cn)o.color=cn;
+    if(tg&&!o.tag){o.tag=String(tg);o.tagAuto=true;}
+  }
   return o;
+}
+function _lrBySku(code,bar){
+  code=String(code||"").trim();bar=String(bar||"").trim();
+  if((!code&&!bar)||typeof DB==="undefined"||!DB)return null;
+  var hit=null;
+  if(code)DB.some(function(d){if(String(d["자사코드"]||"").trim()===code){hit=d;return true;}});
+  if(!hit&&bar)DB.some(function(d){if(String(d["바코드"]||"").trim()===bar){hit=d;return true;}});
+  return hit;
 }
 /* 붙여넣기(2026-10-07 영업2팀) — 엑셀·구글시트에서 여러 칸을 복사해 표의 아무 칸에 Ctrl+V.
    머리줄(상품명…)이 있으면 그 열 이름대로, 없으면 붙여넣은 칸부터 오른쪽으로 상품명 · 색상 · 수량 · TAG가 · 할인율 순서.
@@ -18881,11 +18899,14 @@ function lrLoadFile(input){
       var hRow=-1,H={};
       for(var r=0;r<Math.min(10,rows.length);r++){var h0=_lrHeaderOf(rows[r]);if(h0){hRow=r;H=h0;break;}}
       if(hRow<0){alert("엑셀 형식을 인식할 수 없습니다.\n(상품명/상품코드명 열이 필요합니다)");return;}
-      var newRows=[],storeFromFile="";
+      var newRows=[],storeFromFile="",skipBag=0;
+      /* 이카운트 재고현황 맨 위 '회사명 : (주)… / 롯데백화점 부산본점 / 2026/12/11' → 매장명 */
+      for(var r=0;r<hRow;r++){var t0=String((rows[r]||[])[0]||"");var mm=/회사명\s*:[^/]*\/\s*([^/]+?)\s*\//.exec(t0);if(mm){storeFromFile=mm[1];break;}}
       for(var r=hRow+1;r<rows.length;r++){
         var row=rows[r];if(!row)continue;
         var name=String(row[H.name]||"").trim();
         if(!name||/^합계/.test(name))continue;
+        if(/쇼핑백/.test(name)){skipBag++;continue;}   /* 쇼핑백(부자재)은 로스 상품이 아니다 */
         if(!storeFromFile&&H.store>=0){var sv=String(row[H.store]||"").trim();if(sv)storeFromFile=sv;}
         newRows.push(_lrRowFrom(row,H));
       }
@@ -18907,7 +18928,7 @@ function lrLoadFile(input){
         storeInput.value=storeFromFile;lrSave();lrAutoFillSales();
       }
       var msg=document.getElementById("lrUploadMsg");
-      if(msg){msg.textContent="✔ "+newRows.length+"행 불러옴";clearTimeout(msg._t);msg._t=setTimeout(function(){msg.textContent="";},3000);}
+      if(msg){msg.textContent="✔ "+newRows.length+"행 불러옴"+(skipBag?" (쇼핑백 "+skipBag+"줄 뺌)":"");clearTimeout(msg._t);msg._t=setTimeout(function(){msg.textContent="";},3000);}
     }catch(err){alert("파일 오류: "+err.message);}
   };
   reader.readAsArrayBuffer(file);
