@@ -104,7 +104,7 @@
   **요청 받기는 5초마다**(밤 21~7시 15초, 2026-10-19): `tick`을 큰 바퀴(건수 확인·살펴보기 최대 3분 + 15초)에서 떼어 따로 돌린다 — 10/19 08:38 건수 확인 27초 동안 도매 메일이 기다렸다.
   **부팅 전 자물쇠는 무시**(`lockPid`, 2026-10-19): 10/16 17:35 전원을 끈 뒤 남은 `saip-watch.lock`의 pid를 10/19 08:23 부팅 때 SearchApp이 받아
   watcher가 '이미 실행 중'으로 보고 꺼졌다 → 아침 요청(도매 메일 08:28)을 아무도 안 받았다. 자물쇠 파일 시각이 부팅 전이면 죽은 것으로 본다(`lockAlive`도 같은 규칙).
-  **꺼지면 5분 안에 다시 켜진다 — 워치독 `automation/saip-watch-guard.mjs`**(2026-10-27, 작업 스케줄러 `PlayMD-Saip-Watch-Guard` 5분마다, `saip-watch-guard.vbs`로 창 없이):
+  **꺼지면 5분 안에 다시 켜진다 — 워치독 `automation/saip-watch-guard.mjs`**(2026-10-27, 작업 스케줄러 `Jarvis-Saip-Watch-Guard`(2026-12-11 `PlayMD-Saip-Watch-Guard`에서 이름 바꿈) 1분마다, `saip-watch-guard.vbs`로 창 없이):
   10/16 10:33 PlayMD 자료 4종 끝난 직후 watcher가 **기록 없이** 꺼져 17:03 사람이 다시 띄울 때까지 모든 요청이 '신호 없음'으로 멈췄다(10/2 3시간 · 10/12 5시간 반 · 10/13에도 같은 끊김).
   vbs가 창 없이 띄워 오류 출력이 버려졌고 전역 예외 처리가 없어 잡히지 않은 오류(Playwright `Target … closed` 같은)가 node를 그냥 껐다 — 정확한 오류는 남지 않아 모른다.
   그래서 ① watcher에 `unhandledRejection`(기록하고 계속) · `uncaughtException`(기록하고 끝냄) · `exit`(`■ 요청 받기 꺼짐(코드 n)`) 기록,
