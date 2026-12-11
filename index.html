@@ -19154,6 +19154,16 @@ function _hsSiteInCell(r,TD,bd){
   var v=hsSiteIn[k]!=null?hsSiteIn[k]:"";
   return '<td style="'+TD+bd+';text-align:center;padding:2px 4px"><input type="text" inputmode="numeric" data-k="'+_escX(k)+'" value="'+v+'" oninput="hsSiteInInput(this)" placeholder="'+(Number(S.rows[k].q)||0)+'" title="현대홈쇼핑 남은수량을 이 수로 (0 = 일시중단) — 다 적고 머리글 📤 넣기" style="width:54px;padding:2px 4px;border:1px solid #cbd5e1;border-radius:5px;font-size:12px;text-align:right"></td>';
 }
+/* 상품명 줄이기(2026-12-11 영업2팀 "[화이트샌즈] 25SS 린넨 퍼퓰러 라운드 버킷햇 케디리(Kediri) → 케디리, 화이트샌즈 내맘대로 썬캡 UV차단 숏 카멜라 → 숏 카멜라")
+   [..]·★·화이트샌즈·시즌(25SS)·괄호(영문)·"- 손목형" 같은 꼬리를 떼고 마지막 낱말(모델 이름). 앞 낱말이 숏·롱·뉴·미니·빅이면 붙이고, 마지막이 색이면 앞 낱말과 같이. 전체 이름은 풍선 도움말 */
+function _hsShortName(s){
+  var t=String(s||"").replace(/★/g,"").replace(/\[[^\]]*\]/g," ").replace(/\([^)]*\)/g," ").replace(/\s-\s.*$/,"").replace(/화이트샌즈|그린라벨|블랙라벨/g," ").replace(/\b\d{2}(SS|FW)\b/gi," ").replace(/\s+/g," ").trim();
+  var w=t.split(" ").filter(Boolean);if(!w.length)return String(s||"");
+  var n=1;
+  if(w.length>1&&/^(숏|롱|뉴|미니|빅)$/.test(w[w.length-2]))n=2;
+  if(w.length>1&&/^(블랙|화이트|베이지|네이비|그레이|브라운|아이보리|카키|핑크|레드|블루|그린|크림|차콜|챠콜)$/.test(w[w.length-1]))n=2;
+  return w.slice(-n).join(" ");
+}
 function _hsListTable(chGroups,_idx,isOutQ){
   var hasEc=typeof ecStock!=="undefined"&&ecStock&&typeof _ecStockKey==="function"&&!!_ecStockKey(_ecHq());
   var ecAt=hasEc&&ecStock.at?_saipFmtAt(ecStock.at):"";
@@ -19165,7 +19175,6 @@ function _hsListTable(chGroups,_idx,isOutQ){
     +'<th style="'+TH+';text-align:left;border-top-left-radius:9px">채널</th>'
     +'<th style="'+TH+';text-align:left">상품명</th>'
     +'<th style="'+TH+';text-align:left">칼라</th>'
-    +'<th style="'+TH+';text-align:left">자사코드</th>'
     +'<th style="'+TH+';text-align:right" title="PlayMD 주희물류 창고재고 — 품절 기준은 이 숫자로 판단합니다">창고재고</th>'
     +'<th style="'+TH+';text-align:right" title="'+(hasEc?_escX("이카운트 "+_ecHq()+" 창고 재고"+(ecAt?" ("+ecAt+" 기준)":"")):"이카운트 재고 자료가 아직 없습니다")+'">이카운트 재고'+(ecAt?'<div style="font-size:9.5px;font-weight:600;opacity:.8">'+_escX(ecAt)+'</div>':'')+'</th>'
     +'<th style="'+TH+';text-align:center" title="상품리스트의 품절표시(완료 체크 반영)">사이트 상태</th>'
@@ -19175,25 +19184,28 @@ function _hsListTable(chGroups,_idx,isOutQ){
     +'</tr></thead><tbody>';
   chGroups.forEach(function(g){
     var ci=_hsChInfo(g.ch);
-    h+='<tr><td colspan="10" style="background:#e8f2f4;padding:5px 10px;font-size:12.5px;font-weight:800;color:#1b6e82;border-bottom:1px solid #d5e4e8">'
-      +_escX(g.ch)+' <span style="font-size:11px;color:#5b6675;font-weight:700">'
-      +(g.prods.length?g.prods.length+'상품 · '+g.rowN+'색'+(g.out?' · <span style="color:#dc2626">품절 '+g.out+'</span>':''):'상품리스트에 이 채널 상품이 없습니다')+'</span>'
-      +(ci?' <a href="'+_escX(ci.url)+'" target="_blank" rel="noopener" title="'+_escX(ci.ch)+' 협력사 사이트 새 탭" style="margin-left:8px;font-size:11px;font-weight:700;color:#2563eb;text-decoration:none">↗ 협력사 사이트</a>':'')
-      +'</td></tr>';
+    /* 홈쇼핑별로 묶음(2026-12-11 영업2팀) — 머리 줄 대신 채널 칸 하나가 그 채널의 모든 줄을 덮는다 */
+    var chCell='<td rowspan="'+Math.max(1,g.rowN)+'" style="'+TD+';border-bottom:2px solid #94a3b8;background:#e8f2f4;vertical-align:top;white-space:nowrap;padding-top:8px">'
+      +'<div style="font-size:12.5px;font-weight:800;color:#1b6e82">'+_escX(g.ch)+'</div>'
+      +'<div style="font-size:10.5px;color:#5b6675;font-weight:700;margin-top:2px">'+(g.prods.length?g.prods.length+'상품 · '+g.rowN+'색'+(g.out?'<br><span style="color:#dc2626">품절 '+g.out+'</span>':''):'상품 없음')+'</div>'
+      +(ci?'<a href="'+_escX(ci.url)+'" target="_blank" rel="noopener" title="'+_escX(ci.ch)+' 협력사 사이트 새 탭" style="display:inline-block;margin-top:3px;font-size:10.5px;font-weight:700;color:#2563eb;text-decoration:none">↗ 협력사</a>':'')
+      +'</td>';
+    if(!g.prods.length){h+='<tr>'+chCell+'<td colspan="8" style="'+TD+';border-bottom:2px solid #94a3b8;color:#5b6675">상품리스트에 이 채널 상품이 없습니다</td></tr>';return;}
+    var gLastP=g.prods[g.prods.length-1];
     g.prods.forEach(function(p){
       var pAll=_hsProdMarked(p.rows[0].ch,p.name);
-      var nm=_escX(p.name);
+      var nm=_escX(_hsShortName(p.name));
       if(p.url)nm='<a href="'+_escX(p.url)+'" target="_blank" rel="noopener" style="color:#0f172a;text-decoration:none">'+nm+' <span style="font-size:11px;color:#2563eb">↗</span></a>';
       var n=p.rows.length;
       p.rows.forEach(function(r,ri){
         var out=isOutQ(r.qty),mallOut=_hsMallOut(r),mk=pAll?"":_hsColorMark(r);
         var ec=hasEc?ecStockQty(r.sku,_ecHq()):null;
-        var last=ri===n-1,bd=last?';border-bottom:1px solid #cfd8e3':'';
+        var last=ri===n-1,bd=last?(p===gLastP?';border-bottom:2px solid #94a3b8':';border-bottom:1px solid #cfd8e3'):'';
         var bg=pAll?'background:#f1f5f9;opacity:.75;':out?'background:#fef2f2;':'';
         h+='<tr style="'+bg+'">';
         if(!ri){
-          h+='<td rowspan="'+n+'" style="'+TD+';border-bottom:1px solid #cfd8e3;font-size:10.5px;font-weight:700;color:#5b6675;white-space:nowrap;background:#fff">'+_escX(r.ch)+'</td>'
-            +'<td rowspan="'+n+'" style="'+TD+';border-bottom:1px solid #cfd8e3;background:#fff;min-width:220px;max-width:340px">'
+          if(p===g.prods[0])h+=chCell;
+          h+='<td rowspan="'+n+'" title="'+_escX(p.name)+'" style="'+TD+';border-bottom:'+(p===gLastP?'2px solid #94a3b8':'1px solid #cfd8e3')+';background:#fff;min-width:120px;max-width:220px">'
             +'<div style="font-weight:700;color:#0f172a;line-height:1.35;word-break:keep-all">'+nm+'</div>'
             +'<div style="display:flex;align-items:center;gap:6px;margin-top:2px;font-size:10.5px;color:#5b6675;font-weight:600">'+n+'색'
             +(p.out?' · <span style="color:#dc2626;font-weight:800">품절 '+p.out+'</span>':'')
@@ -19202,8 +19214,7 @@ function _hsListTable(chGroups,_idx,isOutQ){
             +(pAll?'background:#475569;border:1px solid #475569;color:#fff':'background:#fff;border:1px solid #cbd5e1;color:#475569')+'">'
             +(pAll?'🔒 전체 품절':'전체 품절')+'</button></div></td>';
         }
-        h+='<td style="'+TD+bd+';font-weight:600;color:#334155;white-space:nowrap">'+_escX(r.color)+'</td>'
-          +'<td style="'+TD+bd+';font-size:10.5px;color:#5b6675;white-space:nowrap">'+_escX(r.sku)+'</td>'
+        h+='<td title="'+_escX("자사코드 "+r.sku)+'" style="'+TD+bd+';font-weight:600;color:#334155;white-space:nowrap">'+_escX(r.color)+'</td>'
           +'<td style="'+NUM+bd+';color:'+(out?'#dc2626':'#15803d')+'">'+(Number(r.qty)||0).toLocaleString()+'</td>'
           +'<td style="'+NUM+bd+';color:'+(ec===null?'#5b6675':ec<=0?'#dc2626':'#6d28d9')+'">'+(ec===null?'–':Number(ec).toLocaleString())+'</td>'
           +'<td style="'+TD+bd+';text-align:center;white-space:nowrap">'
