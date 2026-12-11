@@ -16217,6 +16217,12 @@ function _fpLookEnv(R3,T){   /* 반사 빛 지도 — RoomEnvironment(받았으�
 /* ① 3D 그림 = 화면 3D 그대로 크게(2026-12-11 영업2팀 — A·B·C 샘플 보고 "A로") — 테두리 선·대리석 바닥·매장 밖 바닥·그림자 모두 화면과 같다.
    다른 것은 크기(가로 3840)와 자르기(집기·매장 바닥 틀 fpMaskShot로 4% 여백)뿐, 고른 집기 파란 상자(userData.selBox)는 찍는 동안 숨긴다.
    전의 다듬은 사진(fpTunedShot·fpPhotoShot noLine — 따뜻한 바탕·밖 흰색·집기 틈)은 이 함수가 없을 때만 쓴다 */
+/* 벽(칸막이) 빛 고르게(2026-12-11 영업2팀 "칸막이의 조명 때문에 이상합니다. 균등하게") — 해(방향 빛)를 받는 쪽만 밝고 반대쪽 벽은 짙은 회색이었다.
+   벽 색 대부분을 스스로 내는 빛(emissive)으로 옮겨 어느 방향 벽이든 거의 같은 밝기로(그림자·구석 그늘은 살짝 남음). 집기1·2 */
+function fpFlatWall(m){   /* 원래 색의 25%만 빛을 받고 85%는 스스로 낸다(벽 #eceae4 · 막힌 칸 #f3d2bf 모두) */
+  try{if(m&&m.material&&m.material.color){var c0=m.material.color.clone();m.material.color.copy(c0).multiplyScalar(0.25);m.material.emissive=c0.clone().multiplyScalar(0.85);m.userData.wall=1;}}catch(e){}
+  return m;
+}
 window.fpScreenShot=function(o){
   var R3=o.R3,hid=[],c=null;if(!R3||!R3.scene)return null;
   R3.scene.traverse(function(n){if(n.userData&&n.userData.selBox&&n.visible){n.visible=false;hid.push(n);}});
@@ -41130,7 +41136,7 @@ function rebuild3d(){
     var WHm=(ST.wallH||2400)/1000;
     ST.blocks.forEach(function(b){var bw2=(b.x1-b.x0)/1000,bd2=(b.z1-b.z0)/1000;
       if(b.o){if(ST.poly)return;var cvr=new THREE.Mesh(new THREE.BoxGeometry(bw2,0.004,bd2),new THREE.MeshLambertMaterial({color:0xdfe3e8}));cvr.position.set((b.x0+b.x1)/2000-w/2,0.006,(b.z0+b.z1)/2000-d/2);cvr.userData.fl=1;root.add(cvr);return;}   /* 공간 밖 = 바닥 덮개 */
-      mk(root,bw2,WHm,bd2,(b.x0+b.x1)/2000-w/2,WHm/2,(b.z0+b.z1)/2000-d/2,0xf3d2bf);});
+      fpFlatWall(mk(root,bw2,WHm,bd2,(b.x0+b.x1)/2000-w/2,WHm/2,(b.z0+b.z1)/2000-d/2,0xf3d2bf));});
     if(ST.poly&&ST.poly.length>=3){   /* 공간 밖 바닥 덮개 — 네모에서 공간 꼭짓점 모양을 뺀 판(2026-10-27) */
       var tw=function(x,z){return [x/1000-w/2,-(z/1000-d/2)];},c0=tw(0,0),c1=tw(ST.W,ST.D),osh=new THREE.Shape(),hole=new THREE.Path();
       osh.moveTo(c0[0],c0[1]);osh.lineTo(c1[0],c0[1]);osh.lineTo(c1[0],c1[1]);osh.lineTo(c0[0],c1[1]);osh.lineTo(c0[0],c0[1]);
@@ -41139,9 +41145,9 @@ function rebuild3d(){
     }
     walls().forEach(function(wl){var lx=(wl.x1-wl.x0)/1000,lz=(wl.z1-wl.z0)/1000,T=0.06;
       var cx=(wl.x0+wl.x1)/2000-w/2,cz=(wl.z0+wl.z1)/2000-d/2,BT=T+0.014;   /* 걸레받이 — 벽 아래 100mm 짙은 띠 */
-      if(Math.abs(lx)>0.001&&Math.abs(lz)>0.001){var sw=mk(root,Math.hypot(lx,lz),WHm,T,cx,WHm/2,cz,0xeceae4);sw.rotation.y=-Math.atan2(lz,lx);
+      if(Math.abs(lx)>0.001&&Math.abs(lz)>0.001){var sw=fpFlatWall(mk(root,Math.hypot(lx,lz),WHm,T,cx,WHm/2,cz,0xeceae4));sw.rotation.y=-Math.atan2(lz,lx);
         mk(root,Math.hypot(lx,lz),0.1,BT,cx,0.05,cz,0x5f5d58).rotation.y=sw.rotation.y;return;}   /* 사선 벽 */
-      mk(root,Math.abs(lx)||T,WHm,Math.abs(lz)||T,cx,WHm/2,cz,0xeceae4);
+      fpFlatWall(mk(root,Math.abs(lx)||T,WHm,Math.abs(lz)||T,cx,WHm/2,cz,0xeceae4));
       mk(root,Math.abs(lx)||BT,0.1,Math.abs(lz)||BT,cx,0.05,cz,0x5f5d58);});
     /* 매장 밖 복도 바닥(가장자리로 흐려짐) + 광택 바닥 반사(집기·벽을 위아래로 뒤집어 바닥 아래에 한 벌 더) — R3.root 밖에 둬 사진 맞춤·집기 고르기에 끼지 않게 */
     if(R3.env){R3.scene.remove(R3.env);R3.env.children.forEach(function(c){if(c.userData.own){c.geometry.dispose();c.material.dispose();}});}
@@ -41240,20 +41246,17 @@ window.fpPng=function(){
   var nm="화이트샌즈_3D집기_"+ST.W+"x"+ST.D,c=null;
   try{var _gl=R3.ren.getContext();if(T3.lost||!_gl||_gl.isContextLost())fpRenew3d();}catch(e){fpRenew3d();}
   /* 저장본은 사진처럼(2026-11-12 영업2팀) — fpPhotoShot이 선을 빼고 재질·조명·배경을 바꿔 찍은 뒤 되돌린다. 실패하면 예전 3D 그림 */
-  try{if(window.fpPhotoShot)c=window.fpPhotoShot({scene:R3.scene,R3:R3,sun:R3.sun,shot:function(){return shot3d(3840);},redraw:render3d});}catch(e){console.warn("사진 모드 실패",e);c=null;}
+  try{c=window.fpScreenShot?window.fpScreenShot({R3:R3,shot:function(){return shot3d(3840);},redraw:render3d}):null;}catch(e){console.warn("3D 그림 실패",e);c=null;}   /* 화면 3D 그대로(2026-12-11 "A로") */
   /* 힉스필드 실사(2026-11-16 영업2팀) — 3D 그림을 참고로 보내 실사를 받는다. 못 만들면 fpRealSave가 위 사진 모드 그림(c)을 저장한다 */
   /* 힉스필드 실사 저장은 뺐다(2026-12-08 영업2팀 "힉스필드 하지말고") — 화면과 같은 사진 모드 그림(c)을 바로 저장. fpRealSave 함수는 남김 */
   if(!c)c=shot3d(3840);
   /* 빈 흰 그림 막기(2026-12-09 영업2팀 "집기1 저장시 이미지가 없습니다") — 3D 그래픽(WebGL)이 끊기면(메모리 부족 등) 흰 바탕만 저장됐다.
      끊겼거나 그림이 비었으면 3D 화면을 새로 만들어 한 번 더 찍고, 그래도 비면 저장하지 않는다 */
   if(_cvBlank(c)){fpRenew3d();c=null;
-    try{if(window.fpPhotoShot)c=window.fpPhotoShot({lite:true,scene:R3.scene,R3:R3,sun:R3.sun,shot:function(){return shot3d(2560);},redraw:render3d});}catch(e){c=null;}   /* 다시 찍을 땐 가볍게(2560px · 그림자 지도 그대로) */
+    try{c=window.fpScreenShot?window.fpScreenShot({R3:R3,shot:function(){return shot3d(2560);},redraw:render3d}):null;}catch(e){c=null;}   /* 다시 찍을 땐 가볍게(2560px · 그림자 지도 그대로) */
     if(!c||_cvBlank(c))c=shot3d(2560);
     if(_cvBlank(c)){msg("3D 그림을 만들지 못했습니다 — 화면을 새로 고침(F5)한 뒤 다시 저장해 주세요.",true);return;}}
-  /* ①·② 골라 받기(2026-12-09) — ①은 다듬은 값으로 한 번 더 찍는다(못 찍으면 위 그림 c) */
-  var one=null;try{if(window.fpPhotoShot&&window.fpTunedShot)one=window.fpScreenShot?window.fpScreenShot({R3:R3,shot:function(){return shot3d(3840);},redraw:render3d}):fpTunedShot(function(){return window.fpPhotoShot({scene:R3.scene,R3:R3,sun:R3.sun,noLine:true,shot:function(){return shot3d(3840);},redraw:render3d});},render3d);}catch(e){one=null;}
-  if(!one||_cvBlank(one))one=c;
-  if(window.fpPickSave){fpPickSave({base:nm,msg:msg,dl:download,one:one,scene:function(){return fpSceneExport(R3);}});msg("저장할 그림을 골라 주세요 — ② 블렌더는 15초쯤 걸립니다.");return;}
+  /* ①·② 골라 받기 창은 뺐다(2026-12-11 영업2팀 "블렌더 빼주세요") — 화면 3D 그대로 바로 저장. fpPickSave·fpSceneExport·블렌더 코드는 남김 */
   download(c.toDataURL("image/jpeg",0.93),nm+".jpg");
   msg("3D 이미지를 "+c.width+"×"+c.height+" 크기로 저장했습니다.");
 };
@@ -43603,7 +43606,7 @@ function rebuild3d(){
     var WHm=(ST.wallH||2400)/1000;
     ST.blocks.forEach(function(b){var bw2=(b.x1-b.x0)/1000,bd2=(b.z1-b.z0)/1000;
       if(b.o){if(ST.poly)return;var cvr=new THREE.Mesh(new THREE.BoxGeometry(bw2,0.004,bd2),new THREE.MeshLambertMaterial({color:0xdfe3e8}));cvr.position.set((b.x0+b.x1)/2000-w/2,0.006,(b.z0+b.z1)/2000-d/2);cvr.userData.fl=1;root.add(cvr);return;}   /* 공간 밖 = 바닥 덮개 */
-      mk(root,bw2,WHm,bd2,(b.x0+b.x1)/2000-w/2,WHm/2,(b.z0+b.z1)/2000-d/2,0xf3d2bf);});
+      fpFlatWall(mk(root,bw2,WHm,bd2,(b.x0+b.x1)/2000-w/2,WHm/2,(b.z0+b.z1)/2000-d/2,0xf3d2bf));});
     if(ST.poly&&ST.poly.length>=3){   /* 공간 밖 바닥 덮개 — 네모에서 공간 꼭짓점 모양을 뺀 판(2026-10-27) */
       var tw=function(x,z){return [x/1000-w/2,-(z/1000-d/2)];},c0=tw(0,0),c1=tw(ST.W,ST.D),osh=new THREE.Shape(),hole=new THREE.Path();
       osh.moveTo(c0[0],c0[1]);osh.lineTo(c1[0],c0[1]);osh.lineTo(c1[0],c1[1]);osh.lineTo(c0[0],c1[1]);osh.lineTo(c0[0],c0[1]);
@@ -43612,9 +43615,9 @@ function rebuild3d(){
     }
     walls().forEach(function(wl){var lx=(wl.x1-wl.x0)/1000,lz=(wl.z1-wl.z0)/1000,T=0.06;
       var cx=(wl.x0+wl.x1)/2000-w/2,cz=(wl.z0+wl.z1)/2000-d/2,BT=T+0.014;   /* 걸레받이 — 벽 아래 100mm 짙은 띠 */
-      if(Math.abs(lx)>0.001&&Math.abs(lz)>0.001){var sw=mk(root,Math.hypot(lx,lz),WHm,T,cx,WHm/2,cz,0xeceae4);sw.rotation.y=-Math.atan2(lz,lx);
+      if(Math.abs(lx)>0.001&&Math.abs(lz)>0.001){var sw=fpFlatWall(mk(root,Math.hypot(lx,lz),WHm,T,cx,WHm/2,cz,0xeceae4));sw.rotation.y=-Math.atan2(lz,lx);
         mk(root,Math.hypot(lx,lz),0.1,BT,cx,0.05,cz,0x5f5d58).rotation.y=sw.rotation.y;return;}   /* 사선 벽 */
-      mk(root,Math.abs(lx)||T,WHm,Math.abs(lz)||T,cx,WHm/2,cz,0xeceae4);
+      fpFlatWall(mk(root,Math.abs(lx)||T,WHm,Math.abs(lz)||T,cx,WHm/2,cz,0xeceae4));
       mk(root,Math.abs(lx)||BT,0.1,Math.abs(lz)||BT,cx,0.05,cz,0x5f5d58);});
     /* 매장 밖 복도 바닥(가장자리로 흐려짐) + 광택 바닥 반사(집기·벽을 위아래로 뒤집어 바닥 아래에 한 벌 더) — R3.root 밖에 둬 사진 맞춤·집기 고르기에 끼지 않게 */
     if(R3.env){R3.scene.remove(R3.env);R3.env.children.forEach(function(c){if(c.userData.own){c.geometry.dispose();c.material.dispose();}});}
@@ -43713,20 +43716,17 @@ window.fp2Png=function(){
   var nm="화이트샌즈_3D집기_"+ST.W+"x"+ST.D,c=null;
   try{var _gl=R3.ren.getContext();if(T3.lost||!_gl||_gl.isContextLost())fpRenew3d();}catch(e){fpRenew3d();}
   /* 저장본은 사진처럼(2026-11-12 영업2팀) — fpPhotoShot이 선을 빼고 재질·조명·배경을 바꿔 찍은 뒤 되돌린다. 실패하면 예전 3D 그림 */
-  try{if(window.fpPhotoShot)c=window.fpPhotoShot({scene:R3.scene,R3:R3,sun:R3.sun,shot:function(){return shot3d(3840);},redraw:render3d});}catch(e){console.warn("사진 모드 실패",e);c=null;}
+  try{c=window.fpScreenShot?window.fpScreenShot({R3:R3,shot:function(){return shot3d(3840);},redraw:render3d}):null;}catch(e){console.warn("3D 그림 실패",e);c=null;}   /* 화면 3D 그대로(2026-12-11 "A로") */
   /* 힉스필드 실사(2026-11-16 영업2팀) — 3D 그림을 참고로 보내 실사를 받는다. 못 만들면 fpRealSave가 위 사진 모드 그림(c)을 저장한다 */
   /* 힉스필드 실사 저장은 뺐다(2026-12-08 영업2팀 "힉스필드 하지말고") — 화면과 같은 사진 모드 그림(c)을 바로 저장. fpRealSave 함수는 남김 */
   if(!c)c=shot3d(3840);
   /* 빈 흰 그림 막기(2026-12-09 영업2팀 "집기1 저장시 이미지가 없습니다") — 3D 그래픽(WebGL)이 끊기면(메모리 부족 등) 흰 바탕만 저장됐다.
      끊겼거나 그림이 비었으면 3D 화면을 새로 만들어 한 번 더 찍고, 그래도 비면 저장하지 않는다 */
   if(_cvBlank(c)){fpRenew3d();c=null;
-    try{if(window.fpPhotoShot)c=window.fpPhotoShot({lite:true,scene:R3.scene,R3:R3,sun:R3.sun,shot:function(){return shot3d(2560);},redraw:render3d});}catch(e){c=null;}   /* 다시 찍을 땐 가볍게(2560px · 그림자 지도 그대로) */
+    try{c=window.fpScreenShot?window.fpScreenShot({R3:R3,shot:function(){return shot3d(2560);},redraw:render3d}):null;}catch(e){c=null;}   /* 다시 찍을 땐 가볍게(2560px · 그림자 지도 그대로) */
     if(!c||_cvBlank(c))c=shot3d(2560);
     if(_cvBlank(c)){msg("3D 그림을 만들지 못했습니다 — 화면을 새로 고침(F5)한 뒤 다시 저장해 주세요.",true);return;}}
-  /* ①·② 골라 받기(2026-12-09) — ①은 다듬은 값으로 한 번 더 찍는다(못 찍으면 위 그림 c) */
-  var one=null;try{if(window.fpPhotoShot&&window.fpTunedShot)one=window.fpScreenShot?window.fpScreenShot({R3:R3,shot:function(){return shot3d(3840);},redraw:render3d}):fpTunedShot(function(){return window.fpPhotoShot({scene:R3.scene,R3:R3,sun:R3.sun,noLine:true,shot:function(){return shot3d(3840);},redraw:render3d});},render3d);}catch(e){one=null;}
-  if(!one||_cvBlank(one))one=c;
-  if(window.fpPickSave){fpPickSave({base:nm,msg:msg,dl:download,one:one,scene:function(){return fpSceneExport(R3);}});msg("저장할 그림을 골라 주세요 — ② 블렌더는 15초쯤 걸립니다.");return;}
+  /* ①·② 골라 받기 창은 뺐다(2026-12-11 영업2팀 "블렌더 빼주세요") — 화면 3D 그대로 바로 저장. fpPickSave·fpSceneExport·블렌더 코드는 남김 */
   download(c.toDataURL("image/jpeg",0.93),nm+".jpg");
   msg("3D 이미지를 "+c.width+"×"+c.height+" 크기로 저장했습니다.");
 };
