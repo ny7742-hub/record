@@ -22,7 +22,7 @@
 > **2026-12-11 — ④ 슬랙 CX팀 칸에 [↗ 슬랙에서 보기]**(영업2팀 "문구복사 옆에 슬랙에 올린 곳으로 이동"): 올린 뒤(`slackAt`)에만 보인다. 지금은 웹훅으로 올려 글 주소가 없어 #cx팀 채널(`C02UXMEN8SZ`)을 연다 — 봇(slack-bot.json)으로 올려 `slackTs`가 있으면 그 글로 바로 간다.
 > **2026-12-04 — 발주 시간 줄이기**(영업2팀 "전체 발주하는 시간이 오래 걸립니다"): 12/4 실제 기록 — 발주(--save) 2분 29초 + 메일 보내기(--send, 프로그램 새로 띄움) 46초. ① `costco-order.mjs`가 ⓪ 보낸 메일 확인(12초)과 ①② 두 DSS 창 열기·주문 읽기(15초씩)를 **동시에** 한다(결과 검사는 예전처럼 1번 → 2번). ② 발주(--save)는 초안을 만들지 않고 **바로 보낸다**(`DIRECT_SEND`, 같은 사람 서명) — 보내기 전에 `ccOrderLog`를 `draft`로 먼저 적고, 보낸 뒤 `sent`·`sentBy`·`sentAt`. 바로 보내기가 실패하면 `draft`로 남기고 코드 0으로 끝나 saip-watch `ccChainSend`가 예전처럼 `--send`(이미 보낸 메일이면 다시 안 보냄)로 이어 받는다. 끄려면 `DIRECT_SEND = false`. 백업 `_backup-costco-order-1204-fast.mjs`. 메일 본문(`mailBody`)도 같은 날 줄을 나눔: `안녕하세요,` / `화이트샌즈 {이름} {직함}입니다.` / `금일 코스트코 발주서 전달드리오니` / `확인 부탁드립니다.` / `감사합니다.` / (빈 줄) / `화이트샌즈` / `{이름} 드림.` / 하이웍스에 저장된 서명(로고·BRAND URL — 쓰기 화면 `#sign_body`를 지우지 않고 그 위 빈 줄에 본문만, 서명에 누른 사람 이름이 있을 때. 아니면 예전처럼 비우고 `mail-signature.json` 글 서명). 화면: AUTO 코스트코 칸의 긴 진행 바(`.a2-prog`)는 뺐고(`_a2ProgScan`에서 `#auto2CcCard` 건너뜀, 제목 줄 단계 칩은 그대로), ⓪ 등록 여부(`_x0Html`, 코스트코만 씀)는 한 줄(세매 · 이카운트 · 경고 · 🔄 재확인).
 
-> **2026-12-02 — ⑤는 「DSS 송장입력」(판매현황 줄 뺌, 완료 = DSS 송장만). ▶ 송장 · 판매현황 실행 단추는 DSS 송장 → 판매현황에 더해 세매(코코 온라인) 올리기 요청(`saipReq.wsu`, mode upload, only 코코 온라인)는 따로 남기지 않고(wsu는 PlayMD 판매일보용이라 `PM_OFF_KINDS`로 막힘) **같은 cc 요청에 `wsOnly:true`**(⓪ 세매 체크 끔이면 빼고)를 붙여 `playmd-hs-saip --ws-only`가 회신 줄로 세매를 올린다. 송장·판매현황이 끝났어도 세매(`wssalesDays[날짜|코코 온라인]`)가 비었으면 단추가 다시 돈다. `--ws-only`는 세매 DB 시간 초과(statement timeout)면 30초 뒤 최대 2번 더(12/2 15:25 실패 뒤 다시 안 올라가 ⑥이 멈춘 일). 세매 데이터관리 링크는 `?tab=data`(#data는 대시보드로 감)**, **⑥은 세매 등록 여부 확인만**(세매에 있으면 금액 표시, 없으면 「세매 데이터관리」 링크 — 「↗ 매출등록 카드」 단추는 뺌). 건수 확인 줄은 팀별 두 줄(스포츠용품팀·베이직팀).
+> **2026-12-02 — ⑤는 「DSS 송장입력」(판매현황 줄 뺌, 완료 = DSS 송장만). ▶ 송장 · 판매현황 실행 단추는 DSS 송장 → 판매현황에 더해 세매(코코 온라인) 올리기 요청(`saipReq.wsu`, mode upload, only 코코 온라인)는 따로 남기지 않고(wsu는 PlayMD 판매일보용이라 `PM_OFF_KINDS`로 막힘) **같은 cc 요청에 `wsOnly:true`**(⓪ 세매 체크 끔이면 빼고)를 붙여 `hs-saip --ws-only`가 회신 줄로 세매를 올린다. 송장·판매현황이 끝났어도 세매(`wssalesDays[날짜|코코 온라인]`)가 비었으면 단추가 다시 돈다. `--ws-only`는 세매 DB 시간 초과(statement timeout)면 30초 뒤 최대 2번 더(12/2 15:25 실패 뒤 다시 안 올라가 ⑥이 멈춘 일). 세매 데이터관리 링크는 `?tab=data`(#data는 대시보드로 감)**, **⑥은 세매 등록 여부 확인만**(세매에 있으면 금액 표시, 없으면 「세매 데이터관리」 링크 — 「↗ 매출등록 카드」 단추는 뺌). 건수 확인 줄은 팀별 두 줄(스포츠용품팀·베이직팀).
 
 > **2026-12-01 — 코스트코 자동발주 ⑥은 세매(코코 온라인)만**(영업2팀 "오토탭의 플레이엠디 등록건은 안해도 됩니다"): `_ccPickOf`가 12/1부터 pm을 끄고(⓪ PlayMD 체크칸·⑥ 📒 PlayMD 줄 안 보임), 승인 기록 `ccApprove.pm=false` → 자동화 PC는 mode `dss` + `wsOnly`(회신 줄로 세매).
 > 자동화 PC `saip-watch.mjs`도 `CC_CHAIN.pmOffSince='2026-12-02'`부터는 승인 기록에 pm이 켜져 있어도(예전 화면) PlayMD 없이 간다(`_ccPmOff`, 백업 `_backup-saip-watch-1201-nopm.mjs`). 12/1은 바꾸기 전에 PlayMD까지 등록됐다(13:15 · 21개).
@@ -76,7 +76,7 @@
   자비스 페이지 열기(goto) 60초 · 준비 대기(`jarvisReady`) 2분 · 팀 공유 자료 받기 대기 90초. 넘으면
   `✖ 자비스 화면이 응답하지 않아 멈춤 — 판매현황은 다음에 다시 (단계 N초 넘음)`을 남기고 exit 1(브라우저 닫기도 10초까지만).
   `ccRegisterSalesFromRows`를 부른 뒤로는 끊지 않는다. 공용 `jarvisReady`(automation `jarvis-auth.mjs`)도 로그인 상태를 묻는 데 15초 넘게
-  답이 없으면 '자비스 화면이 응답하지 않습니다'로 끝난다(전체 maxSec+15초) — 같은 함수를 쓰는 playmd-daily·playmd-hs-saip·playmd-return·
+  답이 없으면 '자비스 화면이 응답하지 않습니다'로 끝난다(전체 maxSec+15초) — 같은 함수를 쓰는 playmd-daily·hs-saip·playmd-return·
   costco-order·slack-notify도 화면이 멈추면 끝없이 기다리지 않는다.
   **이미 다 등록된 날은 자비스를 열지 않는다** — 팀 공유 `ccPdfDone`에 주문번호마다 회신 줄 수만큼 기록(`주문번호|…`)이 있으면
   `이미 판매현황에 등록된 날이라 건너뜁니다`로 끝(exit 0). DSS 송장만 다시(mode `dss`) 요청도 판매현황을 다시 돌리는데,
@@ -178,19 +178,19 @@
   - **미출고**: `hiworks-cc.mjs parseUnship` — 회신 본문(`text_content`, `--- 원본 메일` 위쪽)에서 '미출고'를 찾는다. `미출고 없습니다`면 없음, 언급이 없으면 없음으로 본다.
     '미출고'가 있는데 '없'이 아니면 위쪽의 10~15자리 숫자(하이픈 빼고, 0으로 시작하는 전화번호 제외)를 미출고 번호로 본다 — **9/21~11/17 회신에 실제 미출고가 한 번도 없어 적는 모양을 못 봤다**. 번호를 못 읽으면 `unknown` → DSS 송장 입력이 멈춘다(사람이 메일 보고).
     `saip-ready`가 `saipReady.cc[].unship`으로 올려 승인 칸에 미리 보이고, `dss-invoice.mjs`가 그 송장번호(또는 주문번호)를 도매발주서 짝에서 빼 **DSS26·31 어디에도 안 올린다**(`ccDssStatus.unship {nos,text,orders}`).
-    **PlayMD 사입출고에서도 뺀다**(같은 날 영업2팀 "플레이엠디 사입출고에서도 미출고는 빼주세요"): `playmd-hs-saip.mjs dropUnshipRows` — 회신 첨부를 받은 직후 줄의 어느 칸이든(운송장번호·주문번호(쇼핑몰)·(사방넷)) 숫자만 남긴 값이 미출고 번호면 그 줄을 지운 파일로 등록한다.
+    **PlayMD 사입출고에서도 뺀다**(같은 날 영업2팀 "플레이엠디 사입출고에서도 미출고는 빼주세요"): `hs-saip.mjs dropUnshipRows` — 회신 첨부를 받은 직후 줄의 어느 칸이든(운송장번호·주문번호(쇼핑몰)·(사방넷)) 숫자만 남긴 값이 미출고 번호면 그 줄을 지운 파일로 등록한다.
     **카톡 미출고 파일도 본다**(같은 날 영업2팀 "코스트코는 첨부된 파일에 송장번호가 있다면 빼주셔야합니다"): 물류가 카톡으로 보내는 `미출고 (N).xlsx`(자동화 PC `Documents\카카오톡 받은 파일`, 가장 최근 것 하나) — 날짜 시트 `YYYYMMDD`,
     5칸 묶음 [차수·운송장번호·미출고 품목·미출고수량·출고 수량]이 가로로 셋, **미출고 품목이나 수량이 적힌 줄의 운송장번호**가 미출고. `hiworks-cc.mjs kakaoUnship` → `mergeUnship`이 회신 본문 미출고와 합쳐 `hit.unship`에 넣으므로
     DSS 송장·PlayMD 사입출고·⑤ 승인 칸이 그대로 쓰고, **판매현황(`cc-sales-register.mjs`)도 그 줄을 뺀다**(`미출고 N줄(뺌)`). 그 날짜 시트가 없으면 빼지 않는다(파일이 아직 안 왔을 수 있음 — `unship.kakao.sheet` 없음).
     첫 사례: 11/16 `601485795776` 바르셀 코스트코 그레이 2개(주문 349090926).
     번호를 못 읽으면(`unknown`) 등록하지 않고 멈춘다. 뺀 줄은 등록 결과 항목 `unship {nos, removed, miss}`·로그에. 백업 `_backup-playmd-hs-saip-1117-unship.mjs`.
     **코스트코탭 판매현황(cc-sales-register)은 아직 미출고도 더한다** — 바꾸려면 거기에도 빼기를 넣을 것.
-  - **⑥ 세매 먼저 → PlayMD**(2026-11-25 영업2팀 "플레이엠디는 이번달까지만 사용할거라 세매 부터 등록으로"): `playmd-hs-saip.mjs`(cc 저장)가 PlayMD에 넣기 **직전** `ccWsFirst` —
+  - **⑥ 세매 먼저 → PlayMD**(2026-11-25 영업2팀 "플레이엠디는 이번달까지만 사용할거라 세매 부터 등록으로"): `hs-saip.mjs`(cc 저장)가 PlayMD에 넣기 **직전** `ccWsFirst` —
     그 날 사입출고 줄 전체를 `logs/cc-ws-rows-MMDD.json`으로 넘겨 `wssales-upload.mjs --force --day --only=코코 온라인 --rows=…`. 판매일보와 같은 53칸으로 한 줄씩(영수증번호 0001 · 코스트코 온라인 COSO · 상품명·칼라명·원가는 `ws/productData`, 파일 `downloads/wssales-cc/세매먼저_코코온라인_YYYYMMDD.xlsx`).
     세매는 같은 줄이 여러 개여도 다 받는다(11/24 판매일보 20줄 = 세매 20줄). 세매에 이미 그 금액이 있으면 wssales-upload가 건너뜀. 끝나면 `ccChainLog[날짜].ws·wsFirst` → 아래 `ccChainWs`는 안 돈다.
     ⓪ 세매 체크 끔(`ccApprove.ws === false`)·`automation/cc-ws-first-off.flag`면 안 함. **실패해도 PlayMD는 이어 가고**, 그때는 아래 예전 방식(판매일보 뒤)으로 다시. 자비스 ⑥ 칸은 세매 줄이 위(`WU.rows` = 먼저 올림).
     **PlayMD를 끄고 승인한 날**(2026-11-25 영업2팀 "플레이엠디 끄고 승인한 날도 등록되게"): `ccChainTick`이 `mode:'dss'` 요청에 `wsOnly:true`(세매 체크일 때) → saip-watch가 **DSS 송장 → 판매현황이 끝난 뒤**(2026-12-07 영업2팀 "DSS 송장입력 후에 세매" — 그 전엔 세매 먼저였다, 카드 ⑥은 세매를 실제로 올릴 때만 '지금')
-    `playmd-hs-saip.mjs --save --kind=cc --ws-only`: 회신 파일을 자비스로 바꿔 사입출고 줄만 만들고 `ccWsFirst`로 세매만 올린 뒤 끝(PlayMD 조회·저장·등록 기록·`ccSaipStatus` 카드는 안 건드림, 상태 `wsonly`). 요청의 끝/실패 코드는 이 세매 결과.
+    `hs-saip.mjs --save --kind=cc --ws-only`: 회신 파일을 자비스로 바꿔 사입출고 줄만 만들고 `ccWsFirst`로 세매만 올린 뒤 끝(PlayMD 조회·저장·등록 기록·`ccSaipStatus` 카드는 안 건드림, 상태 `wsonly`). 요청의 끝/실패 코드는 이 세매 결과.
     자비스 ⑥ 세매 줄: `회신 줄로 세매 파일 만드는 중` → `✅ 회신 줄로 올림`. 백업 `automation/_backup-*-1125-wsfirst.mjs` · `_backup-*-1125-wsonly.mjs`.
   - **⑥ 세매(예전 · 먼저 올리기 실패 때)**: `ccChainWs` — 승인 날짜의 PlayMD 사입출고(`saipLog.cc`)가 끝나고 그 뒤에 받은 판매일보(`downloads/매장판매일보_YYYYMM01-오늘.xlsx`, 매시 받기)가 있으면
     `saipReq.wsu {mode:'upload', only:'코코 온라인', day, chain}` → `wssales-upload.mjs --force --only=코코 온라인 --day=YYYY-MM-DD`(그 하루만, 오늘이어도 — 결과는 `ws/wssalesUpload.cc`, 그날 .done·자동화 탭 결과 칸은 안 건드림).
@@ -267,7 +267,7 @@
   슬랙 알림은 빼기로 했다(영업2팀). 만들 때 Claude Code 자동 모드 안전 확인이 '실제 거래'로 막아 영업2팀이 수동(매번 확인) 모드로 바꿔 진행했다.
 
 - **DSS 송장 자동 입력 `automation/dss-invoice.mjs`**(2026-10-01 영업2팀) — **🛒 코스트코 매출등록 버튼 뒤에 이어서 돈다**:
-  자동화 PC(`saip-watch`)가 cc 매출등록(`playmd-hs-saip`)을 끝내면 `dss-invoice --date --save --by`를 부른다(미리보기 요청이면 DSS도 미리보기).
+  자동화 PC(`saip-watch`)가 cc 매출등록(`hs-saip`)을 끝내면 `dss-invoice --date --save --by`를 부른다(미리보기 요청이면 DSS도 미리보기).
   결과는 `ws/ccDssStatus`(`{mmdd,mode,by,at,ok,accounts:[{who,orders,uploaded,still}],notInDss,errors}`) → 자비스 코스트코 카드 맨 아래 `DSS 송장` 줄(`_ccDssLine`).
   **올리기 결과는 날짜별 `saves`에도 남긴다**(2026-11-05 영업2팀 — 15:06에 11/5 송장 57건을 올렸는데 15:10 자동 중복 검수(10/21 미리보기)가 문서를 덮어 ⑤가 "DSS 송장 아직"으로 남았다): `ws/ccDssStatus.saves[MMDD]`(최근 20일) · 자비스는 `_ccDssSaveOf(MMDD)`로 읽는다(⑤ 단계 · 매출등록 카드 송장 줄 · 송장만 다시 · `_ccDssLine`).
   **같은 날 다시 올리면 앞 기록과 합친다**(2026-11-25 영업2팀 — 11/23 17:06 DSS31 59건을 올리고 18:58 DSS26 7건만 다시 올리자 기록이 `DSS31 0건 · DSS에 없음 59건`으로 덮였다, 실제로는 다 발송완료): `dss-invoice.mjs mergeSave` —
