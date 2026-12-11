@@ -1492,6 +1492,7 @@ input[type=checkbox]:not([style*="width"]),input[type=radio]:not([style*="width"
   function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
   function won(n){return (Number(n)||0).toLocaleString("ko-KR");}
   function lastYm(){var d=new Date();d.setDate(1);d.setMonth(d.getMonth()-1);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");}
+  function thisYm(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");}
   function ymOf(r){return r.ym||String(r.dt||"").slice(0,7);}
   function ymKo(ym){var p=String(ym).split("-");return p.length===2?p[0]+"년 "+Number(p[1])+"월":ym;}
   function kdt(iso){if(!iso)return "";var d=new Date(iso);if(isNaN(d))return String(iso);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
@@ -1500,6 +1501,8 @@ input[type=checkbox]:not([style*="width"]),input[type=radio]:not([style*="width"
   function listen(){
     if(M.on||typeof fbDB==="undefined"||!fbDB)return;M.on=true;
     try{fbDB.ref("ws/ccMkt").on("value",function(s){M.data=s.val()||{};paint();},function(e){M.msg="팀 자료를 읽지 못했습니다: "+(e&&e.message||e);paint();});}catch(e){}
+    try{fbDB.ref("ws/ccMktSt").on("value",function(s){M.st=s.val()||null;paint();},function(){});}catch(e){}
+    try{fbDB.ref("ws/ccMktReq").on("value",function(s){M.req=s.val()||null;paint();},function(){});}catch(e){}
   }
   function all(){return Object.keys(M.data).map(function(k){return M.data[k];}).filter(function(r){return r&&r.no;});}
   function rowsOf(ym){return all().filter(function(r){return ymOf(r)===ym;}).sort(function(a,b){return String(a.dt||"").localeCompare(String(b.dt||""))||String(a.no).localeCompare(String(b.no));});}
@@ -1534,7 +1537,16 @@ input[type=checkbox]:not([style*="width"]),input[type=radio]:not([style*="width"
     if(!canWrite()||!confirm("문서번호 "+no+" 입금표를 목록에서 지울까요?"))return;
     fbDB.ref("ws/ccMkt/"+no).remove().catch(function(e){alert("지우지 못했습니다: "+(e&&e.message||e));});
   };
-  window.ccMktYm=function(v){M.ym=v;paint();};
+  window.ccMktYm=function(v){M.ym=v;M.yr=String(v).slice(0,4);paint();};
+  window.ccMktYr=function(y){M.yr=y;var A=all().filter(function(r){return ymOf(r).slice(0,4)===y;}).map(ymOf).sort();M.ym=A.length?A[A.length-1]:y+"-01";paint();};
+  /* 🔄 지금 받기 → 자동화 PC(uplus-remit.mjs)가 그 달들을 배달일 한 달씩 U+에서 받는다(최대 24달) */
+  window.ccMktReq=function(){
+    var f=(document.getElementById("cmReqFrom")||{}).value,t=(document.getElementById("cmReqTo")||{}).value;
+    if(!/^\d{4}-\d{2}$/.test(f||"")||!/^\d{4}-\d{2}$/.test(t||"")||f>t){alert("받을 달을 맞게 골라 주세요(앞 달 ≤ 뒤 달)");return;}
+    if(!canWrite()){alert("자비스에 로그인(승인된 계정)해야 요청할 수 있습니다");return;}
+    var by="";try{by=(firebase.auth().currentUser||{}).email||"";by=by.split("@")[0];}catch(e){}
+    fbDB.ref("ws/ccMktReq").set({at:new Date().toISOString(),from:f,to:t,by:by||"자비스"}).catch(function(e){alert("요청 실패: "+(e&&e.message||e));});
+  };
 
   /* ── 입금표 그림(U+ 미리보기 모양) ── */
   var F='"Malgun Gothic","맑은 고딕","Apple SD Gothic Neo",sans-serif',BL="#3a6fb7",LB="#eaf1fb";
@@ -1611,13 +1623,31 @@ input[type=checkbox]:not([style*="width"]),input[type=radio]:not([style*="width"
       '<b style="font-size:16px">📣 코스트코 마케팅비용</b>'+
       '<span style="color:#5b6675;font-size:12px">U+ 전자문서 받은입금표 · 배달일 기준 달별</span>'+
       '<a href="https://edocu.uplus.co.kr/w20/edi.remittance.listRemittance.do" target="_blank" rel="noopener" style="margin-left:auto;font-size:12px">↗ U+ 전자문서 열기</a></div>';
-    /* 달별 정리 */
-    var yrs={};ymList.forEach(function(y){yrs[y.slice(0,4)]=(yrs[y.slice(0,4)]||0)+byYm[y].t;});
-    h+='<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">'+
-      (ymList.length?ymList.map(function(y){var on=y===M.ym;return '<button onclick="ccMktYm(\''+y+'\')" style="cursor:pointer;text-align:left;min-width:130px;padding:8px 12px;border-radius:8px;border:'+(on?'2px solid #b85f3e':'1px solid #e5e0d6')+';background:'+(on?'#f5f0e8':'#fff')+'">'+
-        '<div style="font-size:12px;color:#5b6675">'+ymKo(y)+'</div><div style="font-size:16px;font-weight:700">'+won(byYm[y].t)+'원</div><div style="font-size:11px;color:#5b6675">'+byYm[y].n+'건</div></button>';}).join("")
-       :'<span style="color:#5b6675;font-size:13px">아직 저장된 입금표가 없습니다</span>')+'</div>';
-    if(Object.keys(yrs).length)h+='<div style="font-size:12px;color:#5b6675;margin:-6px 0 12px">연 합계: '+Object.keys(yrs).sort().reverse().map(function(y){return y+"년 "+won(yrs[y])+"원";}).join(" · ")+'</div>';
+    /* U+ 자동 받기(자동화 PC uplus-remit.mjs — 하루 한 번 지난달·이번 달, 🔄 지금 받기 = ws/ccMktReq) */
+    var S=M.st||{},R=M.req;
+    h+='<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px;padding:8px 10px;border:1px solid #e5e0d6;border-radius:8px;font-size:12px">'+
+      '<span>U+ 자동 받기</span>'+
+      (R?'<b>⏳ 받는 중('+esc(R.from)+'~'+esc(R.to)+') — 1~3분</b>'
+        :S.at?'<span>'+(S.ok?'✅':'❌')+' '+esc(kdt(S.at))+' '+esc(new Date(S.at).toTimeString().slice(0,5))+' · '+esc(S.msg||"")+'</span>':'<span style="color:#5b6675">아직 받은 적 없음 — 자동화 PC가 하루 한 번(9시 뒤) 지난달·이번 달을 받습니다</span>')+
+      '<span style="margin-left:auto;display:flex;gap:4px;align-items:center"><input type="month" id="cmReqFrom" value="'+esc(lastYm())+'" style="padding:2px 4px">~<input type="month" id="cmReqTo" value="'+esc(thisYm())+'" style="padding:2px 4px">'+
+      '<button class="btn" onclick="ccMktReq()" style="padding:4px 10px"'+(R?' disabled':'')+'>🔄 지금 받기</button></span></div>';
+    /* 월별 정리 — 고른 해의 1~12월(없는 달은 0), 줄을 누르면 그 달 입금표 */
+    var years={};ymList.forEach(function(y){years[y.slice(0,4)]=1;});years[M.ym.slice(0,4)]=1;
+    var yr=M.yr||M.ym.slice(0,4),yList=Object.keys(years).sort().reverse();
+    var mrow=[],yTot=0,yN=0;
+    for(var mi=1;mi<=12;mi++){var ym=yr+"-"+String(mi).padStart(2,"0"),b=byYm[ym]||{n:0,t:0};yTot+=b.t;yN+=b.n;
+      var rb={};rowsOf(ym).forEach(function(r){var k=rbno(r)||"-";rb[k]=(rb[k]||0)+(Number(r.amt)||0);});
+      var on=ym===M.ym;
+      mrow.push('<tr onclick="ccMktYm(\''+ym+'\')" style="cursor:pointer;'+(on?'background:#f5f0e8;font-weight:700':'')+'">'+
+        '<td style="'+td+'white-space:nowrap">'+(on?'▶ ':'')+mi+'월</td><td style="'+td+'text-align:right">'+(b.n||'')+'</td>'+
+        '<td style="'+td+'text-align:right;'+(b.t?'font-weight:600':'color:#5b6675')+'">'+(b.t?won(b.t):'-')+'</td>'+
+        '<td style="'+td+'font-size:12px;color:#5b6675">'+Object.keys(rb).sort().map(function(k){return 'RBNO '+esc(k)+' '+won(rb[k]);}).join(" · ")+'</td></tr>');}
+    h+='<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b style="font-size:15px">월별 정리</b>'+
+      '<select onchange="ccMktYr(this.value)" style="padding:3px 6px">'+yList.map(function(y){return '<option value="'+y+'"'+(y===yr?' selected':'')+'>'+y+'년</option>';}).join("")+'</select>'+
+      '<span style="font-size:12px;color:#5b6675">배달일 기준 · 줄을 누르면 아래에 그 달 입금표</span></div>'+
+      '<div style="overflow-x:auto;margin-bottom:16px"><table class="xl-off" style="width:100%;max-width:760px;border-collapse:collapse;font-size:13px"><thead><tr style="background:#f5f0e8">'+
+      '<th style="padding:6px 8px;text-align:left">월</th><th style="padding:6px 8px;text-align:right">건수</th><th style="padding:6px 8px;text-align:right">합계(원)</th><th style="padding:6px 8px;text-align:left">RBNO별</th></tr></thead><tbody>'+
+      mrow.join("")+'<tr style="background:#f5f0e8;font-weight:700"><td style="padding:6px 8px">'+yr+'년 합계</td><td style="padding:6px 8px;text-align:right">'+yN+'</td><td style="padding:6px 8px;text-align:right">'+won(yTot)+'</td><td></td></tr></tbody></table></div>';
     /* 고른 달 */
     h+='<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px"><b style="font-size:15px">'+ymKo(M.ym)+'</b>'+
       '<span style="font-size:13px">합계 <b>'+won(tot)+'원</b> · '+rows.length+'건</span>'+
