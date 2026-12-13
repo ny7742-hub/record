@@ -425,7 +425,7 @@
   롯데 백화점 EDI · 현대 백화점 EDI · 코스트코 DSS · 메일함(하이웍스) · 롯데 파트너오피스(`lotteoffice`) · 더현대 파트너스(`thehyundai`, 2026-10-08 — 백화점몰 상품리스트) 바로가기가 `portalopen:<lotte|hyundai|dss|hiworks>`로
   **자동화 포탈 창**(9333 · `edi-chrome-profile`)에 열린다(HKCU `portalopen` → `automation/portal-open.vbs` → `portal-open.mjs`).
   **🔑 로그인 창 모두 열기는 뺐다**(2026-10-21 영업2팀 — 두 DSS 창을 한꺼번에 로그인 화면으로 열다 2번 창에 DSS26으로 로그인돼 발주가 두 번 멈췄다).
-  아침 알림(`_qcLoginNudge`, `qcLoginAllDay`)은 남겨 [로그인 상태 보기]로 **🤖 자동화 탭** 로그인 상태 칸으로 데려가고(`apOpen('auto','autoPlSites')`), 로그인은 **그 칸에서 사이트마다 하나씩** 한다.
+  아침 알림(`_qcLoginNudge`, `qcLoginAllDay`)은 **2026-12-13 영업2팀 "안나와도 됩니다"로 껐다**(함수 맨 앞 `return`) — 예전엔 [로그인 상태 보기]로 **🤖 자동화 탭** 로그인 상태 칸으로 데려가고(`apOpen('auto','autoPlSites')`), 로그인은 **그 칸에서 사이트마다 하나씩** 한다.
   바로가기 `코스트코 DSS` 칩은 자동화 창으로 열지 않고(평소 새 탭) `코스트코 DSS 2` 칩은 없앴다 — 자동화 창 DSS는 로그인 상태 칸에서만.
   **창마다 아이디**: 1번 창 `ckr.5834226`(DSS26) · 2번 창 `ckr.5834231`(DSS31) — `automation/portal-status.mjs DSS_ID`, 자비스 `PL_SITES.want`. DSS 칸에 늘 "이 창 아이디 … 📋 복사"를 보이고,
   다른 아이디면 portal-status가 `wrong`({who, want})으로 올려 칸이 빨갛게 "⚠ 다른 아이디로 로그인됨"(로그인됨으로 치지 않음) + 슬랙 알림(`slack-notify notifyWrongId`, 2분 연속이면 그 창·아이디로 하루 한 번).
