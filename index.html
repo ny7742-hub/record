@@ -1029,6 +1029,7 @@ input[type=checkbox]:not([style*="width"]),input[type=radio]:not([style*="width"
   <button class="tab-btn" id="tab-onstock" onclick="switchTab('onstock')">🏬 백화점몰 재고확인</button>
   <button class="tab-btn" id="tab-stock" onclick="switchTab('stock')">🏭 홈쇼핑몰 재고확인</button>
   <button class="tab-btn" id="tab-hnspay" onclick="switchTab('hnspay')">💸 홈쇼핑 대금</button><!-- 2026-12-14 영업2팀 "오토에 만들지 말고 따로 탭" · "젤 뒤로" — hnsPayRender, docs/sales.md -->
+  <button class="tab-btn" id="tab-cp" onclick="switchTab('cp')">🛒 쿠팡파트너스</button><!-- 2026-12-14 개인용 — 별도 페이지 coupang.html을 iframe으로, 💴 엔화와 함께 본인 계정에서만 보임(_meTabs), docs/coupang.md -->
   <button class="tab-btn" id="tab-fx" onclick="switchTab('fx')">💴 엔화</button><!-- 2026-12-14 "자비스에 따로 탭" — 별도 페이지 fx.html을 iframe으로, docs/fx.md -->
 <!-- 📦 송장건수 탭은 2026-12-09 영업2팀 "바로가기로 옮기고 탭에서는 삭제" — 버튼은 #tabRemoved, 바로가기 칩 「송장건수」가 switchTab('invcount') -->
   <!-- ⚙ 탭(탭 감추기) 단추는 2026-12-10 영업2팀 "삭제" — tabHideOpen 등 코드는 남김, 전에 숨긴 탭은 그 브라우저에 그대로 숨어 있음 -->
@@ -1533,7 +1534,23 @@ input[type=checkbox]:not([style*="width"]),input[type=radio]:not([style*="width"
 <div id="page-ccmkt" style="display:none"><div class="main" id="cmBody" style="max-width:1100px;padding:16px 20px"></div></div>
 <!-- 💸 홈앤 대금(2026-12-14 영업2팀 — 처음엔 AUTO 탭 칸, 같은 날 "따로 탭"으로) — automation/hns-pay.mjs → ws/hnsPay, hnsPayRender · docs/sales.md -->
 <!-- 💴 엔화 탭(2026-12-14): 개인용 엔화 저점매수·고점환전 페이지 fx.html을 그대로 띄운다(처음 열 때만 불러옴, 장부는 fx.html의 localStorage) -->
-<style>body.fx-on #qcBar,body.fx-on #qcBarHome{display:none!important}</style>
+<!-- 🛒 쿠팡파트너스 탭(2026-12-14): 개인용 coupang.html을 iframe으로(엔화 탭과 같은 방식) -->
+<div id="page-cp" style="display:none"><div style="padding:8px 12px 0;text-align:right;font-size:13px"><a href="coupang.html" target="_blank" rel="noopener">↗ 새 창으로 열기</a></div><iframe id="cpFrame" title="쿠팡파트너스 인스타 게시물" style="display:block;width:100%;height:calc(100vh - 150px);min-height:600px;border:0;background:#f4efe6" scrolling="no" allow="clipboard-write; web-share"></iframe></div>
+<!-- 💴 엔화·🛒 쿠팡파트너스 탭은 본인 계정에서만 보인다(2026-12-14 "나만 볼 수 있게") — 로그인 이메일의 SHA-256을 _ME_H와 비교(주소를 코드에 적지 않음). 화면에서 숨기는 것뿐: fx.html·coupang.html 주소를 알면 열 수 있고, 쿠팡 자료는 Firebase private/{uid}(본인만)·브라우저에 둔다 -->
+<style>body:not(.me-on) #tab-fx,body:not(.me-on) #tab-cp{display:none!important}body.fx-on #qcBar,body.fx-on #qcBarHome{display:none!important}</style>
+<script>
+var _ME_H="b2cd8ab5ec15af2911bef171c3d5097827353f8d0629dd9353b83b7636b5cd22",_meOk=null;
+function _meTabs(){
+  var loc=/^(localhost|127\.0\.0\.1)$/.test(location.hostname)||location.protocol==="file:";
+  function set(ok){_meOk=ok;document.body.classList.toggle("me-on",ok);
+    if(!ok){var a=document.querySelector("#tab-fx.active,#tab-cp.active");if(a)try{switchTab("home");}catch(e){}}}
+  if(loc)return set(true);
+  try{firebase.auth().onAuthStateChanged(function(u){var em=((u&&u.email)||"").trim().toLowerCase();
+    if(!em||!window.crypto||!crypto.subtle)return set(false);
+    crypto.subtle.digest("SHA-256",new TextEncoder().encode(em)).then(function(b){set(Array.from(new Uint8Array(b)).map(function(x){return x.toString(16).padStart(2,"0");}).join("")===_ME_H);},function(){set(false);});});}catch(e){set(false);}
+}
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",_meTabs);else _meTabs();
+</script>
 <div id="page-fx" style="display:none"><div style="padding:8px 12px 0;text-align:right;font-size:13px"><a href="fx.html" target="_blank" rel="noopener">↗ 새 창으로 열기</a></div><iframe id="fxFrame" title="엔화 저점매수·고점환전" style="display:block;width:100%;height:calc(100vh - 150px);min-height:600px;border:0;background:#fff" scrolling="no"></iframe></div>
 <div id="page-hnspay" style="display:none"><div class="main" style="max-width:none;padding:16px 20px">
   <style>/* 크게(2026-12-14 영업2팀 "홈앤대금 더 크게") */
@@ -15115,6 +15132,7 @@ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",
 function _startTab(){try{var b=document.getElementById("tab-auto2");switchTab(b&&!b.classList.contains("tab-hidden")&&!_tabHideGet().includes("tab-auto2")?"auto2":"home");}catch(e){}}
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",function(){setTimeout(_startTab,0);});else setTimeout(_startTab,0);
 function switchTab(tab){
+  if((tab==="fx"||tab==="cp")&&_meOk===false)tab="home";   /* 💴 엔화·🛒 쿠팡은 본인 계정만(_meTabs, 2026-12-14) */
   if(typeof _hnsOnly==="function"&&_hnsOnly())tab="hnspay";   /* 홈앤 대금만 보는 사람(2026-12-14) */
   document.getElementById("page-home").style.display=tab==="home"?"block":"none";
   document.getElementById("page-sales").style.display=tab==="sales"?"block":"none";
@@ -15152,8 +15170,12 @@ function switchTab(tab){
   document.getElementById("page-hnspay").style.display=tab==="hnspay"?"block":"none";
   document.getElementById("tab-hnspay").classList.toggle("active",tab==="hnspay");
   if(tab==="hnspay"){try{hnsPayRender();}catch(e){}}
+  document.getElementById("page-cp").style.display=tab==="cp"?"block":"none";
+  document.getElementById("tab-cp").classList.toggle("active",tab==="cp");
+  document.body.classList.toggle("fx-on",tab==="fx"||tab==="cp");
+  if(tab==="cp"){var _cpf=document.getElementById("cpFrame");if(_cpf&&!_cpf.src){_cpf.onload=function(){try{var d=_cpf.contentDocument,fit=function(){_cpf.style.height=Math.max(600,d.documentElement.scrollHeight)+"px";};fit();new ResizeObserver(fit).observe(d.body);}catch(e){}};_cpf.src="coupang.html?t="+Date.now();}}
   document.getElementById("page-fx").style.display=tab==="fx"?"block":"none";
-  document.body.classList.toggle("fx-on",tab==="fx");   /* 💴 엔화 탭에서는 바로가기 줄을 숨긴다(2026-12-14) */
+  /* 💴 엔화·🛒 쿠팡 탭에서는 바로가기 줄을 숨긴다(2026-12-14) — fx-on은 위 cp 줄에서 같이 */
   document.getElementById("tab-fx").classList.toggle("active",tab==="fx");
   if(tab==="fx"){var _fxf=document.getElementById("fxFrame");if(_fxf&&!_fxf.src){_fxf.onload=function(){/* 휴대폰에서 칸 안 스크롤이 겹치지 않게 iframe 높이를 내용에 맞춘다(2026-12-14) */try{var d=_fxf.contentDocument,fit=function(){_fxf.style.height=Math.max(600,d.documentElement.scrollHeight)+"px";};fit();new ResizeObserver(fit).observe(d.body);}catch(e){}};_fxf.src="fx.html?t="+Date.now();}}   /* 매번 새 주소로 — 고친 엔화 페이지가 저장된 옛 사본(최대 10분) 대신 바로 보이게 */
   document.getElementById("page-auto").style.display=tab==="auto"?"block":"none";
