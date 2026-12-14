@@ -23,9 +23,13 @@ h2{font-size:21px;margin-bottom:10px}
 .px{display:flex;gap:26px;flex-wrap:wrap;align-items:flex-end}
 .px div span{display:block;font-size:13px;opacity:.9}
 .big{font-size:clamp(32px,5vw,50px)}
+@media(max-width:600px){.px{display:grid;grid-template-columns:1fr 1fr;gap:14px 16px;width:100%}.px>div:first-child{grid-column:1/-1}.mid{font-size:20px}}
 .mid{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
-.verd{display:inline-block;padding:10px 18px;border-radius:999px;font-weight:700;font-size:19px;background:#fff;color:var(--ink)}
-.verd.buy{background:#fff;color:#1f5fd6}.verd.sell{background:#fff;color:#d62839}
+.vcard{display:grid;gap:4px;padding:18px 22px;border-radius:14px;background:#5b6675;color:#fff;border-left:10px solid rgba(0,0,0,.25)}
+.vcard.buy{background:#1546b0}.vcard.buy2{background:#3d72d9}.vcard.sell{background:#b4192b}.vcard.sell2{background:#d9485a}
+.vcard .vl{font-size:14px;font-weight:600;opacity:.9}
+.vcard b{font-family:"Space Grotesk","Noto Sans KR",sans-serif;font-size:clamp(28px,6vw,40px);line-height:1.15}
+.vcard .vw{font-size:15px;opacity:.95}
 svg#ch{width:100%;height:340px;display:block}
 @media(max-width:600px){svg#ch{height:250px}}
 .gl{stroke:var(--line);stroke-width:1}.ax{fill:var(--mut);font-size:12px}
@@ -51,11 +55,13 @@ button.sm{min-height:32px;padding:3px 10px;font-size:13px}
 table{border-collapse:collapse;width:100%;font-size:14px}
 th,td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
 th{font-size:13px;color:var(--mut);font-weight:600}
+th,td{white-space:nowrap}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .tw{overflow-x:auto}
 .up{color:var(--sell);font-weight:700}.dn{color:var(--buy);font-weight:700}
-.sig div{display:grid;grid-template-columns:1.6em minmax(0,1fr) auto;gap:8px;align-items:baseline;padding:7px 0;border-bottom:1px solid var(--line);font-size:15px}
-.sig b{font-variant-numeric:tabular-nums}
+.sig div{display:grid;grid-template-columns:1.6em minmax(0,1fr) auto;gap:2px 10px;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--line);font-size:15px}
+.sig b{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+@media(max-width:600px){.sig div{grid-template-columns:1.6em minmax(0,1fr)}.sig b{grid-column:2;text-align:left;white-space:normal}}
 .meter{position:relative;height:14px;border-radius:7px;background:linear-gradient(90deg,var(--buy),#c9d3de 50%,var(--sell));margin:14px 0 4px}
 .meter i{position:absolute;top:-5px;width:4px;height:24px;background:var(--ink);border-radius:2px;transform:translateX(-2px)}
 .meter+.lg{display:flex;justify-content:space-between;font-size:12px;color:var(--mut)}
@@ -77,13 +83,15 @@ footer{font-size:12px;color:var(--mut)}
     <div><span>100엔 매매기준율</span><b class="big" id="pNow">-</b> <span id="pChg"></span></div>
     <div><span>내가 살 때(우대 반영)</span><b class="mid" id="pBuy">-</b></div>
     <div><span>내가 팔 때(우대 반영)</span><b class="mid" id="pSell">-</b></div>
-    <div><span id="verdLbl">지금 판정</span><b class="verd" id="verd">-</b></div>
   </div>
 </div></header>
 
 <main>
-<div class="band"><div class="wrap">
+<div class="band" style="padding-bottom:0"><div class="wrap">
   <div id="err" class="err"></div>
+  <div id="vCard" class="vcard"><span class="vl">지금 판정</span><b id="verd">-</b><span id="vWhy" class="vw"></span></div>
+</div></div>
+<div class="band"><div class="wrap">
   <div class="row" style="justify-content:space-between;margin-top:0">
     <div class="tabs" id="rng" aria-label="차트 기간"></div>
     <span class="note">파란 점선 = 사기 목표 · 빨간 점선 = 팔기 목표 · 초록 = 내가 산 값 · 옅은 띠 = 볼린저 밴드(20일, 2σ)</span>
@@ -154,7 +162,7 @@ footer{font-size:12px;color:var(--mut)}
 </main>
 
 <footer class="band"><div class="wrap">
-  시세: 네이버 증권 시장지표(하나은행 고시, 영업일 종가 + 오늘 최근 회차). GitHub Actions가 평일 낮 30분마다·저녁 한 시간마다 받아 둡니다(몇 분~수십 분 늦을 수 있음). 투자 권유가 아니라 참고용 계산기입니다.
+  시세: 네이버 증권 시장지표(하나은행 고시, 영업일 종가 + 오늘 최근 회차). GitHub Actions가 평일 낮 30분마다·저녁과 주말은 한 시간마다 받아 둡니다(은행은 주말에 고시하지 않아 금요일 마지막 값이 그대로)(몇 분~수십 분 늦을 수 있음). 투자 권유가 아니라 참고용 계산기입니다.
 </div></footer>
 
 <script>
@@ -232,7 +240,11 @@ function render(){
   let v='기다리기',cls='';
   if(nb>=3){v='사기 좋은 때';cls='buy'}else if(nb===2){v='살 준비 (조금 더 지켜보기)';cls='buy'}
   if(ns>=3){v=hasHold&&effSell(nowRow)>avgRate?'팔기 좋은 때':'비싼 때 (사지 말기)';cls='sell'}else if(ns===2){v=hasHold?'팔 준비 (조금 더 지켜보기)':'비싼 편 (사지 말기)';cls='sell'}
-  $('verd').textContent=v;$('verd').className='verd '+cls;
+  const strong=nb>=3||ns>=3;
+  $('verd').textContent=(cls==='buy'?'🔵 ':cls==='sell'?'🔴 ':'⚪ ')+v;
+  $('vCard').className='vcard '+(cls?cls+(strong?'':'2'):'');
+  const nOk=Math.max(nb,ns);
+  $('vWhy').textContent=`신호 ${nOk}/4 맞음 · ${perName} 중 아래에서 ${Math.round(pos*100)}%${(sma(b2,20,i)<sma(b2,60,i))?' · 아직 내려가는 중이라 나눠 사기':''}`;
 
   const fee=effBuy(nowRow)-now;
   $('kBt').textContent=fmt(bt,1);$('kSt').textContent=fmt(st,1);
@@ -263,7 +275,7 @@ function renderChart(bt,st,avgRate){
   const X=i=>pl+(i-off)/(n-1||1)*(W-pl-pr),Y=v=>pt+(hi-v)/(hi-lo)*(H-pt-pb);
   let g='';
   const step=(hi-lo)/5;for(let k=0;k<=5;k++){const v=lo+step*k;g+=`<line class="gl" x1="${pl}" x2="${W-pr}" y1="${Y(v)}" y2="${Y(v)}"/><text class="ax" x="${pl-6}" y="${Y(v)+4}" text-anchor="end">${v.toFixed(0)}</text>`}
-  const months=new Set();for(let i=off;i<R.length;i++){const m=R[i][0].slice(0,7);const every=n>300?3:1;if(!months.has(m)&&+m.slice(5)%every===0&&i>off){months.add(m);g+=`<text class="ax" x="${X(i)}" y="${H-6}" text-anchor="middle">${n>300?m.slice(2).replace('-','.'):+m.slice(5)+'월'}</text>`}else months.add(m)}
+  const months=new Set();let lastX=-99;for(let i=off;i<R.length;i++){const m=R[i][0].slice(0,7);const every=n>300?3:1;if(!months.has(m)&&+m.slice(5)%every===0&&i>off&&X(i)-lastX>=36){months.add(m);lastX=X(i);g+=`<text class="ax" x="${X(i)}" y="${H-6}" text-anchor="middle">${n>300?m.slice(2).replace('-','.'):+m.slice(5)+'월'}</text>`}else months.add(m)}
   if(bands.length){g+=`<path class="bb" d="M${bands.map(b=>X(b[0])+','+Y(b[2])).join('L')}L${bands.slice().reverse().map(b=>X(b[0])+','+Y(b[1])).join('L')}Z"/>`;
     g+=`<path class="ma" d="M${bands.filter(b=>b[3]).map(b=>X(b[0])+','+Y(b[3])).join('L')}"/>`}
   g+=`<path class="pl" d="M${pts.map((v,k)=>X(off+k)+','+Y(v)).join('L')}"/>`;
@@ -309,7 +321,7 @@ function backtest(){
   // 그냥 들고 있었다면: 첫날 A만큼 사서 오늘 팔기
   const f=R[L],hold=A/effBuy(f)*100*effSell(last)/100-A;
   $('bk').innerHTML=`<div><span>시험 기간</span><b style="font-size:15px">${R[L][0]} ~ ${last[0]}</b></div><div><span>사고판 횟수</span><b>${trades.length}번</b></div><div><span>판 것 손익</span><b class="${realized>=0?'up':'dn'}">${realized>=0?'+':''}${won(realized)}</b></div><div><span>평균 들고 있던 날</span><b>${avgDays}일</b></div><div><span>아직 들고 있는 것</span><b class="${openV-openK>=0?'up':'dn'}">${openY?(openV-openK>=0?'+':'')+won(openV-openK):'없음'}</b></div><div><span>비교: 첫날 사서 지금 팔면</span><b class="${hold>=0?'up':'dn'}">${hold>=0?'+':''}${won(hold)}</b></div>`;
-  $('btT').innerHTML='<tr><th>처음 산 날</th><th>판 날</th><th class="n">나눠 산 횟수</th><th class="n">넣은 돈</th><th class="n">받은 돈</th><th class="n">손익</th><th class="n">수익률</th><th class="n">기간</th></tr>'+
+  $('btT').innerHTML='<tr><th>처음 산 날</th><th>판 날</th><th class="n">나눠 산</th><th class="n">넣은 돈</th><th class="n">받은 돈</th><th class="n">손익</th><th class="n">수익률</th><th class="n">기간</th></tr>'+
   (trades.length?trades.slice().reverse().map(t=>`<tr><td>${t.d}</td><td>${t.sd}</td><td class="n">${t.n}</td><td class="n">${won(t.k)}</td><td class="n">${won(t.v)}</td><td class="n up">+${won(t.v-t.k)}</td><td class="n">${fmt((t.v/t.k-1)*100)}%</td><td class="n">${t.days}일</td></tr>`).join(''):'<tr><td colspan="8" class="note">이 기간·조건에서는 사고판 적이 없어요. 하위·상위 %를 넓혀 보세요.</td></tr>')+
   (openY?`<tr><td>${pos[0].d}</td><td class="note">아직 안 팔림</td><td class="n">${pos.length}</td><td class="n">${won(openK)}</td><td class="n">${won(openV)}</td><td class="n ${openV-openK>=0?'up':'dn'}">${openV-openK>=0?'+':''}${won(openV-openK)}</td><td class="n">${fmt((openV/openK-1)*100)}%</td><td class="n">-</td></tr>`:'');
 }
