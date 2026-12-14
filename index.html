@@ -1556,14 +1556,15 @@ input[type=checkbox]:not([style*="width"]),input[type=radio]:not([style*="width"
       <span id="hnsPayAt" style="margin-left:auto;font-size:12px;color:#5b6675"></span>
       <button class="bs" id="hnsPayBtn" onclick="hnsPayRefresh()" title="자동화 PC가 홈앤·롯데·현대 대금 화면을 지금 다시 읽어 옵니다(조회만 · 각 사이트 로그인 필요)">🔄 최신</button></div>
     <div id="hnsPayBody" style="font-size:13px;line-height:1.55"></div>
+    <div id="hsMine_hns"></div>
   </div>
   <!-- 롯데·현대(2026-12-14 영업2팀 "현대,롯데홈쇼핑도 한탭에서") — automation/hs-pay3.mjs → ws/hnsPay.lt·hm, hsPay3Render -->
   <div class="card" style="padding:14px 16px;margin-top:14px"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px"><b class="hnsTitle" style="font-size:16px">💸 롯데홈쇼핑 대금</b>
     <span style="font-size:12.5px;color:#475569">파트너스 월정산내역 · 1·2차는 80%만 지급(20%는 3차에), 3차 100%</span><span id="hsPayLtAt" style="margin-left:auto;font-size:12px;color:#5b6675"></span></div>
-    <div id="hsPayLt" class="hsPay3Body" style="font-size:13px;line-height:1.55"></div></div>
+    <div id="hsPayLt" class="hsPay3Body" style="font-size:13px;line-height:1.55"></div><div id="hsMine_lt"></div></div>
   <div class="card" style="padding:14px 16px;margin-top:14px"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px"><b class="hnsTitle" style="font-size:16px">💸 현대홈쇼핑 대금</b>
     <span style="font-size:12.5px;color:#475569">파트너 시스템 대금지불내역(특약) · 주기별</span><span id="hsPayHmAt" style="margin-left:auto;font-size:12px;color:#5b6675"></span></div>
-    <div id="hsPayHm" class="hsPay3Body" style="font-size:13px;line-height:1.55"></div></div>
+    <div id="hsPayHm" class="hsPay3Body" style="font-size:13px;line-height:1.55"></div><div id="hsMine_hm"></div></div>
 </div></div><!-- 📣 코스트코 마케팅비용(2026-12-11) — docs/costco.md -->
 <script>
 /* 📣 코스트코 마케팅비용(2026-12-11 영업2팀) — U+ 전자문서 › 전자세금계산서 › 입금표 › 조회 › 받은입금표
@@ -20131,6 +20132,7 @@ function hnsPayRender(){
 /* 롯데·현대 대금(2026-12-14 영업2팀 "현대,롯데홈쇼핑도 한탭에서") — hnsPay.lt = {at, err, errAt, months:[{ym, sale, fee, exct, rows:[{t, carry, target, autoHold, addHold, deduct, payable, rate, kept, pay, conf}]}]},
    hnsPay.hm = {at, err, errAt, rows:[{ym, t, date, conf, sale, prch, total, defer, deduct, prepay, pay, rtpRate, rtpHold, befRtpHold, bal}]} (automation/hs-pay3.mjs) */
 function hsPay3Render(){
+  var hmAuto={};
   var P=hnsPay||{},W=function(n){return n==null||n===""?"–":Math.round(+n||0).toLocaleString();};
   var TH='style="padding:4px 6px;border-bottom:1px solid #cbd5e1;text-align:right;white-space:nowrap;font-size:12px"',THL='style="padding:4px 6px;border-bottom:1px solid #cbd5e1;text-align:left;white-space:nowrap;font-size:12px"',TD='style="padding:3px 6px;text-align:right;white-space:nowrap"';
   var head=function(id,o){var el=document.getElementById(id);if(!el)return;var bad=o&&o.err&&o.errAt&&(!o.at||o.errAt>o.at);
@@ -20170,11 +20172,8 @@ function hsPay3Render(){
          입금일 이후 지급일 주기들의 사이트 입금(iamt) 합으로 앞에서부터 채워 반영 여부를 판단 */
       var mine=((hsPayMine&&hsPayMine.hm)||[]).slice().sort(function(a,b){return a.date<b.date?-1:1;});
       var mFrom=mine.length?mine[0].date.replace(/-/g,""):"",siteIn=rows.reduce(function(s,r){return s+(mFrom&&td8(r.date)>=mFrom?(+r.iamt||0):0);},0),cum=0;
-      mine.forEach(function(m){cum+=(+m.amt||0);m._ok=siteIn>=cum;});
+      mine.forEach(function(m){cum+=(+m.amt||0);if(siteIn>=cum)hmAuto[m.id]=1;m._ok=m.ok||siteIn>=cum;});
       var pend=mine.reduce(function(s,m){return s+(m._ok?0:(+m.amt||0));},0),negSum=neg.reduce(function(s,t){return s+t.bal;},0);
-      var mineHtml='<div style="margin-top:10px;padding:8px 10px;border:1px solid #e7e2d8;border-radius:8px"><b>🏦 우리가 현대에 넣은 돈</b> <span style="color:#5b6675;font-size:12px">현대가 확인하기 전이라도 적어 두면 미수에서 빼서 보여 줍니다 — 사이트 입금 칸에 잡히면 ✅ 현대 반영</span>'
-        +(mine.length?'<div style="margin-top:4px">'+mine.slice().reverse().map(function(m){return '<div style="display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;padding:2px 0"><span>'+_escX(m.date)+'</span><b class="hnsAmt" style="color:#15803d">+'+W(m.amt)+'원</b>'+(m.memo?'<span style="color:#5b6675">'+_escX(m.memo)+'</span>':'')+'<span>'+(m._ok?'✅ 현대 반영':'⏳ 현대 확인 전')+'</span><span style="color:#5b6675;font-size:12px">'+_escX(m.by||'')+'</span><button onclick="hsMineDel(\''+_escX(m.id)+'\')" style="border:1px solid #cbd5e1;background:#fff;border-radius:4px;cursor:pointer;font-size:12px">✕</button></div>';}).join("")+'</div>':'')
-        +'<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px"><input id="hsMineDate" type="date" value="'+new Date(Date.now()+9*3600e3).toISOString().slice(0,10)+'" style="padding:3px 6px;width:150px;flex:0 0 auto"><input id="hsMineAmt" inputmode="numeric" placeholder="금액" style="width:120px;padding:3px 6px"><input id="hsMineMemo" placeholder="메모(예: 노블레스팀 미수)" style="width:200px;max-width:100%;padding:3px 6px"><button onclick="hsMineAdd()" style="padding:3px 10px;cursor:pointer">+ 입금 적기</button></div></div>';
       var tip=function(r){return _escX((r.teams||[]).map(function(t){return t.team+' — 정산대상 '+W(t.target)+' · 보류 '+W(t.defer)+' · 공제 '+W(t.deduct)+' · 지급 '+W(t.pay)+' · 잔액 '+W(t.bal);}).join("\n")+(r.notes&&r.notes.length?"\n"+r.notes.join("\n"):""));};
       hb.innerHTML=(nx2.length?'<div class="hnsNext" style="margin-bottom:6px">💰 다음 지급<br>'+nx2.join("")+'</div>':'')
         +(neg.length?'<div class="hnsNext" style="margin-bottom:6px;color:#b85f3e">⚠ 지불잔액이 마이너스인 팀 — 다음 지급에서 먼저 뺍니다<br>'+neg.map(function(t){return '<b>'+_escX(t.team.replace(/\(\d+\)/,""))+'</b> <b class="hnsAmt" style="font-size:15px">'+W(t.bal)+'원</b>';}).join(" · ")
@@ -20182,24 +20181,44 @@ function hsPay3Render(){
         +'<div style="overflow-x:auto"><table class="xl-off" style="border-collapse:collapse;font-size:12.5px;min-width:980px"><thead><tr><th '+THL+'>주기</th><th '+TH+'>지급일</th><th '+TH+' title="그 주기 판매가 매출(반품 뺀)">매출</th><th '+TH+' title="홈쇼핑 매입금액(공급가)">매입</th><th '+TH+' title="앞 주기에서 넘어온 지불잔액(보류분 등, -면 미수)">전주기 잔액</th><th '+TH+' title="매입 + 전주기 잔액">정산대상</th><th '+TH+' title="반품 대비 보류(매입의 20%) — 다음 주기 잔액으로 넘어감">보류</th><th '+TH+' title="공제 + 선지급(팀변경 옮김 포함)">공제</th><th '+TH+' title="우리가 현대에 넣은 돈(미수 갚기 등) — 사이트 입금 칸(입금·자동이체·기타·손실 입금 합)">입금</th><th '+TH+'>지급액</th><th '+TH+' title="잔액이 +인 팀들의 합 — 보류해 둔 돈, 다음 주기에 줌">보류 잔액</th><th '+TH+' title="잔액이 -인 팀들의 합 — 다음 지급에서 뺌(팀마다 따로 정산돼 다른 팀 보류와 상쇄되지 않음)">미수</th><th '+THL+'>상태</th></tr></thead><tbody>'
         +rows.map(function(r){var red=function(v){return '<span style="color:#b85f3e">'+(v?'-'+W(v):'0')+'</span>';};
           return '<tr title="'+tip(r)+'"><td style="padding:3px 6px;white-space:nowrap">'+r.ym.slice(2,4)+'/'+r.ym.slice(4)+' '+r.t+'주기</td><td '+TD+'>'+D(r.date)+'</td><td '+TD+'>'+W(r.sale)+'</td><td '+TD+'>'+W(r.prch)+'</td><td '+TD+'>'+W(r.bef)+'</td><td '+TD+'>'+W(r.target)+'</td><td '+TD+'>'+red(r.defer)+'</td><td '+TD+'>'+red(r.deduct)+'</td><td '+TD+'>'+(r.iamt?'<span style="color:#15803d">+'+W(r.iamt)+'</span>':'0')+'</td><td '+TD+'><b>'+W(r.pay)+'</b></td><td '+TD+'>'+W(r.teams&&r.teams.length?r.teams.reduce(function(s,t){return s+(t.bal>0?t.bal:0);},0):Math.max(r.bal,0))+'</td><td '+TD+'>'+(function(){var n=r.teams&&r.teams.length?r.teams.reduce(function(s,t){return s+(t.bal<0?t.bal:0);},0):Math.min(r.bal,0);return n<0?'<b style="color:#b85f3e">'+W(n)+'</b>':'0';})()+'</td><td style="padding:3px 6px;white-space:nowrap">'+(r.conf==="1"||r.conf==="Y"?((r.pay||0)<=0?(td8(r.date)<=today?"➖ 지급 없음":"➖ 지급액 없음"):td8(r.date)<=today?"✅ 지급됨":"📌 확정"):"⏳ 미확정")+'</td></tr>';}).join("")
-        +'</tbody></table></div><div style="font-size:13px;color:#5b6675;margin-top:6px">사이트 줄은 팀(패션잡화·노블레스 등)마다 따로라 주기별로 합쳤습니다 — 줄에 마우스를 올리면 팀별 금액. 팀변경 공제는 합치면 0입니다. 사이트에 입금 확인 칸이 없어, 확정되고 지급일이 지난 주기를 ✅ 지급됨으로 봅니다(지급액 0이면 ➖ 지급 없음).</div>'+mineHtml;
+        +'</tbody></table></div><div style="font-size:13px;color:#5b6675;margin-top:6px">사이트 줄은 팀(패션잡화·노블레스 등)마다 따로라 주기별로 합쳤습니다 — 줄에 마우스를 올리면 팀별 금액. 팀변경 공제는 합치면 0입니다. 사이트에 입금 확인 칸이 없어, 확정되고 지급일이 지난 주기를 ✅ 지급됨으로 봅니다(지급액 0이면 ➖ 지급 없음).</div>';
     }
   }
+  try{_hsMineRender("hns");_hsMineRender("lt");_hsMineRender("hm",hmAuto);}catch(e){console.warn(e);}
 }
 /* 홈앤 대금만 보는 사람(2026-12-14 영업2팀 "정초윤은 홈앤대금만 보이게") — 로그인 이름(_authMe.name, 빈칸 무시)으로.
    body.hns-only → 탭 줄은 💸 홈앤 대금만, 바로가기 숨김, switchTab은 늘 hnspay. **화면만 막는 것**(팀 자료 읽기 권한은 그대로) */
 var hsPayMine=(function(){try{return JSON.parse(localStorage.getItem("hsPayMine")||"null");}catch(e){return null;}})();
-function hsMineAdd(){
-  var d=(document.getElementById("hsMineDate")||{}).value||"",a=Math.round(+String((document.getElementById("hsMineAmt")||{}).value||"").replace(/[^\d.-]/g,"")||0),m=String((document.getElementById("hsMineMemo")||{}).value||"").trim();
+/* 우리가 넣은 입금 기록(2026-12-14 — 현대 먼저, 같은 날 "홈앤·롯데도") — ws/hsPayMine = {hns:[…], lt:[…], hm:[…]}, 줄 = {id,date,amt,memo,by,at,ok}.
+   현대는 사이트 입금(iamt)이 잡히면 저절로 ✅(auto), 홈앤·롯데는 사이트에 입금 칸이 없어 사람이 「✔ 확인됨」을 누른다(ok) */
+var HS_MINE_NM={hns:"홈앤쇼핑",lt:"롯데홈쇼핑",hm:"현대"};
+function _hsMineRender(site,auto){
+  var el=document.getElementById("hsMine_"+site);if(!el)return;auto=auto||{};
+  var W=function(n){return Math.round(+n||0).toLocaleString();};
+  var L=((hsPayMine&&hsPayMine[site])||[]).slice().sort(function(a,b){return a.date<b.date?1:-1;});
+  var ok=function(m){return !!(m.ok||auto[m.id]);},pend=L.reduce(function(s,m){return s+(ok(m)?0:(+m.amt||0));},0);
+  var B='border:1px solid #cbd5e1;background:#fff;border-radius:4px;cursor:pointer;font-size:12px';
+  el.innerHTML='<div style="margin-top:10px;padding:8px 10px;border:1px solid #e7e2d8;border-radius:8px;font-size:13px"><b>🏦 우리가 '+HS_MINE_NM[site]+'에 넣은 돈</b>'+(pend>0?' <b style="color:#15803d">확인 전 +'+W(pend)+'원</b>':'')+' <span style="color:#5b6675;font-size:12px">'+(site==="hm"?'현대가 확인하기 전이라도 적어 두면 미수에서 빼서 보여 줍니다 — 사이트 입금 칸에 잡히면 저절로 ✅ 반영':'사이트에 입금 확인 칸이 없어, 상대가 확인해 주면 「✔ 확인됨」을 눌러 주세요')+'</span>'
+    +(L.length?'<div style="margin-top:4px">'+L.map(function(m){var id=_escX(m.id);return '<div style="display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;padding:2px 0"><span>'+_escX(m.date)+'</span><b class="hnsAmt" style="color:#15803d">+'+W(m.amt)+'원</b>'+(m.memo?'<span style="color:#5b6675">'+_escX(m.memo)+'</span>':'')+'<span>'+(ok(m)?'✅ '+(auto[m.id]?'사이트 반영':'확인됨'):'⏳ 확인 전')+'</span><span style="color:#5b6675;font-size:12px">'+_escX(m.by||'')+'</span>'
+      +(auto[m.id]?'':'<button onclick="hsMineOk(\''+site+'\',\''+id+'\')" style="'+B+'">'+(m.ok?'↩ 확인 취소':'✔ 확인됨')+'</button>')+'<button onclick="hsMineDel(\''+site+'\',\''+id+'\')" style="'+B+'">✕</button></div>';}).join("")+'</div>':'')
+    +'<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px"><input id="hsMineDate_'+site+'" type="date" value="'+new Date(Date.now()+9*3600e3).toISOString().slice(0,10)+'" style="padding:3px 6px;width:150px;flex:0 0 auto"><input id="hsMineAmt_'+site+'" inputmode="numeric" placeholder="금액" style="width:120px;padding:3px 6px"><input id="hsMineMemo_'+site+'" placeholder="메모" style="width:200px;max-width:100%;padding:3px 6px"><button onclick="hsMineAdd(\''+site+'\')" style="padding:3px 10px;cursor:pointer">+ 입금 적기</button></div></div>';
+}
+function _hsMineSave(o){hsPayMine=o;wsSetItem("hsPayMine",JSON.stringify(o));hnsPayRender();}
+function hsMineAdd(site){
+  site=site||"hm";var g=function(k){return (document.getElementById(k+"_"+site)||{}).value||"";};
+  var d=g("hsMineDate"),a=Math.round(+String(g("hsMineAmt")).replace(/[^\d.-]/g,"")||0),m=String(g("hsMineMemo")).trim();
   if(!/^\d{4}-\d{2}-\d{2}$/.test(d)){alert("입금한 날짜를 넣어 주세요.");return;}
   if(!(a>0)){alert("입금한 금액을 넣어 주세요.");return;}
-  var o=Object.assign({},hsPayMine||{});o.hm=(o.hm||[]).concat([{id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),date:d,amt:a,memo:m,by:_saipMe(),at:new Date().toISOString()}]);
-  hsPayMine=o;wsSetItem("hsPayMine",JSON.stringify(o));hnsPayRender();
+  var o=Object.assign({},hsPayMine||{});o[site]=(o[site]||[]).concat([{id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),date:d,amt:a,memo:m,by:_saipMe(),at:new Date().toISOString()}]);
+  _hsMineSave(o);
 }
-function hsMineDel(id){
-  var o=Object.assign({},hsPayMine||{}),it=(o.hm||[]).filter(function(x){return x.id===id;})[0];if(!it)return;
+function hsMineOk(site,id){
+  var o=Object.assign({},hsPayMine||{});o[site]=(o[site]||[]).map(function(x){return x.id===id?Object.assign({},x,{ok:!x.ok,okBy:_saipMe(),okAt:new Date().toISOString()}):x;});_hsMineSave(o);
+}
+function hsMineDel(site,id){
+  var o=Object.assign({},hsPayMine||{}),it=(o[site]||[]).filter(function(x){return x.id===id;})[0];if(!it)return;
   if(!confirm(it.date+" 입금 "+Math.round(it.amt).toLocaleString()+"원 기록을 지울까요?"))return;
-  o.hm=(o.hm||[]).filter(function(x){return x.id!==id;});hsPayMine=o;wsSetItem("hsPayMine",JSON.stringify(o));hnsPayRender();
+  o[site]=(o[site]||[]).filter(function(x){return x.id!==id;});_hsMineSave(o);
 }
 var HNS_ONLY_USERS=["정초윤"];
 function _hnsOnly(){if(_authLimited==="hnspay")return true;try{var n=String((_authMe&&_authMe.name)||"").replace(/\s/g,"");return !!n&&HNS_ONLY_USERS.indexOf(n)>=0;}catch(e){return false;}}
