@@ -12487,7 +12487,7 @@ function _a2PlLine(){
     if(!x.open)return '<span class="pl1 nogo" data-st="out" title="'+_escX(tip+" · "+why+(x.noGo?" — "+x.noGo:""))+'">❌ '+nm+'</span>';
     /* 2026-12-11 영업2팀 "바로가기를 누르면 자동화 로그인으로, 따로 열리면 자동화에서 못 읽음" — 새 탭으로 열지 않는다.
        자동화 창 모드 PC는 portalopen:(바로), 그 밖 PC는 ws/portalOpenReq로 자동화 PC(saip-watch)가 자동화 창에 연다 */
-    var hsOtp=/^(hslt|hshm)$/.test(x.open);   /* 롯데·현대홈쇼핑은 인증번호 로그인(2026-12-14) */
+    var hsOtp=/^(hslt|hshm|hshns)$/.test(x.open);   /* 롯데·현대·홈앤쇼핑은 인증번호 로그인(2026-12-14) */
     var href=portal&&!hsOtp?"portalopen:"+x.open:"#";
     return '<a class="pl1 out" data-st="out" href="'+_escX(href)+'" onclick="'+(hsOtp?"return hsLtLoginGo(this,'"+x.open+"')":portal?'setTimeout(renderPortalLogin,500)':"return a2PortalOpen('"+x.open+"',this)")+'"'
       +' title="'+_escX(tip+" · "+why+" — 눌러서 자동화 창"+(portal?"":"(자동화 PC)")+"에서 로그인"+(x.want?" ("+_ccTeamNm(x.want)+" 아이디)":""))+'">❌ '+nm+' ↗</a>';
@@ -12495,7 +12495,7 @@ function _a2PlLine(){
 }
 /* 자동화 창 모드가 아닌 PC에서 로그인 칩 → 자동화 PC에 '자동화 창에 열기' 요청(saip-watch가 portal-open.vbs로 연다) */
 function a2PortalOpen(site,el){
-  if(site==="hslt"||site==="hshm")return hsLtLoginGo(el,site);   /* 롯데·현대홈쇼핑은 인증번호 로그인(2026-12-14) */
+  if(site==="hslt"||site==="hshm"||site==="hshns")return hsLtLoginGo(el,site);   /* 롯데·현대·홈앤쇼핑은 인증번호 로그인(2026-12-14) */
   var q={id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),by:_saipMe(),at:new Date().toISOString(),site:site};
   wsSetItem("portalOpenReq",JSON.stringify(q));
   if(el){el.textContent="⏳ 자동화 창에 여는 중";el.style.pointerEvents="none";}
@@ -12512,12 +12512,13 @@ function a2PortalOpen(site,el){
 var hsLoginReq=(function(){try{return JSON.parse(localStorage.getItem("hsLoginReq")||"null");}catch(e){return null;}})();
 var _hsLtTimer=null;
 function _hsLtMine(){try{return localStorage.getItem("hsLtMine")||"";}catch(e){return "";}}
-var HS_LT_NM={hslt:"롯데홈쇼핑",hshm:"현대홈쇼핑"};
+var HS_LT_NM={hslt:"롯데홈쇼핑",hshm:"현대홈쇼핑",hshns:"홈앤쇼핑"};
+/* 홈앤(hshns, hshns-login.mjs): 협력사코드·비밀번호 → 계정선택 창에서 담당자(portal-cred.json hshns.user) → 그 사람 휴대폰 문자(이메일 없음) */
 function hsLtLoginGo(el,site){
   site=site||"hslt";var nm=HS_LT_NM[site]||site;
   var q=hsLoginReq;
   if(q&&q.id&&(q.site||"hslt")===site&&q.id===_hsLtMine()&&(q.state==="otp"||!q.handled)&&Date.now()-new Date(q.stepAt||q.at).getTime()<3*60*1000){_hsLtPanel(true);return false;}
-  if(!confirm(nm+" 로그인을 시작합니다.\n\n자동화 PC가 아이디·비밀번호를 넣고 로그인을 누르면, "+nm+"에 등록된 "+(site==="hshm"?"이메일(또는 카카오 메시지)로 인증번호가 갑니다(OTP 앱을 쓰는 아이디는 OTP 번호).\n인증번호가 오면 뜨는 칸에 3분 안에":"휴대폰(또는 이메일)으로 인증번호가 갑니다.\n인증번호가 오면 뜨는 칸에 2분 안에")+" 적어 주세요."+(site==="hshm"?"\n※ 같은 아이디로 다른 곳에서 접속 중이면 그쪽 접속은 끊깁니다.":"")+"\n\n시작할까요?"))return false;
+  if(!confirm(nm+" 로그인을 시작합니다.\n\n자동화 PC가 아이디·비밀번호를 넣고 로그인을 누르면, "+nm+"에 등록된 "+(site==="hshns"?"담당자 휴대폰 문자로 인증번호가 갑니다(이메일은 없음).\n인증번호가 오면 뜨는 칸에 3분 안에":site==="hshm"?"이메일(또는 카카오 메시지)로 인증번호가 갑니다(OTP 앱을 쓰는 아이디는 OTP 번호).\n인증번호가 오면 뜨는 칸에 3분 안에":"휴대폰(또는 이메일)으로 인증번호가 갑니다.\n인증번호가 오면 뜨는 칸에 2분 안에")+" 적어 주세요."+(site==="hshm"?"\n※ 같은 아이디로 다른 곳에서 접속 중이면 그쪽 접속은 끊깁니다.":"")+"\n\n시작할까요?"))return false;
   var now=new Date().toISOString();
   hsLoginReq={id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),by:_saipMe(),at:now,stepAt:now,site:site,step:"start",state:"wait",msg:"자동화 PC에 요청함"};
   try{localStorage.setItem("hsLtMine",hsLoginReq.id);}catch(e){}
