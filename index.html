@@ -13073,12 +13073,18 @@ function _a2rRetPm(k,day){
    이카운트 = 그 날 그 채널 거래처의 음수(반품) 전표 합만. 판매·반품 합계 비교(netEq)·판매 전표 매출 등록 기록(logNet)은 뺐다.
    홈쇼핑은 반품리스트에 나온 홈사만이 아니라 홈쇼핑 거래처 모두(세매 홈쇼핑 반품 = 그 날 홈쇼핑 전체 — 12/1 세매 -4,250,300 = 롯데 -1,896,200 + 홈앤쇼핑 -2,354,100) */
 var A2R_RET_EC_CUST={hr:["IMALL","HHOME","HNSH","GSH"],cr:["COSO"]};
+var A2R_RET_EC_NM={hr:{IMALL:"롯데 홈쇼핑",HHOME:"현대 홈쇼핑",HNSH:"홈앤쇼핑",GSH:"GS 홈쇼핑"}};   /* 이카운트 거래처 → 세매 매장 이름(합쳐진 전표 확인용) */
 function _a2rRetEc(k,day,P){
   var codes=Object.keys(P.items),L=ecSalLog||{},V=ecSalView;
   var logR=codes.length&&codes.every(function(c){return !!L[day+"_"+c+"~r"];});
   if(!V||!V.s||!V.from||day<V.from||day>V.to)return {neg:null,log:logR,netEq:false,at:V&&V.at||""};
   /* 정정 전표(retWsAdj[k][day].ecNo — 반품 단가를 바로잡으려 넣은 + 전표, 2026-12-08 11/23 아말리 53번)는 + 금액이어도 반품 합계에 더한다 */
-  if(A2R_RET_EC_CUST[k]){var n2=0,AJ=((retWsAdj||{})[k]||{})[day]||{};A2R_RET_EC_CUST[k].forEach(function(cu){(V.s[day+"_"+cu]||[]).forEach(function(x){if(+x[0]<0||(AJ.ecNo&&String(x[1])===String(AJ.ecNo)&&Math.abs(+x[0]-(+AJ.ec||0))<1))n2+=+x[0];});});return {neg:n2,log:logR,netEq:false,at:V.at};}
+  /* 판매와 합쳐진 반품 전표(2026-12-14 영업2팀 "12/8, 12/10 이카운트 누락분" — 세매가 같은 시각에 보낸 판매·반품을 전표 한 장에 순액으로 넣음: 12/8 롯데 31번 548,900-49,900=499,000 · 12/10 롯데 16번 99,700-99,800=-100) —
+     그 날 그 거래처 이카운트 전표 합계(판매+반품)가 세매 그 매장 합계(wssalesDays st)와 같고 음수 전표만으로는 세매 반품(rst)보다 적으면 반품은 판매 전표에 들어간 것 → 세매 반품 금액으로 센다 */
+  if(A2R_RET_EC_CUST[k]){var n2=0,mg=[],AJ=((retWsAdj||{})[k]||{})[day]||{},WD=(wssalesDays||{})[day+"|"+A2R_RET_CH[k].ws]||{},NM=A2R_RET_EC_NM[k]||{};A2R_RET_EC_CUST[k].forEach(function(cu){var ng=0,al=0,L2=V.s[day+"_"+cu]||[];L2.forEach(function(x){al+=+x[0]||0;if(+x[0]<0||(AJ.ecNo&&String(x[1])===String(AJ.ecNo)&&Math.abs(+x[0]-(+AJ.ec||0))<1))ng+=+x[0];});
+    var nm=NM[cu],wst=nm&&WD.st?WD.st[nm]:null,wr=nm&&WD.rst?WD.rst[nm]:null;
+    if(wst!=null&&wr!=null&&wr<0&&L2.length&&Math.abs(al-wst)<1&&Math.round(ng)>Math.round(wr)){var mx=L2.filter(function(x){return +x[0]>=0||Math.abs(+x[0]-al)<1;}),oth=0;L2.forEach(function(x){if(mx.indexOf(x)<0&&+x[0]<0)oth+=+x[0];});mg.push({cu:cu,nm:nm,no:mx.map(function(x){return x[1];}),r:wr-oth});ng=wr;}
+    n2+=ng;});return {neg:n2,log:logR,netEq:false,at:V.at,merged:mg};}
   var logNet=false;
   var neg=0,seen={},src={},ecn={};
   codes.forEach(function(c){var cu=_ecSalCust(c);src[cu]=(src[cu]||0)+(P.net[c]||0);});
@@ -13154,7 +13160,7 @@ function _a2rX(k,day){
   else pmX={st:"",txt:"기록 없음"};
   var E2=_a2rRetEc(k,day,P),W=_a2rRetWs(k,day),ec2,ws2;
   var wait=!(P.ra<0);   /* 판매일보에 아직 반품 줄이 없음 */
-  if(E2.neg!=null&&E2.neg<0)ec2={st:"ok",txt:"반품 "+_a2rF(E2.neg)+"원 있음"};
+  if(E2.neg!=null&&E2.neg<0)ec2={st:"ok",txt:"반품 "+_a2rF(E2.neg)+"원 있음"+((E2.merged||[]).length?" (그중 "+E2.merged.map(function(m){return m.nm.replace(/ ?홈쇼핑$/,"")+" "+_a2rF(Math.round(m.r))+"원은 판매 전표 "+m.no.join("·")+"번에 합쳐짐";}).join(", ")+")":"")};
   else if(E2.log)ec2={st:"ok",txt:"넣음(매출 등록 기록)"};
   else if(E2.neg==null)ec2={st:"",txt:"확인 못 함(판매조회 기간 밖)"};
   else if(wait)ec2={st:"",txt:"판매일보에 반품 줄 대기"};
