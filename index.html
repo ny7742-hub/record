@@ -20784,6 +20784,24 @@ function _onsSaveMarks(){
   Object.keys(onsStockMarks.p).forEach(function(k){var r=prods[k];if(!r||onsStockMarks.p[k].sig!==_onsProdSig(r))delete onsStockMarks.p[k];});
   wsSetItem("onsStockMarks",JSON.stringify(onsStockMarks));
 }
+/* 상태 칸 = 지금 상태 + 단추 하나(2026-12-14 영업2팀 "백화점몰도 이렇게") — 홈쇼핑몰 _hsStateCell과 같은 모양.
+   백화점몰은 사이트에 넣기가 없어 자비스 표시(색 체크 onsStockMarks)만 바꾼다. 이카운트 기준으로 권하는 쪽이면 색 단추 */
+function _onsStateCell(r,idx,out,fill,gAll){
+  var h='<span style="display:inline-block;min-width:44px;text-align:center;font-size:12px;font-weight:800;border-radius:4px;padding:1px 6px;'+(out?'background:#fee2e2;color:#dc2626">품절':'background:#dcfce7;color:#15803d">판매중')+'</span>';
+  if(gAll)return h;
+  var to=out?"sale":"out",rec=out?fill:_onsMustClose(r);
+  var col=to==="sale"?["#15803d","#f0fdf4","#86efac"]:["#dc2626","#fef2f2","#fca5a5"];
+  return h+' <button onclick="onsSetState('+idx+',\''+to+'\')" title="자비스 표시를 바꿉니다(백화점몰 사이트는 직접)'+(rec?' · 이카운트 재고 기준 권함':'')+'" style="cursor:pointer;border-radius:6px;font-size:11px;font-weight:800;padding:1px 8px;'
+    +(rec?'border:1px solid '+col[2]+';background:'+col[1]+';color:'+col[0]:'border:1px solid #cbd5e1;background:#fff;color:#475569')+'">'
+    +(to==="sale"?"판매중으로":"품절로")+'</button>';
+}
+function onsSetState(idx,to){
+  var r=(onlineStockDB.rows||[])[idx];if(!r)return;
+  if(!confirm("["+_onsMall(r)+"] "+r.name+" "+(r.color||"")+"\n"+(to==="out"?"품절로":"판매중으로")+" 표시 (사이트는 직접)"))return;
+  /* 몰 파일 그대로의 상태와 같아지면 체크는 필요 없다 */
+  if(_onsRawOut(r)===(to==="out")){delete onsStockMarks.c[_onsColorKey(r)];_onsSaveMarks();renderOnlineStock();return;}
+  onsMarkColor(idx,to);
+}
 function onsMarkColor(idx,st){
   var r=(onlineStockDB.rows||[])[idx];if(!r)return;
   onsStockMarks.c[_onsColorKey(r)]={st:st,sig:_onsSig(r),at:Date.now()};
@@ -20962,8 +20980,8 @@ function renderOnlineStock(){
           +(function(){var sq=_onsStoreQty(r);if(sq===null)return '';var has=sq>0;
             return '<span title="'+_escX(_onsMall(r))+' 매장재고(매장재고현황'+(typeof tfSiDate!=="undefined"&&tfSiDate?" · "+tfSiDate:"")+')" style="flex:none;font-size:12px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;border-radius:6px;padding:0 6px;'
               +(has?'background:#dbeafe;color:#1d4ed8;border:1px solid #93c5fd':'background:#f1f5f9;color:#5b6675;border:1px solid #e2e8f0')+'">매장 '+Number(sq).toLocaleString()+'</span>';})()
-          +'<button onclick="onsMarkColor('+_oIdx.get(r)+',\''+doneSt+'\')" title="처리했으면 누르세요 — 다음부터 이 목록에 뜨지 않습니다"'
-          +' style="flex:none;cursor:pointer;border:1px solid '+bd+';background:#fff;color:'+color+';border-radius:6px;font-size:10.5px;font-weight:800;padding:1px 7px">✔ '+doneLabel+'</button>'
+          +'<button onclick="onsSetState('+_oIdx.get(r)+',\''+doneSt+'\')" title="자비스 표시를 바꿉니다(백화점몰 사이트는 직접)"'
+          +' style="flex:none;cursor:pointer;border:1px solid '+bd+';background:#fff;color:'+color+';border-radius:6px;font-size:10.5px;font-weight:800;padding:1px 7px">'+(doneSt==="out"?"품절로":"판매중으로")+'</button>'
           +'</div>';
       });
       b+='</div></div>';
@@ -21060,10 +21078,8 @@ function renderOnlineStock(){
       }
       var _cm=gAll?"":_onsColorMark(r);
       h+='<td style="border:1px solid #e1e6ee;'+top+'padding:7px 10px;font-weight:700;color:#0f172a;white-space:nowrap">'+_escX(r.color||"—")
-        +(_cm?' <span onclick="onsUnmarkColor('+_tIdx.get(r)+')" title="완료 체크 풀기" style="cursor:pointer;font-size:9.5px;font-weight:800;border-radius:4px;padding:0 4px;'
-          +(_cm==="out"?'background:#f1f5f9;color:#475569">몰품절✔':'background:#dcfce7;color:#15803d">몰판매✔')+'</span>':'')
         +'</td>';
-      h+='<td title="백화점몰 재고 '+(r.qty||0)+'개" style="border:1px solid #e1e6ee;'+top+'padding:7px 10px;font-weight:700;color:'+st[1]+';white-space:nowrap">'+st[0]+'</td>';
+      h+='<td title="백화점몰 재고 '+(r.qty||0)+'개'+(lowly?' · 부족':'')+'" style="border:1px solid #e1e6ee;'+top+'padding:5px 8px;white-space:nowrap">'+_onsStateCell(r,_tIdx.get(r),out,fill,gAll)+'</td>';
       var _ec=_hasEc&&r.sku?ecStockQty(r.sku,_ecHq()):null;
       h+='<td title="'+(_hasEc?_escX("이카운트 "+_ecHq()+" 창고 재고"):"이카운트 재고 자료가 아직 없습니다")+'" style="border:1px solid #e1e6ee;'+top+'padding:7px 10px;font-weight:700;text-align:right;color:'+(_ec===null?"#cbd5e1":(_ec>0?"#1d4ed8":"#5b6675"))+';white-space:nowrap">'+(_ec===null?"—":(+_ec||0).toLocaleString())+'</td>';
       h+='<td title="'+_escX(_onsMall(r))+' 백화점몰 재고(올린 상품리스트 기준)" style="border:1px solid #e1e6ee;'+top+'padding:7px 10px;font-weight:700;text-align:right;color:'+(+r.qty>0?"#0f172a":"#dc2626")+';white-space:nowrap">'+(+r.qty||0).toLocaleString()+'</td>';
