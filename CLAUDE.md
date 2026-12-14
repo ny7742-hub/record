@@ -41,6 +41,7 @@
 - [`docs/meeting.md`](docs/meeting.md) — 🗓️ 주간회의 탭: 세일즈 매니지먼트 영업2팀 지난주·지난달·올해 매출(전년 대비) · 증감 사유 자동 작성 · 공유캘린더 업무 · 회의 메모(`ws/wkMtg`)
 - [`docs/calendar.md`](docs/calendar.md) — 📆 캘린더 탭: 영업2팀 공유캘린더 시트 보기·고치기 → `ws/calReq` → 자동화 PC `cal-sheet.mjs` → 시트 웹 앱 `cal-sheet.gs`
 - [`docs/cowork.md`](docs/cowork.md) — **별도 페이지** `cowork.html`: 디자인·생산·웹디자인·영업2팀 코스트코 상품개발 협업(단계·일정·시안·코멘트)
+- [`docs/fx.md`](docs/fx.md) — **별도 페이지** `fx.html`: 개인용 엔화 저점매수·고점환전 도우미(신호·목표·우대율·내 장부·지난 자료 시험) + 같은 워크플로로 엔화 시세 수집(`quotes-data/fx`)
 - [`docs/trader.md`](docs/trader.md) — **별도 페이지** `trader.html`: 개인용 모의 매매 점검기(신호·타임머신·리스크·모의 장부) + GitHub Actions 한국 주식 시세 자동 수집(`quotes-data` 브랜치)
 
 ## ⚡ AUTO 탭

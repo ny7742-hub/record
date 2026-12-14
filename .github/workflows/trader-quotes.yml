@@ -1,15 +1,17 @@
 # 매매 점검기(trader.html) 시세 자동 수집 — 평일 장중(KST 09:07~15:37) 30분마다 + 장 마감 뒤 한 번.
 # 결과는 quotes-data 브랜치(커밋 하나만 남기고 덮어씀)의 trader/*.json → 페이지가 raw.githubusercontent.com에서 읽음.
 # 관심 종목은 trader/watch.json.
+# 엔화(fx.html)도 같은 브랜치 fx/JPY.json — 저녁(KST 16~23시)에도 한 시간마다 받는다(환율은 장 마감 뒤에도 고시).
 name: trader-quotes
 on:
   schedule:
     - cron: '7,37 0-6 * * 1-5'
     - cron: '52 6 * * 1-5'
+    - cron: '7 7-14 * * 1-5'
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['trader/watch.json', 'trader/fetch.mjs']
+    paths: ['trader/watch.json', 'trader/fetch.mjs', 'fx/fetch.mjs']
 permissions:
   contents: write
 concurrency:
@@ -24,8 +26,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: 지난 자료 가져오기(한쪽 수집이 실패해도 지난 자료가 남게)
+        run: |
+          mkdir -p out
+          (git fetch -q --depth=1 origin quotes-data && git archive FETCH_HEAD | tar -x -C out) || true
       - run: node trader/fetch.mjs out/trader
+        continue-on-error: true
+      - run: node fx/fetch.mjs out/fx
+        continue-on-error: true
       - name: quotes-data 브랜치에 올리기
+        if: always()
         run: |
           cd out
           git init -q -b quotes-data

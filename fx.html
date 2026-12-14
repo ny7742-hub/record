@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>엔화 저점매수·고점환전</title>
+<meta name="claude:search" content="100엔 환율(하나은행 고시)을 자동으로 받아 지난 1년 중 지금이 싼지 비싼지, 볼린저 밴드·RSI·이동평균으로 사기 좋은 때와 팔기 좋은 때를 알려 주는 개인용 엔화 환테크 도우미입니다. 환전 우대율을 넣으면 실제 살 때·팔 때 환율로 손익분기를 계산하고, 산 엔화를 장부에 적어 지금 팔면 얼마인지와 과거에 같은 규칙으로 사고팔았다면 얼마였는지를 보여 줍니다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&family=Noto+Sans+KR:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0c0f14);--ink:light-dark(#0b0b10,#e8edf3);--mut:light-dark(#4a4f57,#a8b3bf);--line:light-dark(#d9dee3,#262e38);--soft:light-dark(#f4f6f8,#151b23);--acc:#1f5fd6;--buy:light-dark(#1f5fd6,#7aa8ff);--sell:light-dark(#d62839,#ff6b78);--ok:light-dark(#0a7a45,#4ccf8f)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,"Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+h1,h2,.big{font-family:"Space Grotesk","Noto Sans KR",sans-serif;font-weight:700;line-height:1.1;margin:0}
+h1{font-size:clamp(24px,3.6vw,34px)}
+h2{font-size:21px;margin-bottom:10px}
+.band{padding-block:clamp(18px,3vw,36px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1180px;margin:0 auto}
+.top{background:var(--acc);color:#fff}
+.top .wrap{display:flex;flex-wrap:wrap;gap:16px 40px;align-items:flex-end;justify-content:space-between}
+.top p{margin:6px 0 0;font-size:14px;opacity:.92}
+.px{display:flex;gap:26px;flex-wrap:wrap;align-items:flex-end}
+.px div span{display:block;font-size:13px;opacity:.9}
+.big{font-size:clamp(32px,5vw,50px)}
+.mid{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+.verd{display:inline-block;padding:10px 18px;border-radius:999px;font-weight:700;font-size:19px;background:#fff;color:var(--ink)}
+.verd.buy{background:#fff;color:#1f5fd6}.verd.sell{background:#fff;color:#d62839}
+svg#ch{width:100%;height:340px;display:block}
+@media(max-width:600px){svg#ch{height:250px}}
+.gl{stroke:var(--line);stroke-width:1}.ax{fill:var(--mut);font-size:12px}
+.pl{fill:none;stroke:var(--ink);stroke-width:1.8}.ma{fill:none;stroke:var(--mut);stroke-width:1.3;stroke-dasharray:4 3}
+.bb{fill:var(--acc);opacity:.08}
+.lb{stroke:var(--buy);stroke-width:1.5;stroke-dasharray:6 4}.ls{stroke:var(--sell);stroke-width:1.5;stroke-dasharray:6 4}.lh{stroke:var(--ok);stroke-width:1.5}
+.tb{fill:var(--buy);font-size:12px;font-weight:700}.ts{fill:var(--sell);font-size:12px;font-weight:700}.th{fill:var(--ok);font-size:12px;font-weight:700}
+.mk{fill:var(--ok);stroke:var(--bg);stroke-width:2}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 0}
+.tabs button{min-height:34px;padding:4px 12px;font-size:14px}
+.tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:8px 44px}
+section.blk{border-top:3px solid var(--ink);padding-top:14px;padding-bottom:26px}
+.note{font-size:13px;color:var(--mut);margin:6px 0}
+label{display:block;font-size:13px;color:var(--mut);font-weight:600}
+input,select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;width:100%;min-height:42px}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid var(--acc);outline-offset:1px}
+.f{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr));gap:10px;margin:10px 0}
+button{font:inherit;font-weight:600;min-height:42px;padding:8px 16px;border-radius:6px;border:1px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+button.sm{min-height:32px;padding:3px 10px;font-size:13px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-size:13px;color:var(--mut);font-weight:600}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.tw{overflow-x:auto}
+.up{color:var(--sell);font-weight:700}.dn{color:var(--buy);font-weight:700}
+.sig div{display:grid;grid-template-columns:1.6em minmax(0,1fr) auto;gap:8px;align-items:baseline;padding:7px 0;border-bottom:1px solid var(--line);font-size:15px}
+.sig b{font-variant-numeric:tabular-nums}
+.meter{position:relative;height:14px;border-radius:7px;background:linear-gradient(90deg,var(--buy),#c9d3de 50%,var(--sell));margin:14px 0 4px}
+.meter i{position:absolute;top:-5px;width:4px;height:24px;background:var(--ink);border-radius:2px;transform:translateX(-2px)}
+.meter+.lg{display:flex;justify-content:space-between;font-size:12px;color:var(--mut)}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:10px 0}
+.kpi div{background:var(--soft);border-radius:8px;padding:10px 12px}
+.kpi span{display:block;font-size:12px;color:var(--mut)}
+.kpi b{font-size:20px;font-variant-numeric:tabular-nums}
+.err{background:#fff3f3;color:#8a1020;padding:10px 14px;border-radius:8px;margin:10px 0;display:none}
+footer{font-size:12px;color:var(--mut)}
+</style>
+</head>
+<body>
+<header class="band top"><div class="wrap">
+  <div>
+    <h1>엔화 저점매수 · 고점환전</h1>
+    <p id="src">시세 불러오는 중…</p>
+  </div>
+  <div class="px">
+    <div><span>100엔 매매기준율</span><b class="big" id="pNow">-</b> <span id="pChg"></span></div>
+    <div><span>내가 살 때(우대 반영)</span><b class="mid" id="pBuy">-</b></div>
+    <div><span>내가 팔 때(우대 반영)</span><b class="mid" id="pSell">-</b></div>
+    <div><span id="verdLbl">지금 판정</span><b class="verd" id="verd">-</b></div>
+  </div>
+</div></header>
+
+<main>
+<div class="band"><div class="wrap">
+  <div id="err" class="err"></div>
+  <div class="row" style="justify-content:space-between;margin-top:0">
+    <div class="tabs" id="rng" aria-label="차트 기간"></div>
+    <span class="note">파란 점선 = 사기 목표 · 빨간 점선 = 팔기 목표 · 초록 = 내가 산 값 · 옅은 띠 = 볼린저 밴드(20일, 2σ)</span>
+  </div>
+  <svg id="ch" role="img" aria-label="100엔 환율 차트"></svg>
+</div></div>
+
+<div class="band" style="padding-top:0"><div class="wrap grid">
+  <section class="blk">
+    <h2>지금 싼가, 비싼가</h2>
+    <div class="meter" aria-hidden="true"><i id="mPos"></i></div>
+    <div class="lg"><span id="mLo">최저</span><span id="mTxt">-</span><span id="mHi">최고</span></div>
+    <div class="sig" id="sig"></div>
+    <p class="note">신호 3개 이상 맞으면 「사기 좋은 때」/「팔기 좋은 때」, 2개면 「조금 더 지켜보기」. 환율은 누구도 맞힐 수 없으니 한 번에 다 사지 말고 나눠 사세요.</p>
+  </section>
+  <section class="blk">
+    <h2>기준 · 목표</h2>
+    <div class="f">
+      <div><label for="sPer">비교 기간</label><select id="sPer"><option value="125">6개월</option><option value="250" selected>1년</option><option value="500">2년</option><option value="750">3년</option></select></div>
+      <div><label for="sFav">환전 우대율 %</label><input id="sFav" type="number" min="0" max="100" step="5" value="90"></div>
+      <div><label for="sBp">사기: 하위 %</label><input id="sBp" type="number" min="1" max="50" value="20"></div>
+      <div><label for="sSp">팔기: 상위 %</label><input id="sSp" type="number" min="1" max="50" value="20"></div>
+    </div>
+    <div class="f">
+      <div><label for="sBt">사기 목표(직접, 비우면 자동)</label><input id="sBt" type="number" step="0.1" placeholder="자동"></div>
+      <div><label for="sSt">팔기 목표(직접, 비우면 자동)</label><input id="sSt" type="number" step="0.1" placeholder="자동"></div>
+      <div><label for="sNoti">목표 닿으면 알림</label><select id="sNoti"><option value="0">끔</option><option value="1">켬(이 창 열려 있을 때)</option></select></div>
+    </div>
+    <div class="kpi">
+      <div><span>사기 목표(매매기준율)</span><b id="kBt" class="dn">-</b></div>
+      <div><span>팔기 목표(매매기준율)</span><b id="kSt" class="up">-</b></div>
+      <div><span>살 때 수수료(100엔)</span><b id="kFee">-</b></div>
+      <div><span>본전 되려면 오를 폭</span><b id="kBe">-</b></div>
+    </div>
+    <p class="note">우대율은 은행·앱의 환전 우대(예: 토스·트래블카드 100%, 주거래은행 50~90%). 현찰 수수료는 하나은행 고시 기준(약 1.75%)에 우대를 빼서 셉니다.</p>
+  </section>
+</div></div>
+
+<div class="band" style="padding-top:0"><div class="wrap">
+  <section class="blk">
+    <h2>내 엔화 장부</h2>
+    <div class="f">
+      <div><label for="aD">산 날</label><input id="aD" type="date"></div>
+      <div><label for="aY">엔 금액(¥)</label><input id="aY" type="number" min="1" step="1000" placeholder="예: 100000"></div>
+      <div><label for="aR">실제 환율(100엔당 원)</label><input id="aR" type="number" step="0.01"></div>
+      <div style="align-self:end"><button class="pri" id="aAdd" style="width:100%">산 엔화 적기</button></div>
+    </div>
+    <div class="kpi" id="hk"></div>
+    <div class="tw"><table id="hold"></table></div>
+    <p class="note">이 브라우저에만 저장됩니다(다른 PC·휴대폰과 공유 안 됨). 「팔기」를 누르면 지금 팔 때 환율로 적고, 다른 값이면 바꿔 넣을 수 있어요.</p>
+    <h2 style="margin-top:22px;font-size:18px">판 기록</h2>
+    <div class="tw"><table id="done"></table></div>
+  </section>
+</div></div>
+
+<div class="band" style="padding-top:0"><div class="wrap">
+  <section class="blk">
+    <h2>지난 자료로 미리 해 보기</h2>
+    <p class="note">규칙: 그날까지의 「비교 기간」 기준으로 하위 %에 들면 <b>매수 금액</b>만큼 사고(이미 들고 있으면 안 삼), 상위 %에 들고 수수료 빼도 이익이면 전부 판다. 미래 자료는 쓰지 않음. 우대율 반영.</p>
+    <div class="f">
+      <div><label for="bA">1회 매수 금액(원)</label><input id="bA" type="number" step="100000" value="1000000"></div>
+      <div><label for="bSplit">나눠 사기</label><select id="bSplit"><option value="1">한 번에</option><option value="3" selected>3번 나눠(하위 %·더 싸지면 추가)</option></select></div>
+    </div>
+    <div class="kpi" id="bk"></div>
+    <div class="tw"><table id="btT"></table></div>
+  </section>
+</div></div>
+</main>
+
+<footer class="band"><div class="wrap">
+  시세: 네이버 증권 시장지표(하나은행 고시, 영업일 종가 + 오늘 최근 회차). GitHub Actions가 평일 낮 30분마다·저녁 한 시간마다 받아 둡니다(몇 분~수십 분 늦을 수 있음). 투자 권유가 아니라 참고용 계산기입니다.
+</div></footer>
+
+<script>
+const RAW='https://raw.githubusercontent.com/ny7742-hub/record/quotes-data/fx/JPY.json';
+const KEY='fxjpy-1';
+const $=id=>document.getElementById(id);
+const fmt=(v,d=2)=>v==null||!isFinite(v)?'-':v.toLocaleString('ko-KR',{minimumFractionDigits:d,maximumFractionDigits:d});
+const won=v=>v==null||!isFinite(v)?'-':Math.round(v).toLocaleString('ko-KR')+'원';
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let D=null, RNG=250, lastNoti='';
+let S=Object.assign({per:250,fav:90,bp:20,sp:20,bt:'',st:'',noti:0,amt:1000000,split:3,hold:[],done:[]},JSON.parse(localStorage.getItem(KEY)||'{}'));
+const save=()=>localStorage.setItem(KEY,JSON.stringify(S));
+
+// 실제 살 때/팔 때 = 매매기준율 ± (고시 현찰 스프레드 × (1-우대))
+function effBuy(r){return r[1]+(r[2]-r[1])*(1-S.fav/100)}
+function effSell(r){return r[1]-(r[1]-r[3])*(1-S.fav/100)}
+function q(arr,p){const a=[...arr].sort((x,y)=>x-y);const i=(a.length-1)*p,lo=Math.floor(i),hi=Math.ceil(i);return a[lo]+(a[hi]-a[lo])*(i-lo)}
+function sma(a,n,i){if(i<n-1)return null;let s=0;for(let k=i-n+1;k<=i;k++)s+=a[k];return s/n}
+function sd(a,n,i){const m=sma(a,n,i);if(m==null)return null;let s=0;for(let k=i-n+1;k<=i;k++)s+=(a[k]-m)**2;return Math.sqrt(s/n)}
+function rsi(a,n=14){const out=Array(a.length).fill(null);let g=0,l=0;for(let i=1;i<a.length;i++){const d=a[i]-a[i-1];if(i<=n){g+=Math.max(d,0);l+=Math.max(-d,0);if(i===n){g/=n;l/=n;out[i]=l?100-100/(1+g/l):100}}else{g=(g*(n-1)+Math.max(d,0))/n;l=(l*(n-1)+Math.max(-d,0))/n;out[i]=l?100-100/(1+g/l):100}}return out}
+
+async function load(){
+  let j=null,from='';
+  for(const u of [RAW+'?t='+Math.floor(Date.now()/300000),'fx/JPY.json?t='+Date.now()]){
+    try{const r=await fetch(u,{cache:'no-store'});if(r.ok){j=await r.json();from=u.startsWith('http')?'자동 수집':'저장된 사본';break}}catch(e){}
+  }
+  if(!j||!j.rows||j.rows.length<60){$('err').style.display='block';$('err').textContent='시세를 불러오지 못했어요. 잠시 뒤 새로고침해 주세요.';return}
+  D=j;D.from=from;render();
+}
+
+function targets(){
+  const base=D.rows.map(r=>r[1]);const w=base.slice(-S.per);
+  const bt=S.bt!==''&&+S.bt>0?+S.bt:q(w,S.bp/100);
+  const st=S.st!==''&&+S.st>0?+S.st:q(w,1-S.sp/100);
+  return{bt,st,w};
+}
+
+function render(){
+  const R=D.rows,last=R.at(-1),prev=R.at(-2),base=R.map(r=>r[1]);
+  const now=D.now&&D.now.base?D.now.base:last[1];
+  const nowRow=[last[0],now,now+(last[2]-last[1]),now-(last[1]-last[3])];
+  const chg=now-prev[1];
+  $('pNow').textContent=fmt(now)+'원';
+  $('pChg').innerHTML=`<span style="font-weight:700">${chg>=0?'▲':'▼'} ${fmt(Math.abs(chg))} (${fmt(chg/prev[1]*100)}%)</span>`;
+  $('pBuy').textContent=fmt(effBuy(nowRow))+'원';
+  $('pSell').textContent=fmt(effSell(nowRow))+'원';
+  const at=D.now&&D.now.at?D.now.at.replace('T',' ').slice(0,16):last[0];
+  const up=new Date(D.updated);
+  $('src').textContent=`${D.src} · 고시 ${at}${D.now&&D.now.round?` (${D.now.round}회차)`:''} · 받아 둔 시각 ${up.toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})} · ${D.from}`;
+
+  // 신호
+  const {bt,st,w}=targets();
+  const lo=Math.min(...w),hi=Math.max(...w);
+  const pos=w.filter(v=>v<=now).length/w.length;
+  $('mPos').style.left=(Math.max(0,Math.min(1,(now-lo)/(hi-lo||1)))*100)+'%';
+  $('mLo').textContent='최저 '+fmt(lo,1);$('mHi').textContent='최고 '+fmt(hi,1);
+  const perName=$('sPer').selectedOptions[0].text;
+  $('mTxt').textContent=`${perName} 중 아래에서 ${Math.round(pos*100)}%`;
+  const i=base.length-1, b2=[...base.slice(0,-1),now];
+  const m20=sma(b2,20,i),s20=sd(b2,20,i),m120=sma(b2,120,i),rs=rsi(b2)[i];
+  const lowB=m20-2*s20,hiB=m20+2*s20;
+  const sig=[
+    {b:now<=bt,s:now>=st,t:`사기 목표 ${fmt(bt,1)} / 팔기 목표 ${fmt(st,1)}`,v:`${perName} 하위 ${Math.round(pos*100)}%`},
+    {b:now<=lowB,s:now>=hiB,t:`볼린저 밴드 ${fmt(lowB,1)} ~ ${fmt(hiB,1)}`,v:now<=lowB?'아래로 이탈':now>=hiB?'위로 이탈':'밴드 안'},
+    {b:rs!=null&&rs<35,s:rs!=null&&rs>65,t:'RSI(14) — 35 아래 과매도 / 65 위 과매수',v:fmt(rs,0)},
+    {b:m120&&now<m120*0.97,s:m120&&now>m120*1.03,t:`120일 평균 ${fmt(m120,1)} 대비`,v:m120?(now>=m120?'+':'')+fmt((now/m120-1)*100,1)+'%':'-'},
+  ];
+  const nb=sig.filter(x=>x.b).length,ns=sig.filter(x=>x.s).length;
+  $('sig').innerHTML=sig.map(x=>`<div><span>${x.b?'🔵':x.s?'🔴':'⚪'}</span><span>${x.t}</span><b class="${x.b?'dn':x.s?'up':''}">${x.v}</b></div>`).join('');
+  // 추세(점수에 안 넣음): 20일 평균이 60일 평균 아래 = 아직 내려가는 중
+  const m60=sma(b2,60,i),down=m20<m60,m20p=sma(b2,20,i-5);
+  $('sig').innerHTML+=`<div><span>${down?'⚠️':'↗️'}</span><span>추세(점수 아님) — 20일 평균 ${fmt(m20,1)} / 60일 평균 ${fmt(m60,1)}</span><b>${down?(m20<m20p?'아직 내려가는 중 → 나눠 사기':'내려가다 멈칫'):'올라가는 중'}</b></div>`;
+  const hasHold=S.hold.length>0;
+  const avgRate=hasHold?S.hold.reduce((s,h)=>s+h.y*h.r,0)/S.hold.reduce((s,h)=>s+h.y,0):null;
+  let v='기다리기',cls='';
+  if(nb>=3){v='사기 좋은 때';cls='buy'}else if(nb===2){v='살 준비 (조금 더 지켜보기)';cls='buy'}
+  if(ns>=3){v=hasHold&&effSell(nowRow)>avgRate?'팔기 좋은 때':'비싼 때 (사지 말기)';cls='sell'}else if(ns===2){v=hasHold?'팔 준비 (조금 더 지켜보기)':'비싼 편 (사지 말기)';cls='sell'}
+  $('verd').textContent=v;$('verd').className='verd '+cls;
+
+  const fee=effBuy(nowRow)-now;
+  $('kBt').textContent=fmt(bt,1);$('kSt').textContent=fmt(st,1);
+  $('kFee').textContent=fmt(fee)+'원';
+  const beUp=(effBuy(nowRow)-effSell(nowRow))/now*100;
+  $('kBe').textContent=fmt(beUp)+'%';
+  if(!$('aR').value)$('aR').placeholder=fmt(effBuy(nowRow)).replace(/,/g,'');
+  if(!$('aD').value)$('aD').value=new Date(Date.now()+9*3600e3).toISOString().slice(0,10);
+
+  renderHold(nowRow);renderChart(bt,st,avgRate);backtest();
+  // 알림
+  if(+S.noti&&'Notification' in window&&Notification.permission==='granted'){
+    const key=now<=bt?'b'+last[0]:now>=st?'s'+last[0]:'';
+    if(key&&key!==lastNoti&&localStorage.getItem(KEY+'-n')!==key){
+      new Notification(now<=bt?'엔화 사기 목표 도달':'엔화 팔기 목표 도달',{body:`100엔 ${fmt(now)}원 (목표 ${fmt(now<=bt?bt:st,1)})`});
+      lastNoti=key;localStorage.setItem(KEY+'-n',key);
+    }
+  }
+}
+
+function renderChart(bt,st,avgRate){
+  const R=D.rows,n=Math.min(RNG,R.length),base=R.map(r=>r[1]),off=R.length-n;
+  const svg=$('ch'),W=svg.clientWidth||900,H=svg.clientHeight||340,pl=52,pr=82,pt=12,pb=26;
+  const pts=[];const bands=[];
+  for(let i=off;i<R.length;i++){const m=sma(base,20,i),s=sd(base,20,i);pts.push(base[i]);if(m)bands.push([i,m-2*s,m+2*s,sma(base,60,i)])}
+  const ext=[...pts,bt,st,...(avgRate?[avgRate]:[]),...bands.map(b=>b[1]),...bands.map(b=>b[2])].filter(v=>v);
+  let lo=Math.min(...ext),hi=Math.max(...ext);const pad=(hi-lo)*0.04;lo-=pad;hi+=pad;
+  const X=i=>pl+(i-off)/(n-1||1)*(W-pl-pr),Y=v=>pt+(hi-v)/(hi-lo)*(H-pt-pb);
+  let g='';
+  const step=(hi-lo)/5;for(let k=0;k<=5;k++){const v=lo+step*k;g+=`<line class="gl" x1="${pl}" x2="${W-pr}" y1="${Y(v)}" y2="${Y(v)}"/><text class="ax" x="${pl-6}" y="${Y(v)+4}" text-anchor="end">${v.toFixed(0)}</text>`}
+  const months=new Set();for(let i=off;i<R.length;i++){const m=R[i][0].slice(0,7);const every=n>300?3:1;if(!months.has(m)&&+m.slice(5)%every===0&&i>off){months.add(m);g+=`<text class="ax" x="${X(i)}" y="${H-6}" text-anchor="middle">${n>300?m.slice(2).replace('-','.'):+m.slice(5)+'월'}</text>`}else months.add(m)}
+  if(bands.length){g+=`<path class="bb" d="M${bands.map(b=>X(b[0])+','+Y(b[2])).join('L')}L${bands.slice().reverse().map(b=>X(b[0])+','+Y(b[1])).join('L')}Z"/>`;
+    g+=`<path class="ma" d="M${bands.filter(b=>b[3]).map(b=>X(b[0])+','+Y(b[3])).join('L')}"/>`}
+  g+=`<path class="pl" d="M${pts.map((v,k)=>X(off+k)+','+Y(v)).join('L')}"/>`;
+  const hl=(v,c,t)=>`<line class="l${c}" x1="${pl}" x2="${W-pr}" y1="${Y(v)}" y2="${Y(v)}"/><text class="t${c}" x="${W-pr+4}" y="${Y(v)+4}">${t}</text>`;
+  g+=hl(bt,'b','사기 '+bt.toFixed(0))+hl(st,'s','팔기 '+st.toFixed(0));
+  if(avgRate)g+=hl(avgRate,'h','내 평균 '+avgRate.toFixed(0));
+  const di=new Map(R.map((r,i)=>[r[0],i]));
+  for(const h of S.hold){let i=di.get(h.d);if(i==null){i=R.findIndex(r=>r[0]>=h.d);if(i<0)i=R.length-1}if(i>=off)g+=`<circle class="mk" cx="${X(i)}" cy="${Y(h.r)}" r="5"><title>${h.d} ¥${h.y.toLocaleString()} @${h.r}</title></circle>`}
+  g+=`<circle cx="${X(R.length-1)}" cy="${Y(base.at(-1))}" r="4" fill="currentColor"/>`;
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.innerHTML=g;
+}
+
+function renderHold(nowRow){
+  const sellNow=effSell(nowRow);
+  let ty=0,tk=0,tv=0;
+  $('hold').innerHTML='<tr><th>산 날</th><th class="n">엔</th><th class="n">산 환율</th><th class="n">원화</th><th class="n">지금 팔면</th><th class="n">손익</th><th class="n">본전 기준율</th><th></th></tr>'+
+  (S.hold.length?S.hold.map((h,k)=>{const krw=h.y*h.r/100,val=h.y*sellNow/100,pl=val-krw;ty+=h.y;tk+=krw;tv+=val;
+    // 본전 매매기준율: effSell(x)=h.r → x - (base-cashSell)(1-fav) = h.r
+    const sp=(nowRow[1]-nowRow[3])*(1-S.fav/100);
+    return `<tr><td>${esc(h.d)}</td><td class="n">¥${h.y.toLocaleString()}</td><td class="n">${fmt(h.r)}</td><td class="n">${won(krw)}</td><td class="n">${won(val)}</td><td class="n ${pl>=0?'up':'dn'}">${pl>=0?'+':''}${won(pl)}</td><td class="n">${fmt(h.r+sp)}</td><td><button class="sm" data-sell="${k}">팔기</button> <button class="sm" data-del="${k}" aria-label="지우기">✕</button></td></tr>`}).join(''):'<tr><td colspan="8" class="note">아직 적은 엔화가 없어요.</td></tr>');
+  const real=S.done.reduce((s,d)=>s+d.pl,0);
+  $('hk').innerHTML=`<div><span>들고 있는 엔</span><b>¥${ty.toLocaleString()}</b></div><div><span>산 원화</span><b>${won(tk)}</b></div><div><span>지금 팔면</span><b>${won(tv)}</b></div><div><span>평가 손익</span><b class="${tv-tk>=0?'up':'dn'}">${tv-tk>=0?'+':''}${won(tv-tk)}</b></div><div><span>판 것 손익 합계</span><b class="${real>=0?'up':'dn'}">${real>=0?'+':''}${won(real)}</b></div>`;
+  $('done').innerHTML='<tr><th>산 날</th><th>판 날</th><th class="n">엔</th><th class="n">산 환율</th><th class="n">판 환율</th><th class="n">손익</th><th></th></tr>'+
+  (S.done.length?S.done.map((d,k)=>`<tr><td>${esc(d.d)}</td><td>${esc(d.sd)}</td><td class="n">¥${d.y.toLocaleString()}</td><td class="n">${fmt(d.r)}</td><td class="n">${fmt(d.sr)}</td><td class="n ${d.pl>=0?'up':'dn'}">${d.pl>=0?'+':''}${won(d.pl)}</td><td><button class="sm" data-undo="${k}">되돌리기</button></td></tr>`).join(''):'<tr><td colspan="7" class="note">아직 판 기록이 없어요.</td></tr>');
+}
+
+function backtest(){
+  const R=D.rows,base=R.map(r=>r[1]),L=Math.min(S.per,R.length-60),A=+S.amt||1000000,split=+S.split||1;
+  let pos=[],trades=[],cash=0,maxInv=0;
+  for(let i=L;i<R.length;i++){
+    const w=base.slice(i-L,i),bt=q(w,S.bp/100),st=q(w,1-S.sp/100),p=base[i];
+    const eb=effBuy(R[i]),es=effSell(R[i]);
+    const yen=pos.reduce((s,x)=>s+x.y,0),cost=pos.reduce((s,x)=>s+x.k,0);
+    if(yen&&p>=st&&yen*es/100>cost){trades.push({d:pos[0].d,sd:R[i][0],k:cost,v:yen*es/100,n:pos.length,days:Math.round((new Date(R[i][0])-new Date(pos[0].d))/864e5)});cash+=yen*es/100-cost;pos=[];continue}
+    if(p<=bt){
+      const unit=A/split;
+      if(pos.length<split&&(!pos.length||p<=Math.min(...pos.map(x=>x.p))*0.99)){pos.push({d:R[i][0],p,k:unit,y:unit/eb*100});maxInv=Math.max(maxInv,pos.reduce((s,x)=>s+x.k,0))}
+    }
+  }
+  const last=R.at(-1),openY=pos.reduce((s,x)=>s+x.y,0),openK=pos.reduce((s,x)=>s+x.k,0),openV=openY*effSell(last)/100;
+  const realized=trades.reduce((s,t)=>s+t.v-t.k,0);
+  const avgDays=trades.length?Math.round(trades.reduce((s,t)=>s+t.days,0)/trades.length):0;
+  // 그냥 들고 있었다면: 첫날 A만큼 사서 오늘 팔기
+  const f=R[L],hold=A/effBuy(f)*100*effSell(last)/100-A;
+  $('bk').innerHTML=`<div><span>시험 기간</span><b style="font-size:15px">${R[L][0]} ~ ${last[0]}</b></div><div><span>사고판 횟수</span><b>${trades.length}번</b></div><div><span>판 것 손익</span><b class="${realized>=0?'up':'dn'}">${realized>=0?'+':''}${won(realized)}</b></div><div><span>평균 들고 있던 날</span><b>${avgDays}일</b></div><div><span>아직 들고 있는 것</span><b class="${openV-openK>=0?'up':'dn'}">${openY?(openV-openK>=0?'+':'')+won(openV-openK):'없음'}</b></div><div><span>비교: 첫날 사서 지금 팔면</span><b class="${hold>=0?'up':'dn'}">${hold>=0?'+':''}${won(hold)}</b></div>`;
+  $('btT').innerHTML='<tr><th>처음 산 날</th><th>판 날</th><th class="n">나눠 산 횟수</th><th class="n">넣은 돈</th><th class="n">받은 돈</th><th class="n">손익</th><th class="n">수익률</th><th class="n">기간</th></tr>'+
+  (trades.length?trades.slice().reverse().map(t=>`<tr><td>${t.d}</td><td>${t.sd}</td><td class="n">${t.n}</td><td class="n">${won(t.k)}</td><td class="n">${won(t.v)}</td><td class="n up">+${won(t.v-t.k)}</td><td class="n">${fmt((t.v/t.k-1)*100)}%</td><td class="n">${t.days}일</td></tr>`).join(''):'<tr><td colspan="8" class="note">이 기간·조건에서는 사고판 적이 없어요. 하위·상위 %를 넓혀 보세요.</td></tr>')+
+  (openY?`<tr><td>${pos[0].d}</td><td class="note">아직 안 팔림</td><td class="n">${pos.length}</td><td class="n">${won(openK)}</td><td class="n">${won(openV)}</td><td class="n ${openV-openK>=0?'up':'dn'}">${openV-openK>=0?'+':''}${won(openV-openK)}</td><td class="n">${fmt((openV/openK-1)*100)}%</td><td class="n">-</td></tr>`:'');
+}
+
+// 입력
+const bind=(id,k,num=true)=>{$(id).value=S[k];$(id).addEventListener('change',()=>{S[k]=num&&$(id).value!==''?+$(id).value:$(id).value;save();D&&render()})};
+bind('sPer','per');bind('sFav','fav');bind('sBp','bp');bind('sSp','sp');bind('sBt','bt',false);bind('sSt','st',false);bind('bA','amt');bind('bSplit','split');
+$('sNoti').value=S.noti;$('sNoti').addEventListener('change',async()=>{S.noti=+$('sNoti').value;if(S.noti&&'Notification' in window&&Notification.permission!=='granted'){const p=await Notification.requestPermission();if(p!=='granted'){alert('브라우저에서 알림을 허용해야 해요.');S.noti=0;$('sNoti').value=0}}save()});
+$('aAdd').addEventListener('click',()=>{
+  const y=+$('aY').value,r=+($('aR').value||$('aR').placeholder),d=$('aD').value;
+  if(!(y>0&&r>0&&d)){alert('산 날·엔 금액·환율을 넣어 주세요.');return}
+  S.hold.push({d,y,r});S.hold.sort((a,b)=>a.d<b.d?-1:1);save();$('aY').value='';$('aR').value='';render();
+});
+document.addEventListener('click',e=>{
+  const t=e.target;
+  if(t.dataset.del!=null){if(confirm('이 줄을 지울까요?')){S.hold.splice(+t.dataset.del,1);save();render()}}
+  if(t.dataset.sell!=null){const h=S.hold[+t.dataset.sell],R=D.rows,last=R.at(-1);const now=D.now&&D.now.base?D.now.base:last[1];
+    const def=effSell([last[0],now,now+(last[2]-last[1]),now-(last[1]-last[3])]).toFixed(2);
+    const v=prompt(`¥${h.y.toLocaleString()} 판 환율(100엔당 원)`,def);if(!v||!(+v>0))return;
+    const sd=new Date(Date.now()+9*3600e3).toISOString().slice(0,10);
+    S.done.unshift({d:h.d,y:h.y,r:h.r,sd,sr:+v,pl:h.y*(+v-h.r)/100});S.hold.splice(+t.dataset.sell,1);save();render()}
+  if(t.dataset.undo!=null){const d=S.done[+t.dataset.undo];if(confirm('판 기록을 지우고 장부로 되돌릴까요?')){S.hold.push({d:d.d,y:d.y,r:d.r});S.hold.sort((a,b)=>a.d<b.d?-1:1);S.done.splice(+t.dataset.undo,1);save();render()}}
+});
+const RG=[['3개월',63],['6개월',125],['1년',250],['2년',500],['3년',800]];
+$('rng').innerHTML=RG.map(([t,v])=>`<button data-r="${v}" aria-pressed="${v===RNG}">${t}</button>`).join('');
+$('rng').addEventListener('click',e=>{const v=+e.target.dataset.r;if(!v)return;RNG=v;[...$('rng').children].forEach(b=>b.setAttribute('aria-pressed',+b.dataset.r===v));D&&render()});
+addEventListener('resize',()=>{clearTimeout(window._rt);window._rt=setTimeout(()=>D&&render(),150)});
+load();setInterval(load,5*60e3);
+</script>
+</body>
+</html>
