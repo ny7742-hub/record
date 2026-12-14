@@ -2,7 +2,7 @@
 
 판매일보와 상관없는 **개인용 엔화 환테크 도우미**(2026-12-14). 주소: https://ny7742-hub.github.io/record/fx.html · 실제 환전 없음, 계산·기록만.
 
-**자비스 💴 엔화 탭**(2026-12-14, 탭 줄 맨 뒤 `#tab-fx`): `#page-fx` 안 iframe `#fxFrame`이 처음 열 때 `fx.html`을 불러온다(자비스 5색 보정·`dsCL`은 iframe 안에 안 걸림). 같은 주소라 장부(localStorage)는 새 창으로 연 fx.html과 같다.
+**자비스 💴 엔화 탭**(2026-12-14, 탭 줄 맨 뒤 `#tab-fx`): `#page-fx` 안 iframe `#fxFrame`이 처음 열 때 `fx.html`을 불러오고 높이를 내용에 맞춘다(휴대폰에서 칸 안 스크롤 겹침 없게, ResizeObserver)(자비스 5색 보정·`dsCL`은 iframe 안에 안 걸림). 같은 주소라 장부(localStorage)는 새 창으로 연 fx.html과 같다.
 
 ## 화면
 - 맨 위: 100엔 매매기준율·전일 대비, 우대율 반영 **내가 살 때/팔 때** 환율, 지금 판정(사기 좋은 때·살 준비·기다리기·팔 준비·팔기 좋은 때·비싼 때).
