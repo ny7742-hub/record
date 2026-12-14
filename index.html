@@ -12799,7 +12799,11 @@ function _a2PwHtml(){
   var P=pcPower||{},Q=pcPowerReq,pend=_a2PwPending(),slp=P.state==="sleeping";
   var ago=function(t){var m=Math.round((Date.now()-new Date(t).getTime())/60000);return m<1?"방금":m<60?m+"분 전":Math.round(m/60)+"시간 전";};
   var st,btn;
-  if(pend&&Q.act==="wake"){st="⏳ 켜는 중 — 1분 안에 켜집니다";btn='<button class="mm-tb" disabled>☀ PC 켜기</button>';}
+  var wFail=Q&&Q.act==="wake"&&!Q.doneAt&&!pend&&_a2PcLastAge()>15&&Date.now()-new Date(Q.at).getTime()<24*3600000;   /* 켜기 요청 15분 지나도 소식 없음(2026-12-14 영업2팀 "안켜집니다") */
+  if(pend&&Q.act==="wake"){var wm=Math.max(0,Math.round((Date.now()-new Date(Q.at).getTime())/60000));
+    st=slp?"⏳ 켜는 중 — 1분 안에 켜집니다"+(wm>=2?" ("+wm+"분째)":""):"⏳ 켜기 요청 보냄"+(wm>=1?" ("+wm+"분째)":"")+" — 절전 중이면 1분 안에 켜집니다. 3분 넘게 그대로면 PC가 완전히 꺼진 것이라 PC 앞에서 전원을 눌러야 합니다";
+    btn='<button class="mm-tb" disabled>☀ PC 켜기</button>';}
+  else if(wFail){st="❌ 켜지지 않았습니다 — PC가 완전히 꺼졌거나(정전·윈도우 업데이트 재시작 등) 원격 켜기 설정이 안 된 상태입니다. PC 앞에서 전원을 눌러 주세요";btn='<button class="mm-tb" onclick="_a2PwGo(\'wake\')" title="다시 켜기 요청">☀ 다시 요청</button>';}
   else if(pend&&Q.act==="sleep"){st="⏳ 끄는 중"+(Q.note?" · "+Q.note:"");btn='<button class="mm-tb" disabled>💤 PC 끄기</button>';}
   else if(slp){st="💤 절전 중"+(P.checkAt?" · "+ago(P.checkAt)+" 확인":"");btn='<button class="mm-tb" onclick="_a2PwGo(\'wake\')" title="잠든 자동화 PC가 1분마다 깨어 확인합니다 — 누르고 최대 1분 뒤 켜집니다">☀ PC 켜기</button>';}
   else if(_a2PcLastAge()>15){var la=_a2PcLastAge();st="❓ 연락 없음"+(la<1e9?" · "+ago(Date.now()-la*60000)+" 마지막":"");btn='<button class="mm-tb" onclick="_a2PwGo(\'wake\')" title="15분 넘게 자동화 PC 소식이 없습니다 — 꺼졌거나 요청 받기 프로그램이 멈췄을 수 있습니다. 절전 중이면 누르고 최대 1분 뒤 켜지고, 완전히 꺼져 있으면 PC 앞에서 직접 켜야 합니다">☀ PC 켜기</button>';}   /* 2026-12-13 영업2팀 — 소식이 끊겨도 '✅ 켜짐'으로 보였다 */
@@ -12812,7 +12816,7 @@ function _a2PwGo(act){
   var nm=(pcMem&&pcMem.pc)||(pcPower&&pcPower.pc)||"자동화 PC";
   var msg=act==="sleep"
     ?nm+"를 절전(끄기)으로 보낼까요?\n\n· 자동화(등록·발주·메일 확인 등)가 모두 멈춥니다.\n· 등록 작업이 도는 중이면 끝난 뒤 절전합니다.\n· 다시 켜려면 [☀ PC 켜기] — 누르고 최대 1분 걸립니다.\n· 그 PC를 쓰는 사람이 있다면 먼저 알려 주세요."
-    :nm+"를 켤까요?\n\n· 잠든 PC가 1분마다 깨어 확인하므로 최대 1분 걸립니다.\n· 켜지면 자동화가 다시 돌아갑니다.";
+    :nm+"를 켤까요?\n\n· 잠든 PC가 1분마다 깨어 확인하므로 최대 1분 걸립니다.\n· 켜지면 자동화가 다시 돌아갑니다."+((pcPower&&pcPower.state==="sleeping")?"":"\n\n※ 이 PC는 절전으로 보낸 기록 없이 연락이 끊겼습니다. 완전히 꺼졌다면 원격으로 켤 수 없고 PC 앞에서 전원을 눌러야 합니다.");
   if(!confirm(msg))return;
   pcPowerReq={id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),by:_saipMe(),at:new Date().toISOString(),act:act};
   wsSetItem("pcPowerReq",JSON.stringify(pcPowerReq));_a2MemRender();
