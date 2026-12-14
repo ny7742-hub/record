@@ -30,7 +30,7 @@
 - [`docs/costco.md`](docs/costco.md) — 코스트코 발주(PDF 주문서 · DSS Export · 송장), 판매현황 표·세일, 직매입
 - [`docs/orders.md`](docs/orders.md) — 사입출고등록, 아난티, 트래블메이트, CX팀 물류센터, 선물세트, 미출고 반영, 송장건수
 - [`docs/stock.md`](docs/stock.md) — 창고재고 업로드·공유, 백화점몰·홈쇼핑몰·코스트코 재고확인, 재고이관 분석
-- [`docs/sales.md`](docs/sales.md) — 홈 연매출·전체매출, 매장판매일보 업로드, 백화점 탭, 매장별 일별매출, 홈쇼핑 탭
+- [`docs/sales.md`](docs/sales.md) — 홈 연매출·전체매출, 매장판매일보 업로드, 백화점 탭, 매장별 일별매출, 홈쇼핑 탭, 💰 홈앤쇼핑 대금(AUTO 탭)
 - [`docs/margin.md`](docs/margin.md) — 행사 마진 계산서, 제안 상품 손익계산서, 코스트코·백화점 공문, 행사약정서 PDF
 - [`docs/returns.md`](docs/returns.md) — 홈쇼핑·코스트코 반품등록(시트 불러오기 · 코드매칭 · 창고간이동)
 - [`docs/auth.md`](docs/auth.md) — 회원 승인제(이메일 링크 로그인 · 승인 · Firebase 규칙)
