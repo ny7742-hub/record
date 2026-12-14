@@ -29,7 +29,14 @@ h2{font-size:21px;margin-bottom:10px}
 .vcard.buy{background:#1546b0}.vcard.buy2{background:#3d72d9}.vcard.sell{background:#b4192b}.vcard.sell2{background:#d9485a}
 .vcard .vl{font-size:14px;font-weight:600;opacity:.9}
 .vcard b{font-family:"Space Grotesk","Noto Sans KR",sans-serif;font-size:clamp(28px,6vw,40px);line-height:1.15}
-.vcard .vw{font-size:15px;opacity:.95}
+.vcard .vs{font-size:18px;font-weight:700;opacity:.95;margin-top:-2px}
+.vcard .vw{font-size:15px;opacity:.95;margin:8px 0 0;padding:0;list-style:none;display:grid;gap:4px}
+.vcard .vw li{padding-left:14px;position:relative;line-height:1.45}
+.vcard .vw li::before{content:"";position:absolute;left:0;top:.6em;width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.8}
+.vcard .vw .nw{white-space:nowrap}
+@media(max-width:600px){.vcard{padding:16px 18px;border-left-width:6px}.vcard .vs{font-size:16px}.vcard .vw{font-size:14px}}
+.pbk{flex-basis:100%;font-size:13px;opacity:.9;margin-top:-10px}
+@media(max-width:600px){.pbk{grid-column:1/-1;margin-top:-4px}}
 svg#ch{width:100%;height:340px;display:block}
 @media(max-width:600px){svg#ch{height:250px}}
 .gl{stroke:var(--line);stroke-width:1}.ax{fill:var(--mut);font-size:12px}
@@ -41,6 +48,7 @@ svg#ch{width:100%;height:340px;display:block}
 .tabs{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 0}
 .tabs button{min-height:34px;padding:4px 12px;font-size:14px}
 .tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+@media(max-width:600px){.tabs{flex-wrap:nowrap;width:100%;gap:4px}.tabs button{flex:1;padding:4px 0;font-size:13px}}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:8px 44px}
 section.blk{border-top:3px solid var(--ink);padding-top:14px;padding-bottom:26px}
 .note{font-size:13px;color:var(--mut);margin:6px 0}
@@ -82,15 +90,16 @@ footer{font-size:12px;color:var(--mut)}
   </div>
   <div class="px">
     <div><span>100엔 매매기준율</span><b class="big" id="pNow">-</b> <span id="pChg"></span></div>
-    <div><span id="pBuyL">내가 살 때(우대 반영)</span><b class="mid" id="pBuy">-</b></div>
-    <div><span id="pSellL">내가 팔 때(우대 반영)</span><b class="mid" id="pSell">-</b></div>
+    <div><span>내가 살 때</span><b class="mid" id="pBuy">-</b></div>
+    <div><span>내가 팔 때</span><b class="mid" id="pSell">-</b></div>
+    <div class="pbk"><span id="pBank"></span></div>
   </div>
 </div></header>
 
 <main>
 <div class="band" style="padding-bottom:0"><div class="wrap">
   <div id="err" class="err"></div>
-  <div id="vCard" class="vcard"><span class="vl">지금 판정</span><b id="verd">-</b><span id="vWhy" class="vw"></span></div>
+  <div id="vCard" class="vcard"><span class="vl">지금 판정</span><b id="verd">-</b><span id="vSub" class="vs"></span><ul id="vWhy" class="vw"></ul></div>
 </div></div>
 <div class="band"><div class="wrap">
   <div class="row" style="justify-content:space-between;margin-top:0">
@@ -255,7 +264,7 @@ function render(){
   const chg=now-prev[1];
   $('pNow').textContent=fmt(now)+'원';
   $('pChg').innerHTML=`<span style="font-weight:700">${chg>=0?'▲':'▼'} ${fmt(Math.abs(chg))} (${fmt(chg/prev[1]*100)}%)</span>`;
-  $('pBuy').textContent=fmt(effBuy(nowRow))+'원';$('pBuyL').textContent=`내가 살 때 · ${bank().n}`;$('pSellL').textContent=`내가 팔 때 · ${bank().n}`;
+  $('pBuy').textContent=fmt(effBuy(nowRow))+'원';$('pBank').textContent=`환전하는 곳: ${bank().n}`;
   $('pSell').textContent=fmt(effSell(nowRow))+'원';
   const at=D.now&&D.now.at?D.now.at.replace('T',' ').slice(0,16):last[0];
   const up=new Date(D.updated);
@@ -285,15 +294,18 @@ function render(){
   $('sig').innerHTML+=`<div><span>${down?'⚠️':'↗️'}</span><span>추세(점수 아님) — 20일 평균 ${fmt(m20,1)} / 60일 평균 ${fmt(m60,1)}</span><b>${down?(m20<m20p?'아직 내려가는 중 → 나눠 사기':'내려가다 멈칫'):'올라가는 중'}</b></div>`;
   const hasHold=S.hold.length>0;
   const avgRate=hasHold?S.hold.reduce((s,h)=>s+h.y*h.r,0)/S.hold.reduce((s,h)=>s+h.y,0):null;
-  let v='기다리기',cls='';
-  if(nb>=3){v='사기 좋은 때';cls='buy'}else if(nb===2){v='살 준비 (조금 더 지켜보기)';cls='buy'}
-  if(ns>=3){v=hasHold&&effSell(nowRow)>avgRate?'팔기 좋은 때':'비싼 때 (사지 말기)';cls='sell'}else if(ns===2){v=hasHold?'팔 준비 (조금 더 지켜보기)':'비싼 편 (사지 말기)';cls='sell'}
+  let v='기다리기',sub='',cls='';
+  if(nb>=3){v='사기 좋은 때';cls='buy'}else if(nb===2){v='살 준비';sub='조금 더 지켜보기';cls='buy'}
+  if(ns>=3){if(hasHold&&effSell(nowRow)>avgRate){v='팔기 좋은 때'}else{v='비싼 때';sub='사지 말기'};cls='sell'}else if(ns===2){if(hasHold){v='팔 준비';sub='조금 더 지켜보기'}else{v='비싼 편';sub='사지 말기'};cls='sell'}
   const strong=nb>=3||ns>=3;
   $('verd').textContent=(cls==='buy'?'🔵 ':cls==='sell'?'🔴 ':'⚪ ')+v;
   $('vCard').className='vcard '+(cls?cls+(strong?'':'2'):'');
   const nOk=Math.max(nb,ns);
-  const ev=nextEvents(1)[0],evTxt=ev&&ev.dd<=7?` · ${ev.dd===0?'오늘':'D-'+ev.dd} ${ev[2].replace(' + 전망 보고서','')} — 발표 뒤 크게 움직일 수 있음`:'';
-  $('vWhy').textContent=`신호 ${nOk}/4 맞음 · ${perName} 중 아래에서 ${Math.round(pos*100)}%${(sma(b2,20,i)<sma(b2,60,i))?' · 아직 내려가는 중이라 나눠 사기':''}${evTxt}`;
+  $('vSub').textContent=sub;$('vSub').style.display=sub?'':'none';
+  const ev=nextEvents(1)[0],why=[`신호 <span class="nw">${nOk}/4</span> 맞음 · ${perName} 중 아래에서 <span class="nw">${Math.round(pos*100)}%</span>`];
+  if(sma(b2,20,i)<sma(b2,60,i))why.push('아직 내려가는 중 → 나눠 사기');
+  if(ev&&ev.dd<=7)why.push(`<span class="nw">${ev.dd===0?'오늘':'D-'+ev.dd}</span> ${ev[2].replace(' + 전망 보고서','')} — 발표 뒤 크게 움직일 수 있음`);
+  $('vWhy').innerHTML=why.map(x=>`<li>${x}</li>`).join('');
 
   const fee=effBuy(nowRow)-now;
   $('kBt').textContent=fmt(bt,1);$('kSt').textContent=fmt(st,1);
@@ -316,7 +328,7 @@ function render(){
 
 function renderChart(bt,st,avgRate){
   const R=D.rows,n=Math.min(RNG,R.length),base=R.map(r=>r[1]),off=R.length-n;
-  const svg=$('ch'),W=svg.clientWidth||900,H=svg.clientHeight||340,pl=52,pr=82,pt=12,pb=26;
+  const svg=$('ch'),W=svg.clientWidth||900,H=svg.clientHeight||340,pl=W<500?38:52,pr=W<500?62:82,pt=12,pb=26;
   const pts=[];const bands=[];
   for(let i=off;i<R.length;i++){const m=sma(base,20,i),s=sd(base,20,i);pts.push(base[i]);if(m)bands.push([i,m-2*s,m+2*s,sma(base,60,i)])}
   const ext=[...pts,bt,st,...(avgRate?[avgRate]:[]),...bands.map(b=>b[1]),...bands.map(b=>b[2])].filter(v=>v);
