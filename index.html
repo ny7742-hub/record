@@ -4502,7 +4502,7 @@ function fbListen(){
   );
   apply("ws/hsSiteSetReq","hsSiteSetReq",
     function(d){if(d&&typeof d==="object")hsSiteSetReq=d;},
-    function(){try{if(typeof renderStockCheckResults==="function")renderStockCheckResults();}catch(e){}}
+    function(){try{if(typeof renderStockCheckResults==="function")renderStockCheckResults();}catch(e){}try{if(typeof _hsSiteQNext==="function")_hsSiteQNext();}catch(e){}}
   );
   apply("ws/hsSiteStockReq","hsSiteStockReq",
     function(d){if(d&&typeof d==="object")hsSiteStockReq=d;},
@@ -19794,24 +19794,45 @@ function _hsProdSiteSelling(ch,name){
     if(!_hsStStop(site,x))keys.push(k);});
   return {site:site,keys:keys};
 }
+/* 확인은 hsToggleProdOut의 한 번뿐(2026-12-14 영업2팀 "팝업창은 한번만, 내용도 간략하게") — 여기선 묻지 않고 보낸다.
+   넣는 중이면 이 브라우저 줄(hsSiteSetQ)에 두었다가 앞 요청이 끝나면(doneAt) 이어서 보낸다("셋 다 눌렀는데"). */
+var hsSiteSetQ=(function(){try{return JSON.parse(localStorage.getItem("hsSiteSetQ")||"[]")||[];}catch(e){return [];}})();
+function _hsSiteBusy(){var q=hsSiteSetReq;return !!(q&&q.at&&!q.doneAt&&Date.now()-new Date(q.at).getTime()<15*60*1000);}
+function _hsSiteSend(items){
+  if(_hsSiteBusy()){hsSiteSetQ=hsSiteSetQ.concat(items);try{localStorage.setItem("hsSiteSetQ",JSON.stringify(hsSiteSetQ));}catch(e){}return "q";}
+  var sites=items.map(function(it){return it.site;}).filter(function(v,i,A){return A.indexOf(v)===i;});
+  hsSiteSetReq={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),by:_saipMe(),at:new Date().toISOString(),site:sites.length===1?sites[0]:"multi",items:items,save:true};
+  wsSetItem("hsSiteSetReq",JSON.stringify(hsSiteSetReq));
+  try{renderStockCheckResults();}catch(e){}
+  return "sent";
+}
+function _hsSiteQNext(){
+  if(!hsSiteSetQ.length||_hsSiteBusy())return;
+  var items=hsSiteSetQ;hsSiteSetQ=[];try{localStorage.setItem("hsSiteSetQ","[]");}catch(e){}
+  _hsSiteSend(items);
+}
+function _hsProdSiteItems(o){
+  var S=hsSiteStock.sites[o.site];
+  return o.keys.map(function(k){var x=S.rows[k]||{};return {site:o.site,key:k,qty:0,name:x.n||"",color:x.c||"",cur:x.q};});
+}
 function _hsProdSiteOut(ch,name){
   var o=_hsProdSiteSelling(ch,name);if(!o.keys.length)return 0;
-  var before=hsSiteSetReq&&hsSiteSetReq.id;
-  o.keys.forEach(function(k){hsSiteIn[o.site+"~"+k]=0;});
-  hsSiteSetGo();
-  if((hsSiteSetReq&&hsSiteSetReq.id)===before){o.keys.forEach(function(k){delete hsSiteIn[o.site+"~"+k];});try{renderStockCheckResults();}catch(e){}return 0;}
+  _hsSiteSend(_hsProdSiteItems(o));
   return o.keys.length;
 }
+setTimeout(function(){try{_hsSiteQNext();}catch(e){}},5000);
 function hsToggleProdOut(idx){
   var r0=(stockCheckResults||[])[idx];if(!r0)return;
   var ch=r0.ch,name=r0.name,k=_hsProdKey(ch,name);
-  var sell=_hsProdSiteSelling(ch,name),SN=({hmall:"현대홈쇼핑",lotte:"롯데홈쇼핑"})[sell.site]||"";
-  if(_hsProdMarked(ch,name)&&sell.keys.length&&confirm("'"+name+"'\n전체 품절로 체크돼 있지만 "+SN+" 사이트에는 아직 판매 중인 색이 "+sell.keys.length+"개 있습니다.\n\n사이트에도 품절(일시중단)로 넣을까요?\n(취소를 누르면 전체 품절 체크를 풀지 물어봅니다)")){_hsProdSiteOut(ch,name);return;}
+  var sell=_hsProdSiteSelling(ch,name),SN=({hmall:"현대",lotte:"롯데"})[sell.site]||"";
+  var colors=sell.keys.length?_hsProdSiteItems(sell).map(function(it){return it.color;}).join("·"):"";
+  var short=_hsShortName?_hsShortName(name):name;
+  if(_hsProdMarked(ch,name)&&sell.keys.length&&confirm("["+short+"] "+SN+" 사이트 품절\n"+colors+" → 일시중단"+(_hsSiteBusy()?"\n(앞 요청이 끝나면 이어서)":""))){_hsProdSiteOut(ch,name);return;}
   if(_hsProdMarked(ch,name)){
     if(!confirm("'"+name+"' 전체 품절 체크를 풀까요?"))return;
     delete hsStockMarks.p[k];
   }else{
-    if(!confirm("'"+name+"'\n상품 전체를 품절로 체크할까요?\n\n모든 색상이 품절로 보이고, 품절 해제 가능 목록에도 뜨지 않습니다."+(sell.keys.length?"\n다음 창에서 "+SN+" 사이트에 아직 판매 중인 "+sell.keys.length+"색을 품절(일시중단)로 넣을지 물어봅니다.":"")))return;
+    if(!confirm("["+short+"] 전체 품절"+(sell.keys.length?"\n"+SN+" 사이트: "+colors+" → 일시중단"+(_hsSiteBusy()?"\n(앞 요청이 끝나면 이어서)":""):"")))return;
     hsStockMarks.p[k]={sig:_hsProdSig(ch,name),at:Date.now()};
     _hsSaveMarks();renderStockCheckResults();
     if(sell.keys.length)_hsProdSiteOut(ch,name);
