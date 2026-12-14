@@ -19740,9 +19740,20 @@ function _hsColorMark(r){
   var m=hsStockMarks.c[_hsColorKey(r)];
   return (m&&m.note===_hsNote(r))?m.st:"";
 }
-/* 몰에서 지금 품절인가(체크 반영) */
+/* 사이트에서 읽어 온 상태(현대·롯데·홈앤 사이트 재고) — 일시중단·판매중지이거나 주문가능 0이면 true, 판매중이면 false, 사이트 자료가 없으면 null
+   (2026-12-14 영업2팀 "미엘르 전체 품절 했는데 표시가 안 바뀜" — 상태 칸이 옛 상품리스트 표시만 봐서 사이트에서 일시중단해도 '판매중'으로 남았다) */
+function _hsSiteOut(r){
+  try{
+    var site=HS_SITE_OF[_hsChGroup(r.ch)];if(!site)return null;
+    var S=hsSiteStock&&hsSiteStock.sites&&hsSiteStock.sites[site];if(!S||!S.rows)return null;
+    var k=_hsSiteMap()[r.ch+"|"+r.sku],x=k&&S.rows[k];if(!x)return null;
+    return !!(_hsStStop(site,x)||!(Number(x.q)>0));
+  }catch(e){return null;}
+}
+/* 몰에서 지금 품절인가 — 전체 품절 체크 > 사이트 상태(받아 온 것이 있으면 그게 정본) > 색상 체크 > 상품리스트 표시 */
 function _hsMallOut(r){
   if(_hsProdMarked(r.ch,r.name))return true;
+  var so=_hsSiteOut(r);if(so!==null)return so;
   var mk=_hsColorMark(r);
   if(mk)return mk==="out";
   return _hsNote(r)==="품절";
