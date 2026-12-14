@@ -19793,6 +19793,52 @@ function onsGoRow(idx){
   if(!tr||!tr.offsetParent){_goRowClear(["onsSearch","onsFilter"]);try{renderOnlineStock();}catch(e){}tr=document.querySelector(q);}
   if(tr)_goRowFlash(tr);
 }
+/* 상태 칸 = 지금 상태 + 단추 하나(2026-12-14 영업2팀 "품절 체크 어려워요 — 현재 상태 알려주고, 누르면 판매중이나 품절로").
+   현대·롯데는 단추가 사이트에 바로 넣는다(판매중 = 이카운트 재고 수, 품절 = 0 → 일시중단). 그 밖의 몰은 자비스 표시만 바꾼다.
+   이카운트 기준으로 권하는 쪽(해제 가능 → 판매중으로 · 품절 필요 → 품절로)은 색 단추, 아니면 흰 단추 */
+function _hsSiteKeyOf(r){
+  var site=HS_SITE_OF[_hsChGroup(r.ch)];if(site!=="hmall"&&site!=="lotte")return null;
+  var S=hsSiteStock&&hsSiteStock.sites&&hsSiteStock.sites[site];if(!S||!S.rows)return null;
+  var k=_hsSiteMap()[r.ch+"|"+r.sku],x=k&&S.rows[k];if(!x)return null;
+  if(site==="lotte"&&x.st==="30")return null;
+  return {site:site,k:k,x:x};
+}
+function _hsSitePending(sk){
+  if(!sk)return false;
+  var hit=function(it){return it&&it.site===sk.site&&it.key===sk.k;};
+  if(hsSiteSetReq&&!hsSiteSetReq.doneAt&&_hsSiteBusy()&&(hsSiteSetReq.items||[]).some(hit))return true;
+  return (hsSiteSetQ||[]).some(hit);
+}
+function _hsStateCell(r,idx,mallOut,out,pAll){
+  var sk=_hsSiteKeyOf(r);
+  var h='<span style="display:inline-block;min-width:44px;font-size:12px;font-weight:800;border-radius:4px;padding:1px 6px;'+(mallOut?'background:#fee2e2;color:#dc2626">품절':'background:#dcfce7;color:#15803d">판매중')+'</span>';
+  if(pAll)return h;
+  if(_hsSitePending(sk))return h+' <span style="font-size:11px;font-weight:800;color:#b85f3e">⏳ 사이트에 넣는 중</span>';
+  var to=mallOut?"sale":"out",rec=mallOut?!out:out;
+  var col=to==="sale"?["#15803d","#f0fdf4","#86efac"]:["#dc2626","#fef2f2","#fca5a5"];
+  var tip=(sk?({hmall:"현대",lotte:"롯데"})[sk.site]+" 사이트에 바로 넣습니다":"자비스 표시만 바꿉니다(사이트는 직접)")+(rec?" · 이카운트 재고 기준 권함":"");
+  return h+' <button onclick="hsSetState('+idx+',\''+to+'\')" title="'+tip+'" style="cursor:pointer;border-radius:6px;font-size:11px;font-weight:800;padding:1px 8px;'
+    +(rec?'border:1px solid '+col[2]+';background:'+col[1]+';color:'+col[0]:'border:1px solid #cbd5e1;background:#fff;color:#475569')+'">'
+    +(to==="sale"?"판매중으로":"품절로")+'</button>';
+}
+function hsSetState(idx,to){
+  var r=(stockCheckResults||[])[idx];if(!r)return;
+  var nm=(_hsShortName?_hsShortName(r.name):r.name)+" "+r.color,sk=_hsSiteKeyOf(r);
+  if(!sk){
+    if(!confirm("["+nm+"] "+(to==="out"?"품절로":"판매중으로")+" 표시\n(이 몰은 사이트를 직접 바꿔 주세요)"))return;
+    hsMarkColor(idx,to);return;
+  }
+  var SN=({hmall:"현대",lotte:"롯데"})[sk.site],qty=0;
+  if(to==="sale"){
+    var ec=typeof ecStockQty==="function"?Number(ecStockQty(r.sku,_ecHq()))||0:0;
+    var v=prompt("["+nm+"] "+SN+" 사이트 판매중으로\n판매 수량",String(ec>0?ec:10));
+    if(v===null)return;qty=Math.round(Number(String(v).replace(/[^0-9]/g,""))||0);
+    if(qty<1){alert("판매중으로 하려면 1 이상을 적어 주세요");return;}
+  }else if(!confirm("["+nm+"] "+SN+" 사이트 품절(일시중단)"+(_hsSiteBusy()?"\n(앞 요청이 끝나면 이어서)":"")))return;
+  _hsSiteSend([{site:sk.site,key:sk.k,qty:qty,name:sk.x.n||"",color:sk.x.c||"",cur:sk.x.q}]);
+  hsStockMarks.c[_hsColorKey(r)]={st:to,note:_hsNote(r),at:Date.now()};_hsSaveMarks();
+  renderStockCheckResults();
+}
 function hsMarkColor(idx,st){
   var r=(stockCheckResults||[])[idx];if(!r)return;
   hsStockMarks.c[_hsColorKey(r)]={st:st,note:_hsNote(r),at:Date.now()};
@@ -20098,11 +20144,7 @@ function _hsListTable1(chGroups,_idx,isOutQ){
           +_hsSiteCell(r,NUM,bd)
           +_hsSiteInCell(r,TD,bd)
           +'<td style="'+TD+bd+';border-right:2px solid #475569;text-align:center;white-space:nowrap">'
-          +'<span style="font-size:10.5px;font-weight:800;border-radius:4px;padding:1px 6px;'+(mallOut?'background:#f1f5f9;color:#475569">품절':'background:#dcfce7;color:#15803d">판매중')+'</span>'
-          +(mk?' <span onclick="hsUnmarkColor('+_idx.get(r)+')" title="완료 체크 풀기" style="cursor:pointer;font-size:9.5px;font-weight:800;color:#b45309">✔체크</span>':'')
-          +' '
-          +(pAll?'':mallOut&&!out?'<button onclick="hsMarkColor('+_idx.get(r)+',\'sale\')" title="사이트에서 품절을 풀었으면 누르세요" style="cursor:pointer;border:1px solid #86efac;background:#f0fdf4;color:#15803d;border-radius:6px;font-size:10.5px;font-weight:800;padding:1px 7px">✅ 해제 가능 · ✔ 완료</button>'
-            :!mallOut&&out?'<button onclick="hsMarkColor('+_idx.get(r)+',\'out\')" title="사이트에서 품절로 걸었으면 누르세요" style="cursor:pointer;border:1px solid #fca5a5;background:#fef2f2;color:#dc2626;border-radius:6px;font-size:10.5px;font-weight:800;padding:1px 7px">⛔ 품절 필요 · ✔ 완료</button>':'')
+          +_hsStateCell(r,_idx.get(r),mallOut,out,pAll)
           +'</td></tr>';
       });
     });
@@ -20198,8 +20240,9 @@ function renderStockCheckResults(){
         +'<span style="font-size:10px;font-weight:700;color:#5b6675;width:58px;flex:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+_escX(r.ch)+'</span>'
         +'<span onclick="hsGoRow('+_idx.get(r)+')" title="아래 상품 목록의 이 줄로 가기" style="flex:1;min-width:0;cursor:pointer;text-decoration:underline;text-decoration-color:rgba(0,0,0,.25);text-underline-offset:2px;font-size:12px;font-weight:600;color:#334155;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+_escX(r.name)+' <span style="color:#5b6675">'+_escX(r.color)+'</span></span>'
         +'<span style="font-size:12px;font-weight:800;font-variant-numeric:tabular-nums;color:'+color+'">'+_hsQ(r).toLocaleString()+'</span>'
-        +'<button onclick="hsMarkColor('+_idx.get(r)+',\''+doneSt+'\')" title="처리했으면 누르세요 — 다음부터 이 목록에 뜨지 않습니다"'
-        +' style="flex:none;cursor:pointer;border:1px solid '+bd+';background:#fff;color:'+color+';border-radius:6px;font-size:10.5px;font-weight:800;padding:1px 7px">✔ '+doneLabel+'</button>'
+        +(_hsSitePending(_hsSiteKeyOf(r))?'<span style="flex:none;font-size:10.5px;font-weight:800;color:#b85f3e">⏳ 넣는 중</span>'
+          :'<button onclick="hsSetState('+_idx.get(r)+',\''+doneSt+'\')" title="'+(_hsSiteKeyOf(r)?'사이트에 바로 넣습니다':'자비스 표시만 바꿉니다(사이트는 직접)')+'"'
+        +' style="flex:none;cursor:pointer;border:1px solid '+bd+';background:#fff;color:'+color+';border-radius:6px;font-size:10.5px;font-weight:800;padding:1px 7px">'+(doneSt==="out"?"품절로":"판매중으로")+'</button>')
         +'</div>';
     });
     b+='</div></div>';
