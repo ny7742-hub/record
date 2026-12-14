@@ -26770,9 +26770,10 @@ function hsPreDown(i){var r=homeshoppingDB[i];if(!r||!r.preChkFile)return;
   var fn="사전체크리스트_"+String(r.date||"").replace(/-/g,"").slice(4)+"_"+(r.company||"")+"_"+String(r.name||"").trim().split(/\s+/).pop()+".pptx";
   var save=function(blob){var a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=fn;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},1500);};
   var ed=r.preChkEdit||{};
-  if(!Object.keys(ed).length){fetch(r.preChkFile,{cache:"no-store"}).then(function(x){return x.blob();}).then(save).catch(function(e){alert("PPT 받기 실패: "+e.message);});return;}
+  if(!Object.keys(ed).length&&!r.preChkLow){fetch(r.preChkFile,{cache:"no-store"}).then(function(x){return x.blob();}).then(save).catch(function(e){alert("PPT 받기 실패: "+e.message);});return;}
   _hsPreLoad(r).then(function(o){_hsPreBoxes(o.doc).forEach(function(b){if(ed[b.key]!=null&&ed[b.key]!==b.text)_hsPreSet(b,ed[b.key]);});
-    o.z.file(o.f,new XMLSerializer().serializeToString(o.doc));return o.z.generateAsync({type:"blob",mimeType:"application/vnd.openxmlformats-officedocument.presentationml.presentation"});})
+    return (r.preChkLow?_hsLowGet(r.preChkLow).then(function(v){return _hsLowInject(o,v);}):Promise.resolve()).then(function(){
+    o.z.file(o.f,new XMLSerializer().serializeToString(o.doc));return o.z.generateAsync({type:"blob",mimeType:"application/vnd.openxmlformats-officedocument.presentationml.presentation"});});})
   .then(save).catch(function(e){alert("PPT 만들기 실패: "+e.message);});}
 function hsPckEdit(i){var r=homeshoppingDB[i];if(!r||!r.preChkFile)return;var box=document.getElementById("hsPreBody");if(!box)return;
   box.innerHTML='<div style="padding:30px;text-align:center;color:#5b6675">PPT 글을 읽는 중…</div>';
@@ -26793,11 +26794,154 @@ function hsPckSave(i){var r=homeshoppingDB[i];if(!r)return;var ed={};
   saveHomeshopping();hsPreOpen(i);}
 function hsPckReset(i){var r=homeshoppingDB[i];if(!r)return;if(!confirm("고친 글을 모두 지우고 처음 만든 글로 되돌릴까요?"))return;
   delete r.preChkEdit;delete r.preChkEditAt;saveHomeshopping();hsPreOpen(i);}
+/* 네이버 최저가 캡처 넣기(2026-12-14 영업2팀 "캡쳐한 사진을 넣으면 번호를 자동으로 넣어서 편집까지 · 캡쳐사진 넣는곳도 홈쇼핑탭에")
+   ✅ 창 → 🖼 네이버 최저가 캡처 → 붙여넣기(Ctrl+V)·파일·끌어놓기 → 상품 사진 칸을 찾아 ①②③… 번호(_hsLowDetect, 읽는 순서) → 그림을 누르면 번호 더하기, 번호를 누르면 빼기 → 저장
+   그림 = ws/hsPreLow/{id}(JPEG dataURL, 로컬 실행은 이 브라우저), 줄에 preChkLow(id)·preChkLowAt·preChkLowBox(미리보기에 얹을 자리, 슬라이드 비율).
+   ⬇ PPT 받기 때 최저가 칸 그림(「그림 5」, 없으면 맨 왼쪽 그림)을 이 그림으로 바꾼다 */
+var _hsLow={i:-1,img:null,pts:[],tile:0,raw:false};
+var _hsLowCache={};
+/* 줄 찾기 — 표가 다시 정렬되거나 팀 자료가 새로 들어와도 같은 줄(홈쇼핑사·방송일·상품명)을 찾는다 */
+function _hsRowIdx(r,i){var k=homeshoppingDB.indexOf(r);if(k>=0)return k;
+  for(k=0;k<homeshoppingDB.length;k++){var x=homeshoppingDB[k];if(x&&x.company===r.company&&x.date===r.date&&x.name===r.name)return k;}return i;}
+function _hsLowShared(){return !WS_LOCAL_ONLY&&typeof fbDB!=="undefined"&&!!fbDB;}
+function _hsLowGet(id){if(_hsLowCache[id])return Promise.resolve(_hsLowCache[id]);
+  if(!_hsLowShared()){var v=null;try{v=localStorage.getItem("hsPreLow_"+id);}catch(e){}return v?Promise.resolve(_hsLowCache[id]=v):Promise.reject(new Error("캡처 그림이 이 브라우저에 없습니다"));}
+  return fbDB.ref("ws/hsPreLow/"+id).once("value").then(function(s){var v=s.val();if(!v)throw new Error("캡처 그림이 없습니다");_hsLowCache[id]=v;return v;});}
+function _hsLowPut(id,data){if(data)_hsLowCache[id]=data;else delete _hsLowCache[id];
+  if(!_hsLowShared()){try{if(data)localStorage.setItem("hsPreLow_"+id,data);else localStorage.removeItem("hsPreLow_"+id);}catch(e){return Promise.reject(new Error("이 브라우저 저장 공간이 꽉 찼습니다"));}return Promise.resolve();}
+  return fbDB.ref("ws/hsPreLow/"+id).set(data||null);}
+/* 상품 사진 칸 찾기 — 사진은 가로로 길게 이어진 색 덩어리, 글자는 띄엄띄엄. 열(세로 띠)·줄(가로 띠)을 찾아 격자로 본다(흰 바탕 사진 칸도 같은 열·줄이면 잡힌다) */
+function _hsLowDetect(img){
+  var NW=img.naturalWidth,NH=img.naturalHeight,W=Math.min(700,NW),s=W/NW,H=Math.max(1,Math.round(NH*s));
+  var c=document.createElement("canvas");c.width=W;c.height=H;var g=c.getContext("2d");g.drawImage(img,0,0,W,H);
+  var d=g.getImageData(0,0,W,H).data,ink=new Uint8Array(W*H);
+  for(var k=0;k<W*H;k++){var r=d[k*4],gg=d[k*4+1],b=d[k*4+2];ink[k]=(255-Math.min(r,gg,b))>18?1:0;}
+  var minL=Math.round(W*0.06),maxL=Math.round(W*0.45),col=new Float32Array(W);
+  for(var y=0;y<H;y++){var x=0;
+    while(x<W){if(!ink[y*W+x]){x++;continue;}var x0=x,gap=0;
+      while(x<W&&(ink[y*W+x]||gap<3)){gap=ink[y*W+x]?0:gap+1;x++;}
+      var x1=x-gap,L=x1-x0;if(L>=minL&&L<=maxL)for(var q=x0;q<x1;q++)col[q]++;}}
+  var mx=0;for(x=0;x<W;x++)mx=Math.max(mx,col[x]);if(!mx)return null;
+  var bands=[],st=-1;for(x=0;x<=W;x++){var on=x<W&&col[x]>mx*0.3;if(on&&st<0)st=x;if(!on&&st>=0){bands.push([st,x]);st=-1;}}
+  bands=bands.filter(function(b){return b[1]-b[0]>=W*0.06;});if(!bands.length)return null;
+  var ws=bands.map(function(b){return b[1]-b[0];}).sort(function(a,b){return a-b;}),med=ws[ws.length>>1];
+  bands=bands.filter(function(b){var w=b[1]-b[0];return w>=med*0.7&&w<=med*1.3;});
+  /* 간격이 고른 열만 — 오른쪽 광고 칸 같은 동떨어진 띠는 뺀다 */
+  if(bands.length>=3){var ps=[];for(var t=1;t<bands.length;t++)ps.push(bands[t][0]-bands[t-1][0]);var mp=ps.slice().sort(function(a,b){return a-b;})[ps.length>>1];
+    var cl=[[bands[0]]];for(t=1;t<bands.length;t++){var pp=ps[t-1];if(pp>=mp*0.9&&pp<=mp*1.1)cl[cl.length-1].push(bands[t]);else cl.push([bands[t]]);}
+    bands=cl.sort(function(a,b){return b.length-a.length;})[0];}
+  var need=Math.max(1,Math.ceil(bands.length*0.4)),rows=[];st=-1;
+  for(y=0;y<=H;y++){var n=0;
+    if(y<H)bands.forEach(function(b){var m=0;for(var q=b[0];q<b[1];q++)m+=ink[y*W+q];if(m>=(b[1]-b[0])*0.6)n++;});
+    var onr=y<H&&n>=need;if(onr&&st<0)st=y;if(!onr&&st>=0){rows.push([st,y]);st=-1;}}
+  rows=rows.filter(function(rw){return rw[1]-rw[0]>=med*0.5;});if(!rows.length)return null;
+  var pts=[],R=Math.max(14,Math.round(med/s*0.11));
+  rows.forEach(function(rw){bands.forEach(function(b){pts.push([Math.round(b[0]/s)+Math.round(R*1.25),Math.round(rw[0]/s)+Math.round(R*1.25)]);});});
+  /* 오른쪽 광고·빈칸은 잘라 낸다(마지막 열 끝 + 열 사이 간격 반) */
+  var lb=bands[bands.length-1],gp=bands.length>1?Math.max(4,(bands[1][0]-bands[0][1])):8,right=Math.min(NW,Math.round((lb[1]+gp*0.6)/s));
+  return {pts:pts,tile:Math.round(med/s),R:R,cw:right<NW*0.97?right:NW};}
+function _hsLowW(){var im=_hsLow.img;return _hsLow.cw&&im&&_hsLow.cw<im.naturalWidth?_hsLow.cw:(im?im.naturalWidth:0);}
+function _hsLowR(){var im=_hsLow.img;return Math.max(14,Math.round(_hsLow.tile?_hsLow.tile*0.11:(im?im.naturalWidth*0.022:14)));}
+function _hsLowPaint(cv,k){var im=_hsLow.img,g=cv.getContext("2d"),cw=_hsLowW();g.drawImage(im,0,0,cw,im.naturalHeight,0,0,cv.width,cv.height);
+  var R=_hsLowR()*k;
+  _hsLow.pts.forEach(function(p,n){var x=p[0]*k,y=p[1]*k;
+    g.beginPath();g.arc(x,y,R,0,Math.PI*2);g.fillStyle="#e5322d";g.fill();g.lineWidth=Math.max(2,R*0.14);g.strokeStyle="#fff";g.stroke();
+    g.fillStyle="#fff";g.font="bold "+Math.round(R*(n>=9?1.05:1.3))+"px 'Malgun Gothic',sans-serif";g.textAlign="center";g.textBaseline="middle";g.fillText(String(n+1),x,y+R*0.06);});}
+function _hsLowDraw(){var cv=document.getElementById("hsLowCv");if(!cv||!_hsLow.img)return;var im=_hsLow.img,cw=_hsLowW(),k=Math.min(1,1600/cw);
+  cv.width=Math.round(cw*k);cv.height=Math.round(im.naturalHeight*k);cv.style.display="block";_hsLowPaint(cv,k);
+  var b=document.getElementById("hsLowBtns");if(b)b.style.display="flex";}
+function _hsLowMsg(t,bad){var e=document.getElementById("hsLowMsg");if(e){e.textContent=t||"";e.style.color=bad?"#b85f3e":"#15803d";}}
+function _hsLowAuto(){if(!_hsLow.img)return;var o=null;try{o=_hsLowDetect(_hsLow.img);}catch(e){}
+  if(o&&o.pts.length){_hsLow.pts=o.pts;_hsLow.tile=o.tile;_hsLow.cw=o.cw;_hsLowMsg("상품 사진 "+o.pts.length+"칸을 찾아 번호를 넣었습니다"+(o.cw<_hsLow.img.naturalWidth?"(오른쪽 광고는 잘라 냄)":"")+" — 그림을 누르면 번호 더하기, 번호를 누르면 빼기");}
+  else{_hsLow.pts=[];_hsLow.tile=0;_hsLow.cw=0;_hsLowMsg("상품 사진 칸을 찾지 못했습니다 — 번호 넣을 자리를 그림에서 차례로 누르세요",true);}
+  _hsLowDraw();}
+function _hsLowFile(f){if(!f||!/^image\//.test(f.type||""))return _hsLowMsg("그림 파일이 아닙니다",true);
+  var rd=new FileReader();rd.onload=function(){var im=new Image();im.onload=function(){_hsLow.img=im;_hsLow.raw=true;_hsLow.cw=0;_hsLowAuto();};im.onerror=function(){_hsLowMsg("그림을 읽지 못했습니다",true);};im.src=rd.result;};rd.readAsDataURL(f);}
+function _hsLowPaste(e){if(_hsLow.i<0||!document.getElementById("hsLowCv"))return;
+  var it=[].slice.call((e.clipboardData&&e.clipboardData.items)||[]).filter(function(x){return /^image\//.test(x.type);})[0];
+  if(!it)return;e.preventDefault();_hsLowFile(it.getAsFile());}
+document.addEventListener("paste",_hsLowPaste);
+function hsLowClick(ev){var cv=ev.currentTarget,rc=cv.getBoundingClientRect(),im=_hsLow.img;if(!im)return;
+  var x=(ev.clientX-rc.left)/rc.width*_hsLowW(),y=(ev.clientY-rc.top)/rc.height*im.naturalHeight,R=_hsLowR();
+  for(var n=_hsLow.pts.length-1;n>=0;n--){var p=_hsLow.pts[n];if(Math.hypot(p[0]-x,p[1]-y)<=R*1.2){_hsLow.pts.splice(n,1);_hsLowDraw();return;}}
+  _hsLow.pts.push([Math.round(x),Math.round(y)]);_hsLowDraw();}
+function hsLowClear(){_hsLow.pts=[];_hsLowDraw();_hsLowMsg("번호를 모두 뺐습니다 — 그림을 누르면 1번부터 다시 넣습니다");}
+function hsLowOpen(i){var r=homeshoppingDB[i];if(!r)return;var box=document.getElementById("hsPreBody");if(!box)return;
+  _hsLow={i:i,row:r,img:null,pts:[],tile:0,raw:false};
+  var B='border:1px solid #cbd5e1;background:#fff;border-radius:7px;padding:6px 12px;cursor:pointer;font-size:13px';
+  box.innerHTML='<div style="color:#5b6675;font-size:12px;margin-bottom:8px;line-height:1.6">네이버쇼핑에서 <b>낮은 가격순</b>(「추천 낮은 가격순」 스위치는 <b>OFF</b> — 켜 두면 일부 판매처가 빠집니다) · <b>정사각 보기</b>로 찍은 캡처를 '
+    +'<b>Ctrl+V</b>로 붙이거나 파일을 고르세요. 상품 사진 칸을 찾아 <b>번호를 자동으로</b> 넣습니다. 그림을 누르면 번호 더하기, 번호를 누르면 빼기.</div>'
+    +'<div id="hsLowDrop" style="border:2px dashed #b85f3e;border-radius:10px;padding:18px;text-align:center;color:#141413;font-size:13px;margin-bottom:8px">'
+    +'여기에 <b>Ctrl+V</b> · 끌어놓기 · <label style="color:#b85f3e;font-weight:700;cursor:pointer;text-decoration:underline">파일 고르기<input type="file" accept="image/*" style="display:none" onchange="_hsLowFile(this.files&&this.files[0])"></label>'
+    +(r.preChkLow?'<div style="margin-top:6px;color:#5b6675;font-size:12px">지금 넣어 둔 캡처가 아래에 있습니다('+_escX(String(r.preChkLowAt||"").slice(5))+') — 새로 붙이면 바뀝니다</div>':'')+'</div>'
+    +'<div id="hsLowMsg" style="font-size:12px;font-weight:700;margin-bottom:6px"></div>'
+    +'<canvas id="hsLowCv" onclick="hsLowClick(event)" style="display:none;max-width:100%;cursor:crosshair;border:1px solid #e1e6ee;border-radius:6px"></canvas>'
+    +'<div style="display:flex;gap:6px;justify-content:flex-end;margin-top:8px;flex-wrap:wrap">'
+    +'<span id="hsLowBtns" style="display:none;gap:6px"><button onclick="_hsLowAuto()" style="'+B+'">번호 자동으로 다시</button><button onclick="hsLowClear()" style="'+B+'">번호 모두 빼기</button></span>'
+    +(r.preChkLow?'<button onclick="hsLowDel('+i+')" style="'+B+'">캡처 빼기</button>':'')
+    +'<button onclick="hsPreOpen('+i+')" style="'+B+'">취소</button>'
+    +'<button id="hsLowSaveBtn" onclick="hsLowSave('+i+')" style="background:#b85f3e;color:#fff;border:0;border-radius:7px;padding:6px 14px;font-weight:700;cursor:pointer;font-size:13px">저장</button></div>';
+  var dz=document.getElementById("hsLowDrop");
+  dz.ondragover=function(ev){ev.preventDefault();};dz.ondrop=function(ev){ev.preventDefault();_hsLowFile(ev.dataTransfer&&ev.dataTransfer.files&&ev.dataTransfer.files[0]);};
+  if(r.preChkLow)_hsLowGet(r.preChkLow).then(function(v){if(_hsLow.i!==i||_hsLow.img)return;var im=new Image();im.onload=function(){if(_hsLow.img)return;_hsLow.img=im;_hsLow.raw=false;_hsLow.pts=[];_hsLow.cw=0;_hsLowDraw();_hsLowMsg("넣어 둔 캡처입니다(번호 포함) — 번호를 더 넣으려면 그림을 누르세요");};im.src=v;}).catch(function(){});}
+/* PPT에서 최저가 칸 그림 찾기 — 「그림 5」(자동으로 만든 양식), 없으면 맨 왼쪽 그림 */
+function _hsLowPic(o){var P=_hsPreNS.p,A=_hsPreNS.a,best=null;
+  [].slice.call(o.doc.getElementsByTagNameNS(P,"pic")).forEach(function(pc){
+    var nv=pc.getElementsByTagNameNS(P,"cNvPr")[0],xf=pc.getElementsByTagNameNS(A,"xfrm")[0];if(!xf)return;
+    var off=xf.getElementsByTagNameNS(A,"off")[0],ex=xf.getElementsByTagNameNS(A,"ext")[0];if(!off||!ex)return;
+    var it={pc:pc,name:nv?nv.getAttribute("name"):"",x:+off.getAttribute("x"),y:+off.getAttribute("y"),cx:+ex.getAttribute("cx"),cy:+ex.getAttribute("cy"),ex:ex};
+    if(best&&best.name==="그림 5")return;
+    if(it.name==="그림 5"||!best||it.x<best.x)best=it;});
+  if(!best)return Promise.resolve(null);
+  var pf=o.z.file("ppt/presentation.xml");
+  return (pf?pf.async("string"):Promise.resolve("")).then(function(px){var m=/<p:sldSz[^>]*cx="(\d+)"[^>]*cy="(\d+)"/.exec(px||"");best.SW=m?+m[1]:12192000;best.SH=m?+m[2]:6858000;return best;});}
+function _hsLowFit(pi,w,h){var cx=pi.cx,cy=Math.round(cx*h/w),lim=Math.round(pi.SH*0.97)-pi.y;if(cy>lim){cy=lim;cx=Math.round(cy*w/h);}return {cx:cx,cy:cy};}
+function _hsLowImgSize(src){return new Promise(function(ok,no){var im=new Image();im.onload=function(){ok({w:im.naturalWidth,h:im.naturalHeight});};im.onerror=function(){no(new Error("그림 읽기 실패"));};im.src=src;});}
+/* JSZip으로 연 PPT(o)의 최저가 칸 그림을 data(JPEG dataURL)로 바꾼다 */
+function _hsLowInject(o,data){var A=_hsPreNS.a,RN="http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+  return Promise.all([_hsLowPic(o),_hsLowImgSize(data)]).then(function(a){var pi=a[0],sz=a[1];if(!pi)return;
+    var nm="hsPreLow"+Date.now()+".jpeg",relf=o.f.replace(/slides\/(slide\d+\.xml)$/,"slides/_rels/$1.rels");
+    var bin=atob(data.split(",")[1]),u=new Uint8Array(bin.length);for(var q=0;q<bin.length;q++)u[q]=bin.charCodeAt(q);
+    o.z.file("ppt/media/"+nm,u);
+    var blip=pi.pc.getElementsByTagNameNS(A,"blip")[0];if(!blip)return;blip.setAttributeNS(RN,"r:embed","rIdHsPreLow");
+    var sr=pi.pc.getElementsByTagNameNS(A,"srcRect")[0];if(sr)sr.parentNode.removeChild(sr);
+    var f=_hsLowFit(pi,sz.w,sz.h);pi.ex.setAttribute("cx",String(f.cx));pi.ex.setAttribute("cy",String(f.cy));
+    return o.z.file(relf).async("string").then(function(rx){
+      rx=rx.replace(/<Relationship [^>]*Id="rIdHsPreLow"[^>]*\/>/,"").replace("</Relationships>",'<Relationship Id="rIdHsPreLow" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/'+nm+'"/></Relationships>');
+      o.z.file(relf,rx);return o.z.file("[Content_Types].xml").async("string");})
+    .then(function(ct){if(!/Extension="jpeg"/i.test(ct))o.z.file("[Content_Types].xml",ct.replace(/(<Types[^>]*>)/,'$1<Default Extension="jpeg" ContentType="image/jpeg"/>'));});});}
+function hsLowSave(i){var r=_hsLow.row||homeshoppingDB[i];if(!r)return;if(!_hsLow.img)return _hsLowMsg("먼저 캡처를 붙여 주세요",true);
+  var btn=document.getElementById("hsLowSaveBtn");if(btn){btn.disabled=true;btn.textContent="저장 중…";}
+  var im=_hsLow.img,cw=_hsLowW(),k=Math.min(1,1400/cw),cv=document.createElement("canvas");cv.width=Math.round(cw*k);cv.height=Math.round(im.naturalHeight*k);
+  _hsLowPaint(cv,k);var q=0.86,data=cv.toDataURL("image/jpeg",q);while(data.length>900000&&q>0.5){q-=0.08;data=cv.toDataURL("image/jpeg",q);}
+  var id=r.preChkLow||("L"+Date.now().toString(36)+Math.random().toString(36).slice(2,6));
+  var box=null;
+  var geo=r.preChkFile?_hsPreLoad(r).then(_hsLowPic).then(function(pi){if(!pi)return;var f=_hsLowFit(pi,cv.width,cv.height);
+      box={x:pi.x/pi.SW,y:pi.y/pi.SH,w:f.cx/pi.SW,h:f.cy/pi.SH,w0:pi.cx/pi.SW,h0:pi.cy/pi.SH};}).catch(function(){}):Promise.resolve();
+  Promise.all([geo,_hsLowPut(id,data)]).then(function(){
+    var k=_hsRowIdx(r,-1);if(k<0)throw new Error("방송관리 표에서 이 줄을 찾지 못했습니다");i=k;r=homeshoppingDB[k];
+    r.preChkLow=id;r.preChkLowAt=new Date(Date.now()+9*36e5).toISOString().slice(0,16).replace("T"," ");if(box)r.preChkLowBox=box;else delete r.preChkLowBox;
+    saveHomeshopping();_hsLow.i=-1;hsPreOpen(i);})
+  .catch(function(e){if(btn){btn.disabled=false;btn.textContent="저장";}_hsLowMsg("저장 실패: "+(e&&e.message||e),true);});}
+function hsLowDel(i){var r=homeshoppingDB[i];if(!r||!r.preChkLow)return;if(!confirm("넣어 둔 네이버 최저가 캡처를 뺄까요?"))return;
+  var id=r.preChkLow;delete r.preChkLow;delete r.preChkLowAt;delete r.preChkLowBox;saveHomeshopping();_hsLowPut(id,null).catch(function(){});_hsLow.i=-1;hsPreOpen(i);}
+/* ✅ 창 미리보기 — 처음 만든 그림 위 최저가 칸에 캡처를 얹어 보여 준다 */
+function _hsPreCompose(i){var r=homeshoppingDB[i],cv=document.getElementById("hsPreCv");if(!r||!cv||!r.preChkLow)return;
+  var bx=r.preChkLowBox;
+  Promise.all([_hsLowGet(r.preChkLow),r.preChkImg&&bx?new Promise(function(ok){var im=new Image();im.onload=function(){ok(im);};im.onerror=function(){ok(null);};im.src=r.preChkImg;}):Promise.resolve(null)])
+  .then(function(a){var low=new Image();low.onload=function(){var base=a[1],g=cv.getContext("2d");
+      if(base&&bx){cv.width=base.naturalWidth;cv.height=base.naturalHeight;g.drawImage(base,0,0);var W=cv.width,H=cv.height;
+        g.fillStyle="#fff";g.fillRect(bx.x*W-1,bx.y*H-1,bx.w0*W+2,bx.h0*H+2);g.drawImage(low,bx.x*W,bx.y*H,bx.w*W,bx.h*H);}
+      else{cv.width=low.naturalWidth;cv.height=low.naturalHeight;g.drawImage(low,0,0);}
+      cv.style.display="block";var st=document.getElementById("hsPreImgStatic");if(st&&base&&bx)st.style.display="none";};low.src=a[0];})
+  .catch(function(e){var m=document.getElementById("hsPreLowErr");if(m)m.textContent="캡처를 불러오지 못했습니다: "+(e&&e.message||e);});}
 function hsPreOpen(i,e){if(e){e.preventDefault();e.stopPropagation();}
+  _hsLow.i=-1;
   var r=homeshoppingDB[i];if(!r||!r.preChk)return;
   /* 한 번 열어 보면 확인한 것 — 깜빡임 멈춤(2026-12-09 "확인된거는 깜빡이 사라지게") */
   try{var td=e&&e.target&&e.target.closest&&e.target.closest("td");if(td)td.classList.remove("hsPreChk");}catch(_){}   /* 누른 칸은 바로 멈춤 */
   if(!r.preChkOk){r.preChkOk=new Date(Date.now()+9*36e5).toISOString().slice(0,16).replace("T"," ");saveHomeshopping();try{renderHomeshopping();}catch(_){}}
+  i=_hsRowIdx(r,i);   /* 다시 그리며 방송일 순으로 정렬되면 번호가 바뀐다 — 단추는 바뀐 번호로 */
   var old=document.getElementById("hsPreModal");if(old)old.remove();
   var ttl=(String(r.date||"").slice(5).replace("-","/"))+" "+(r.company||"")+" "+(r.name||"");
   var ed=r.preChkEdit||{},nEd=Object.keys(ed).length;
@@ -26807,16 +26951,18 @@ function hsPreOpen(i,e){if(e){e.preventDefault();e.stopPropagation();}
   m.onclick=function(ev){if(ev.target===m)m.remove();};
   m.innerHTML='<div style="background:#fff;border-radius:12px;max-width:1200px;width:100%;max-height:95vh;overflow:auto;padding:14px 16px">'
     +'<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px"><b style="font-size:15px">📋 사전체크리스트 · '+_escX(ttl)+'</b>'
-    +'<span style="color:#5b6675;font-size:12px">작성 '+_escX(String(r.preChk).slice(5).replace("-","/"))+(r.preChkOk?' · 확인 '+_escX(String(r.preChkOk).slice(5)):'')+(nEd?' · 글 '+nEd+'곳 고침 '+_escX(String(r.preChkEditAt||"").slice(5)):'')+'</span>'
+    +'<span style="color:#5b6675;font-size:12px">작성 '+_escX(String(r.preChk).slice(5).replace("-","/"))+(r.preChkOk?' · 확인 '+_escX(String(r.preChkOk).slice(5)):'')+(nEd?' · 글 '+nEd+'곳 고침 '+_escX(String(r.preChkEditAt||"").slice(5)):'')+(r.preChkLow?' · 네이버 캡처 '+_escX(String(r.preChkLowAt||"").slice(5)):' · <b style="color:#b85f3e">네이버 캡처 없음</b>')+'</span>'
     +'<span style="margin-left:auto;display:flex;gap:6px">'
+    +'<button onclick="hsLowOpen('+i+')" style="'+(r.preChkLow?B:'background:#b85f3e;color:#fff;border:0;border-radius:7px;padding:6px 12px;font-weight:700;font-size:13px;cursor:pointer')+'">🖼 네이버 최저가 캡처'+(r.preChkLow?' 바꾸기':' 넣기')+'</button>'
     +(r.preChkFile?'<button onclick="hsPckEdit('+i+')" style="'+B+'">✏ 내용 수정</button>'
       +'<button onclick="hsPreDown('+i+')" style="background:#15803d;color:#fff;border:0;border-radius:7px;padding:6px 12px;font-weight:700;font-size:13px;cursor:pointer">⬇ PPT 받기</button>':'<span style="color:#5b6675;font-size:12px">PPT 파일 없음</span>')
     +'<button onclick="document.getElementById(\'hsPreModal\').remove()" style="'+B+'">닫기</button></span></div>'
     +'<div id="hsPreBody">'
     +(nEd?'<div style="background:#f5f0e8;border-radius:6px;padding:8px 10px;margin-bottom:8px;font-size:12px;white-space:pre-wrap"><b>고친 글</b> (PPT 받기에 들어감 · 아래 그림은 처음 만든 그대로)\n'+Object.keys(ed).map(function(k){return "• "+_escX(ed[k]);}).join("\n")+'</div>':'')
-    +(r.preChkImg?'<img src="'+_escX(r.preChkImg)+'" style="width:100%;display:block;border:1px solid #e1e6ee;border-radius:6px">':'<div style="padding:40px;text-align:center;color:#5b6675">미리보기 그림이 없습니다</div>')
+    +(r.preChkLow?'<div id="hsPreLowErr" style="color:#b85f3e;font-size:12px"></div><canvas id="hsPreCv" style="display:none;width:100%;border:1px solid #e1e6ee;border-radius:6px;margin-bottom:6px"></canvas>':'')
+    +(r.preChkImg?'<img id="hsPreImgStatic" src="'+_escX(r.preChkImg)+'" style="width:100%;display:block;border:1px solid #e1e6ee;border-radius:6px">':'<div style="padding:40px;text-align:center;color:#5b6675">미리보기 그림이 없습니다</div>')
     +'</div></div>';
-  document.body.appendChild(m);
+  document.body.appendChild(m);_hsPreCompose(i);
 }
 function _hsTidy(){
   var db=homeshoppingDB,ch=false;if(!Array.isArray(db)||!db.length)return;
