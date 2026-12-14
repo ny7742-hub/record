@@ -1022,13 +1022,13 @@ input[type=checkbox]:not([style*="width"]),input[type=radio]:not([style*="width"
   <button class="tab-btn" id="tab-costco" onclick="switchTab('costco')">🛒 코스트코</button>
   <button class="tab-btn" id="tab-ccmkt" onclick="switchTab('ccmkt')">📣 코스트코 마케팅비용</button><!-- 2026-12-11 영업2팀 — U+ 전자문서 받은입금표(코스트코 COUPON) → ws/ccMkt, docs/costco.md -->
   <button class="tab-btn" id="tab-homeshopping" onclick="switchTab('homeshopping')">📺 홈쇼핑</button>
-  <button class="tab-btn" id="tab-hnspay" onclick="switchTab('hnspay')">💸 홈앤 대금</button><!-- 2026-12-14 영업2팀 "오토에 만들지 말고 따로 탭" — hnsPayRender, docs/sales.md -->
   <button class="tab-btn" id="tab-margin" onclick="switchTab('margin')">💰 마진계산 · 공문</button>
   <button class="tab-btn" id="tab-wkmtg" onclick="switchTab('wkmtg')">🗓️ 주간회의</button>
   <button class="tab-btn" id="tab-lossreport" onclick="switchTab('lossreport')">🧾 로스 품의서</button>
   <!-- 📦 재고확인 드롭다운은 2026-12-11 영업2팀 "재고확인 따로따로 탭으로" — 두 탭으로 풂 -->
   <button class="tab-btn" id="tab-onstock" onclick="switchTab('onstock')">🏬 백화점몰 재고확인</button>
   <button class="tab-btn" id="tab-stock" onclick="switchTab('stock')">🏭 홈쇼핑몰 재고확인</button>
+  <button class="tab-btn" id="tab-hnspay" onclick="switchTab('hnspay')">💸 홈앤 대금</button><!-- 2026-12-14 영업2팀 "오토에 만들지 말고 따로 탭" · "젤 뒤로" — hnsPayRender, docs/sales.md -->
 <!-- 📦 송장건수 탭은 2026-12-09 영업2팀 "바로가기로 옮기고 탭에서는 삭제" — 버튼은 #tabRemoved, 바로가기 칩 「송장건수」가 switchTab('invcount') -->
   <!-- ⚙ 탭(탭 감추기) 단추는 2026-12-10 영업2팀 "삭제" — tabHideOpen 등 코드는 남김, 전에 숨긴 탭은 그 브라우저에 그대로 숨어 있음 -->
 </div>
@@ -20016,25 +20016,25 @@ function _hnsBuild(){
   var P=hnsPay||{},pays=(P.pays||[]).slice().sort(function(a,b){return (a.ym+a.t).localeCompare(b.ym+b.t);}),daily=P.daily||{};
   var K=function(ym,t){return ym+"|"+t;},have={},win={},lastDay="";
   pays.forEach(function(x){have[K(x.ym,x.t)]=x;});
-  Object.keys(daily).forEach(function(d){var ym=d.slice(0,7),dd=+d.slice(8),t=dd<=10?1:dd<=20?2:3,w=win[K(ym,t)]||(win[K(ym,t)]={acc:0,sale:0,last:""});
-    w.acc+=+daily[d].acc||0;w.sale+=+daily[d].sale||0;if(d>w.last)w.last=d;if(d>lastDay)lastDay=d;});
+  Object.keys(daily).forEach(function(d){var ym=d.slice(0,7),dd=+d.slice(8),t=dd<=10?1:dd<=20?2:3,w=win[K(ym,t)]||(win[K(ym,t)]={acc:0,sale:0,out:0,ret:0,last:""});
+    w.acc+=+daily[d].acc||0;w.sale+=+daily[d].sale||0;w.out+=+daily[d].out||0;w.ret+=+daily[d].ret||0;if(d>w.last)w.last=d;if(d>lastDay)lastDay=d;});
   var pos=pays.filter(function(x){return x.amt>0&&x.hold>0;}).slice(-3),sa=0,sh=0;pos.forEach(function(x){sa+=x.amt;sh+=x.hold;});
   var rate=sa?sh/sa:0.2;
   var now=new Date(),today=now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0")+"-"+String(now.getDate()).padStart(2,"0");
   /* 미수 = 마지막으로 돈이 나간 차수 뒤의 음수 차수 합 */
   var carry=0,mHold={};
   pays.forEach(function(x){if(x.real>0)carry=0;else if(x.amt<0)carry+=-x.amt;mHold[x.ym]=(mHold[x.ym]||0)+(+x.hold||0);});
-  var rows=pays.map(function(x){var w=win[K(x.ym,x.t)];return Object.assign({},x,{sale:w?w.sale:null,est:false,paid:x.date&&x.date<today});});
+  var rows=pays.map(function(x){var w=win[K(x.ym,x.t)];return Object.assign({},x,{sale:w?w.sale:null,out:w?w.out:null,ret:w?w.ret:null,est:false,paid:x.date&&x.date<today});});
   (P.dailyMonths||[]).forEach(function(ym){[1,2,3].forEach(function(t){
     if(have[K(ym,t)])return;
     var st=ym+"-"+(t===1?"01":t===2?"11":"21");if(st>today)return;
     var a=ym.split("-"),endD=t===1?10:t===2?20:new Date(+a[0],+a[1],0).getDate(),end=ym+"-"+String(endD).padStart(2,"0");
-    var w=win[K(ym,t)]||{acc:0,sale:0,last:""};
+    var w=win[K(ym,t)]||{acc:0,sale:0,out:0,ret:0,last:""};
     var amt=w.acc,hold=amt>0?Math.round(amt*rate):0,lastHold=t===3?(mHold[_hnsYmAdd(ym,-1)]||0):0,gross=amt-hold+lastHold,due=0,pay=0;
     if(gross<0)carry+=-gross;else{due=Math.min(carry,gross);pay=gross-due;carry-=due;}
     mHold[ym]=(mHold[ym]||0)+hold;
     var pd=t===1?ym+"-15":t===2?ym+"-25":_hnsYmAdd(ym,1)+"-05";
-    rows.push({ym:ym,t:t,amt:amt,sale:w.sale,hold:hold,lastHold:lastHold,due:due,real:pay,date:pd,est:true,open:end>=today||(lastDay&&lastDay<end),upTo:w.last||lastDay});
+    rows.push({ym:ym,t:t,amt:amt,sale:w.sale,out:w.out,ret:w.ret,hold:hold,lastHold:lastHold,due:due,real:pay,date:pd,est:true,open:end>=today||(lastDay&&lastDay<end),upTo:w.last||lastDay});
   });});
   return {rows:rows,rate:rate,today:today,carry:carry};
 }
@@ -20056,9 +20056,9 @@ function hnsPayRender(){
   var tr=function(r){var td='style="padding:3px 6px;text-align:right;white-space:nowrap"';
     var st=r.est?(r.open?"⏳ 마감 중":"🔮 예상"):r.paid?"✅ 지급됨":"📌 확정";
     var ratio=r.sale?Math.round(r.amt/r.sale*100)+"%":"–";
-    return '<tr'+(r.est?' style="background:#f5f0e8"':'')+'><td style="padding:3px 6px;white-space:nowrap">'+r.ym.slice(2).replace("-","/")+' '+r.t+'차</td><td '+td+'>'+W(r.sale)+'</td><td '+td+'>'+W(r.amt)+'</td><td '+td+'>'+ratio+'</td><td '+td+'>'+(r.hold?"-"+W(r.hold):"0")+'</td><td '+td+'>'+(r.lastHold?"+"+W(r.lastHold):"0")+'</td><td '+td+'>'+(r.due?"-"+W(r.due):"0")+'</td><td '+td+'><b>'+(r.est?"약 ":"")+W(r.real)+'</b></td><td '+td+'>'+D(r.date)+(r.est?"쯤":"")+'</td><td style="padding:3px 6px;white-space:nowrap">'+st+'</td></tr>';};
+    return '<tr'+(r.est?' style="background:#f5f0e8"':'')+'><td style="padding:3px 6px;white-space:nowrap">'+r.ym.slice(2).replace("-","/")+' '+r.t+'차</td><td '+td+'>'+W(r.sale)+'</td><td '+td+'>'+W(r.out)+'</td><td '+td+'><span style="color:#b85f3e">'+(r.ret?'-'+W(r.ret):r.ret===0?'0':'–')+'</span></td><td '+td+'>'+W(r.amt)+'</td><td '+td+'>'+ratio+'</td><td '+td+'>'+(r.hold?"-"+W(r.hold):"0")+'</td><td '+td+'>'+(r.lastHold?"+"+W(r.lastHold):"0")+'</td><td '+td+'>'+(r.due?"-"+W(r.due):"0")+'</td><td '+td+'><b>'+(r.est?"약 ":"")+W(r.real)+'</b></td><td '+td+'>'+D(r.date)+(r.est?"쯤":"")+'</td><td style="padding:3px 6px;white-space:nowrap">'+st+'</td></tr>';};
   body.innerHTML=(sum?'<div style="margin-bottom:6px">💰 다음 지급 '+sum+'</div>':'')
-    +'<div style="overflow-x:auto"><table class="xl-off" style="border-collapse:collapse;font-size:12.5px;min-width:640px"><thead><tr><th style="padding:4px 6px;border-bottom:1px solid #cbd5e1;text-align:left;font-size:12px">차수</th><th '+TH+' title="그 기간 일일마감 매출액(판매가)">매출액</th><th '+TH+' title="공급가 = 일일마감 정산금액 합(매출액 × 정산율)">공급가</th><th '+TH+' title="공급가 ÷ 매출액">정산율</th><th '+TH+' title="반품 대비로 떼어 두는 돈 — 다음 달 3차에 돌려줌. 예상 줄은 최근 비율 '+Math.round(B.rate*100)+'%">기본유보</th><th '+TH+' title="지난달 기본유보를 3차에 돌려줌">전월유보</th><th '+TH+' title="앞 차수 음수(반품) 금액을 이번 지급에서 뺌">미수</th><th '+TH+'>지급액</th><th '+TH+'>지급일</th><th style="padding:4px 6px;border-bottom:1px solid #cbd5e1;font-size:12px">상태</th></tr></thead><tbody>'
+    +'<div style="overflow-x:auto"><table class="xl-off" style="border-collapse:collapse;font-size:12.5px;min-width:800px"><thead><tr><th style="padding:4px 6px;border-bottom:1px solid #cbd5e1;text-align:left;font-size:12px">차수</th><th '+TH+' title="그 기간 일일마감 매출액(판매가, 반품 뺀 순매출)">매출액</th><th '+TH+' title="그 기간 출고된 정산금액(공급가 기준)">출고금액</th><th '+TH+' title="그 기간 반품된 정산금액(공급가 기준) — 공급가 = 출고금액 − 반품금액">반품금액</th><th '+TH+' title="공급가 = 일일마감 정산금액 합(매출액 × 정산율)">공급가</th><th '+TH+' title="공급가 ÷ 매출액">정산율</th><th '+TH+' title="반품 대비로 떼어 두는 돈 — 다음 달 3차에 돌려줌. 예상 줄은 최근 비율 '+Math.round(B.rate*100)+'%">기본유보</th><th '+TH+' title="지난달 기본유보를 3차에 돌려줌">전월유보</th><th '+TH+' title="앞 차수 음수(반품) 금액을 이번 지급에서 뺌">미수</th><th '+TH+'>지급액</th><th '+TH+'>지급일</th><th style="padding:4px 6px;border-bottom:1px solid #cbd5e1;font-size:12px">상태</th></tr></thead><tbody>'
     +past.concat(show).map(tr).join("")+'</tbody></table></div>'
     +'<div style="font-size:11.5px;color:#5b6675;margin-top:4px">예상 줄(크림색)은 홈앤 일일마감으로 계산 — 기본유보 비율(최근 '+Math.round(B.rate*100)+'%)과 지급일은 지난 기록으로 어림한 값이라 확정 뒤 바뀔 수 있습니다. 확정되면 사이트 금액으로 바뀝니다.</div>';
 }
