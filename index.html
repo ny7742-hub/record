@@ -3537,6 +3537,7 @@ input[type=checkbox]:not([style*="width"]),input[type=radio]:not([style*="width"
       </div>
       <div id="fpView" style="width:100%;position:relative;touch-action:none;cursor:grab;border-radius:8px;background:linear-gradient(180deg,#f8f6f2 0%,#ebe7e0 100%);overflow:hidden"><div id="fpLoad3d" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:13px;color:#5b6675">3D 화면을 불러오는 중…</div></div>
       <div style="font-size:12px;color:#5b6675;margin-top:6px">3D는 보기만 합니다 — 끌면 화면이 돌아가고, 마우스 휠이나 두 손가락으로 확대·축소합니다. 집기 옮기기는 평면도에서.</div>
+      <div id="fpWalk" style="margin-top:8px;padding-top:8px;border-top:1px solid #e9e7e1"></div>
     </div>
   </div>
   <div class="card fp-bottom" style="margin-top:12px;padding:12px 16px">
@@ -3626,6 +3627,7 @@ input[type=checkbox]:not([style*="width"]),input[type=radio]:not([style*="width"
       </div>
       <div id="fp2View" style="width:100%;position:relative;touch-action:none;cursor:grab;border-radius:8px;background:linear-gradient(180deg,#f8f6f2 0%,#ebe7e0 100%);overflow:hidden"><div id="fp2Load3d" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:13px;color:#5b6675">3D 화면을 불러오는 중…</div></div>
       <div style="font-size:12px;color:#5b6675;margin-top:6px">3D는 보기만 합니다 — 끌면 화면이 돌아가고, 마우스 휠이나 두 손가락으로 확대·축소합니다. 집기 옮기기는 평면도에서.</div>
+      <div id="fp2Walk" style="margin-top:8px;padding-top:8px;border-top:1px solid #e9e7e1"></div>
     </div>
   </div>
   <div class="card fp-bottom" style="margin-top:12px;padding:12px 16px">
@@ -16833,6 +16835,231 @@ function fpFlatWall(m){   /* 원래 색의 25%만 빛을 받고 85%는 스스로
   try{if(m&&m.material&&m.material.color){var c0=m.material.color.clone();m.material.color.copy(c0).multiplyScalar(0.25);m.material.emissive=c0.clone().multiplyScalar(0.85);m.userData.wall=1;}}catch(e){}
   return m;
 }
+/* ── 🎥 매장 걸어보기 영상(2026-12-14 영업2팀 "걸어보기 영상 만들어주세요") — 3D 집기1·2 공통 ──
+   평면도에 길(점)을 찍으면 사람 눈높이(기본 150cm) 카메라가 그 길을 따라 걷는다. 집기·벽·막힌 칸은 100mm 칸 격자 A*로 돌아간다(여유 350mm) —
+   찍은 점 사이를 곧게 잇지 않고 늘 돌아가는 길을 찾으니 카메라가 집기를 뚫지 않는다(참고: ChatGPT×Blender 집 투어 가이드의 "카메라가 벽·가구를 통과하지 않게").
+   ▶ 미리보기 = 화면에서만 · ⏺ 영상 저장 = 3D 캔버스를 1280×720으로 키워 MediaRecorder로 녹화(크롬은 mp4, 안 되면 webm) — 무료, 브라우저 안에서만.
+   각 집기 블록은 var R3 바로 아래에서 fpWalkMake(cfg)를 부르고, bind2d(길 찍기)·draw2d 끝(길 그리기)·render3d(카메라) 세 곳에 한 줄씩 건다.
+   길·옵션은 브라우저마다(localStorage jvWalk_<pre>) — 팀 공유 안 함. */
+window.fpWalkMake=function(cfg){
+  var P=cfg.pre,KEY="jvWalk_"+P,CELL=100,CLR=350,W={pts:[],eye:150,spd:0.8,enter:true},S={pick:false,run:null,path:null,bad:false};
+  try{var sv=JSON.parse(localStorage.getItem(KEY)||"null");if(sv){if(Array.isArray(sv.pts))W.pts=sv.pts.filter(function(p){return p&&isFinite(p[0])&&isFinite(p[1]);});if(sv.eye)W.eye=+sv.eye;if(sv.spd)W.spd=+sv.spd;if(sv.enter!=null)W.enter=!!sv.enter;}}catch(e){}
+  function save(){try{localStorage.setItem(KEY,JSON.stringify(W));}catch(e){}}
+  function el(id){return document.getElementById(id);}
+  function st(){return cfg.ST();}
+  function note(t,bad){var n=el(P+"WalkMsg");if(n){n.textContent=t||"";n.style.color=bad?"#b85f3e":"#5b6675";}}
+
+  /* ── 길 찾기: 칸 격자(가로 0~W, 세로 0~D+통로 2m) ── */
+  function grid(CLR){
+    var s=st(),Wm=s.W,Dm=s.D+2000,nx=Math.ceil(Wm/CELL)+1,nz=Math.ceil(Dm/CELL)+1,b=new Uint8Array(nx*nz),i,j;
+    var rs=s.items.map(cfg.rectOf),bl=(s.blocks||[]).slice(),wl=[];
+    try{wl=cfg.walls()||[];}catch(e){}
+    function dSeg(px,pz,w){var vx=w.x1-w.x0,vz=w.z1-w.z0,L=vx*vx+vz*vz,t=L?Math.max(0,Math.min(1,((px-w.x0)*vx+(pz-w.z0)*vz)/L)):0;return Math.hypot(px-(w.x0+t*vx),pz-(w.z0+t*vz));}
+    for(j=0;j<nz;j++)for(i=0;i<nx;i++){
+      var x=i*CELL,z=j*CELL,blk=x<CLR||x>Wm-CLR;
+      for(var k=0;!blk&&k<rs.length;k++){var r=rs[k],dx=Math.max(r.x0-x,0,x-r.x1),dz=Math.max(r.z0-z,0,z-r.z1);if(Math.hypot(dx,dz)<CLR)blk=true;}
+      for(k=0;!blk&&k<bl.length;k++){var q=bl[k],ex=Math.max(q.x0-x,0,x-q.x1),ez=Math.max(q.z0-z,0,z-q.z1);if(Math.hypot(ex,ez)<CLR*(q.o?0.6:1))blk=true;}
+      for(k=0;!blk&&k<wl.length;k++)if(dSeg(x,z,wl[k])<CLR)blk=true;
+      if(blk)b[j*nx+i]=1;
+    }
+    return {nx:nx,nz:nz,b:b};
+  }
+  function cellOf(G,p){return [Math.max(0,Math.min(G.nx-1,Math.round(p[0]/CELL))),Math.max(0,Math.min(G.nz-1,Math.round(p[1]/CELL)))];}
+  function free(G,c,R){   /* 막힌 칸(또는 R = 입구에서 못 가는 칸)이면 가장 가까운 갈 수 있는 빈칸 */
+    function ok(i,j){var m=j*G.nx+i;return !G.b[m]&&(!R||R[m]);}
+    if(ok(c[0],c[1]))return c;
+    for(var r=1;r<60;r++)for(var dj=-r;dj<=r;dj++)for(var di=-r;di<=r;di++){if(Math.max(Math.abs(di),Math.abs(dj))!==r)continue;var i=c[0]+di,j=c[1]+dj;if(i>=0&&j>=0&&i<G.nx&&j<G.nz&&ok(i,j))return [i,j];}
+    return null;
+  }
+  function reach(G,a){var R=new Uint8Array(G.nx*G.nz),q=[a[1]*G.nx+a[0]],h=0;R[q[0]]=1;
+    while(h<q.length){var n=q[h++],i=n%G.nx,j=(n/G.nx)|0;[[1,0],[-1,0],[0,1],[0,-1]].forEach(function(v){var ii=i+v[0],jj=j+v[1];if(ii<0||jj<0||ii>=G.nx||jj>=G.nz)return;var m=jj*G.nx+ii;if(G.b[m]||R[m])return;R[m]=1;q.push(m);});}
+    return R;}
+  function astar(G,a,z){
+    var N=G.nx*G.nz,gS=new Float32Array(N).fill(1e9),from=new Int32Array(N).fill(-1),done=new Uint8Array(N),H=[],s=a[1]*G.nx+a[0],t=z[1]*G.nx+z[0];
+    function h(n){var i=n%G.nx,j=(n/G.nx)|0;return Math.hypot(i-z[0],j-z[1]);}
+    function push(n,f){H.push([f,n]);var k=H.length-1;while(k>0){var p=(k-1)>>1;if(H[p][0]<=H[k][0])break;var x=H[p];H[p]=H[k];H[k]=x;k=p;}}
+    function pop(){var top=H[0],l=H.pop();if(H.length){H[0]=l;var k=0;for(;;){var a1=2*k+1,b1=a1+1,m=k;if(a1<H.length&&H[a1][0]<H[m][0])m=a1;if(b1<H.length&&H[b1][0]<H[m][0])m=b1;if(m===k)break;var x=H[m];H[m]=H[k];H[k]=x;k=m;}}return top;}
+    gS[s]=0;push(s,h(s));
+    var D8=[[1,0,1],[-1,0,1],[0,1,1],[0,-1,1],[1,1,1.4142],[1,-1,1.4142],[-1,1,1.4142],[-1,-1,1.4142]];
+    while(H.length){
+      var n=pop()[1];if(done[n])continue;done[n]=1;if(n===t)break;
+      var i=n%G.nx,j=(n/G.nx)|0;
+      for(var k=0;k<8;k++){var ii=i+D8[k][0],jj=j+D8[k][1];if(ii<0||jj<0||ii>=G.nx||jj>=G.nz)continue;var m=jj*G.nx+ii;if(G.b[m]||done[m])continue;
+        if(D8[k][2]>1&&(G.b[j*G.nx+ii]||G.b[jj*G.nx+i]))continue;   /* 모서리 끼어 지나가기 막기 */
+        var g2=gS[n]+D8[k][2];if(g2<gS[m]){gS[m]=g2;from[m]=n;push(m,g2+h(m));}}
+    }
+    if(from[t]<0&&s!==t)return null;
+    var out=[];for(var c=t;c>=0;c=c===s?-1:from[c])out.push([(c%G.nx)*CELL,((c/G.nx)|0)*CELL]);
+    return out.reverse();
+  }
+  function see(G,a,b){var L=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.ceil(L/40);for(var k=0;k<=n;k++){var x=a[0]+(b[0]-a[0])*k/n,z=a[1]+(b[1]-a[1])*k/n,i=Math.round(x/CELL),j=Math.round(z/CELL);if(i<0||j<0||i>=G.nx||j>=G.nz||G.b[j*G.nx+i])return false;}return true;}
+  function pull(G,p){if(p.length<3)return p;var o=[p[0]],k=0;while(k<p.length-1){var f=k+1;for(var m=p.length-1;m>k+1;m--)if(see(G,p[k],p[m])){f=m;break;}o.push(p[f]);k=f;}return o;}
+  function farthest(G,a){   /* 자동 길 — 입구에서 걸어 갈 수 있는 매장 안 가장 먼 빈칸(뒤쪽 가운데에 가까운 쪽) */
+    var N=G.nx*G.nz,d=new Int32Array(N).fill(-1),q=[a[1]*G.nx+a[0]],h=0,best=null,bs=-1,s=st();d[q[0]]=0;
+    while(h<q.length){var n=q[h++],i=n%G.nx,j=(n/G.nx)|0;
+      if(j*CELL<s.D){var sc=d[n]-Math.abs(i*CELL-s.W/2)/CELL*0.6;if(sc>bs){bs=sc;best=[i,j];}}
+      [[1,0],[-1,0],[0,1],[0,-1]].forEach(function(v){var ii=i+v[0],jj=j+v[1];if(ii<0||jj<0||ii>=G.nx||jj>=G.nz)return;var m=jj*G.nx+ii;if(G.b[m]||d[m]>=0)return;d[m]=d[n]+1;q.push(m);});}
+    return best;
+  }
+  function plan(){   /* 좁은 통로면 여유를 35 → 25 → 18cm로 줄여 다시 찾는다 */
+    var r=null,ent=W.enter||!W.pts.length,all=[];
+    var ok=[[CLR,ent],[250,ent],[180,ent],[120,ent],[180,false],[120,false]].some(function(c){if(!c[1]&&!W.pts.length)return false;r=plan1(c[0],c[1]);r.clr=c[0];r.noEnt=ent&&!c[1];all.push(r);return r.path&&!r.bad;});   /* 앞이 집기로 막혀 들어올 수 없으면 1번 점에서 출발 */
+    return ok?r:(all[3]||r);   /* 끝내 막히면 좁은 여유(12cm) 길 — 막힌 구간만 곧게(점선) */
+  }
+  function plan1(clr,enter){   /* 찍은 점(없으면 자동) → mm 길 [[x,z]…] */
+    var s=st(),G=grid(clr),stops=W.pts.slice(),bad=false;
+    var ent=[stops.length?stops[0][0]:s.W/2,s.D+1600];
+    if(enter)stops.unshift(ent);
+    if(stops.length<2){   /* 자동 길 — 입구 → 왼쪽 앞 → 뒤 가운데 → 오른쪽 앞(갈 수 있는 가장 가까운 빈칸으로), 한 곳도 못 가면 가장 먼 빈칸 */
+      var c0=free(G,cellOf(G,stops[0])),R0=c0&&reach(G,c0);if(!c0)return {path:null,bad:true};
+      [[0.22,0.55],[0.5,0.2],[0.78,0.55]].forEach(function(f){var c=free(G,cellOf(G,[s.W*f[0],s.D*f[1]]),R0);if(c&&c[1]*CELL<s.D){var q=[c[0]*CELL,c[1]*CELL],l=stops[stops.length-1];if(Math.hypot(q[0]-l[0],q[1]-l[1])>500)stops.push(q);}});
+      if(stops.length<3){var fz=farthest(G,c0);if(fz)stops.push([fz[0]*CELL,fz[1]*CELL]);}
+      if(stops.length<2)return {path:null,bad:true};
+    }
+    var out=[],a0=free(G,cellOf(G,stops[0])),R=a0&&reach(G,a0);   /* 막힌 구석을 찍었으면 가장 가까운 갈 수 있는 자리로 */
+    for(var k=0;k<stops.length-1;k++){
+      var a=free(G,cellOf(G,stops[k]),R),b=free(G,cellOf(G,stops[k+1]),R),seg=a&&b&&astar(G,a,b);
+      if(b&&Math.hypot(b[0]*CELL-stops[k+1][0],b[1]*CELL-stops[k+1][1])>450)seg=null;   /* 찍은 자리까지 못 감 → 이 구간은 곧게 */
+      if(!seg){bad=true;seg=[stops[k],stops[k+1]];var nb=free(G,cellOf(G,stops[k+1]));R=nb&&reach(G,nb);}else seg=pull(G,seg);   /* 곧게 건너뛴 뒤엔 그 자리에서 다시 */
+      if(out.length)seg=seg.slice(1);out=out.concat(seg);
+    }
+    var o2=[out[0]];out.forEach(function(p){var l=o2[o2.length-1];if(Math.hypot(p[0]-l[0],p[1]-l[1])>60)o2.push(p);});
+    return {path:o2.length>=2?o2:null,bad:bad};
+  }
+  function refresh(){var r=plan();S.path=r.path;S.bad=r.bad;S.noEnt=r.noEnt;try{cfg.draw2d();}catch(e){}ui();return r;}
+
+  /* ── 평면도: 길 찍기 · 그리기 ── */
+  function pick(e){
+    if(!S.pick)return false;
+    var cv=cfg.cv(),q=cfg.cvPt(cv,e),m=cfg.map(),s=st(),x=Math.round((q.x-m.ox)/m.sc),z=Math.round((q.y-m.oy)/m.sc);
+    if(x<0||x>s.W||z<-200||z>s.D+400){note("매장 바닥 안을 눌러 주세요.",true);return true;}
+    W.pts.push([Math.max(0,Math.min(s.W,x)),Math.max(0,Math.min(s.D+300,z))]);save();refresh();
+    note(W.pts.length+"번째 점을 찍었습니다. 계속 누르거나 「✔ 다 찍음」을 누르세요.");
+    return true;
+  }
+  function draw(g){
+    var m=cfg.map(),s=st();if(!S.path&&!W.pts.length)return;
+    g.save();
+    if(S.path){g.strokeStyle=S.bad?"#b85f3e":"rgba(184,95,62,.9)";g.lineWidth=3;g.setLineDash(S.bad?[6,4]:[]);g.lineJoin="round";g.beginPath();
+      S.path.forEach(function(p,i){var x=m.ox+p[0]*m.sc,y=m.oy+Math.min(p[1],s.D+25/m.sc)*m.sc;if(i)g.lineTo(x,y);else g.moveTo(x,y);});g.stroke();g.setLineDash([]);
+      var L=S.path[S.path.length-1],P2=S.path[S.path.length-2]||L,ex=m.ox+L[0]*m.sc,ey=m.oy+L[1]*m.sc,an=Math.atan2(L[1]-P2[1],L[0]-P2[0]);   /* 끝 화살표 */
+      g.fillStyle="#b85f3e";g.beginPath();g.moveTo(ex+Math.cos(an)*9,ey+Math.sin(an)*9);g.lineTo(ex+Math.cos(an+2.5)*9,ey+Math.sin(an+2.5)*9);g.lineTo(ex+Math.cos(an-2.5)*9,ey+Math.sin(an-2.5)*9);g.fill();}
+    W.pts.forEach(function(p,i){var x=m.ox+p[0]*m.sc,y=m.oy+p[1]*m.sc;g.fillStyle="#b85f3e";g.beginPath();g.arc(x,y,8,0,Math.PI*2);g.fill();
+      g.fillStyle="#fff";g.font="700 10px sans-serif";g.textAlign="center";g.textBaseline="middle";g.fillText(String(i+1),x,y+0.5);});
+    if(S.run&&S.run.cur){var c=S.run.cur;g.fillStyle="#15803d";g.beginPath();g.arc(m.ox+c[0]*m.sc,m.oy+Math.min(c[1],s.D+25/m.sc)*m.sc,6,0,Math.PI*2);g.fill();}
+    g.restore();
+  }
+
+  /* ── 걷기 ── */
+  function curve(){
+    var T=window.THREE,s=st();if(!T||!S.path)return null;
+    var v=S.path.map(function(p){return new T.Vector3((p[0]-s.W/2)/1000,0,(p[1]-s.D/2)/1000);});
+    if(v.length===2)v.splice(1,0,v[0].clone().lerp(v[1],0.5));
+    return new T.CatmullRomCurve3(v,false,"centripetal",0.5);
+  }
+  function stop(why){
+    var r=S.run;if(!r)return;S.run=null;cancelAnimationFrame(r.raf);
+    var R3=cfg.R3,T3=cfg.T3;T3.wcam=null;R3.cam.fov=r.fov;R3.cam.updateProjectionMatrix();
+    if(r.rec){try{if(r.rec.state!=="inactive")r.rec.stop();}catch(e){}
+      R3.ren.setClearColor(r.cc,r.ca);R3.ren.setPixelRatio(r.pr);var host=el(cfg.view);R3.ren.setSize(host.clientWidth||360,host.clientHeight||380);R3.cam.aspect=(host.clientWidth||360)/(host.clientHeight||380);R3.cam.updateProjectionMatrix();
+      var ov=el(P+"WalkRec");if(ov)ov.remove();}
+    try{cfg.render3d();cfg.draw2d();}catch(e){}
+    if(why)note(why,why.indexOf("못")>=0||why.indexOf("멈")>=0);
+    ui();
+  }
+  function go(rec){
+    if(S.run){stop("멈췄습니다.");return;}
+    var R3=cfg.R3,T3=cfg.T3;
+    if(!T3.ready||!window.THREE){note("3D 화면이 아직 준비되지 않았습니다. 잠깐 뒤에 다시 눌러 주세요.",true);return;}
+    S.pick=false;var r0=refresh();
+    var cv=curve();if(!cv){note("길을 만들지 못했습니다 — 집기 사이 통로가 너무 좁으면(40cm 미만) 지나갈 수 없습니다.",true);return;}
+    var L=cv.getLength(),dur=L/W.spd+1.6,eye=W.eye/100;
+    var r=S.run={fov:R3.cam.fov,t0:0,dur:dur,L:L,cur:null,rec:null,yaw:null};
+    R3.cam.fov=62;R3.cam.updateProjectionMatrix();
+    if(rec){
+      var c=R3.ren.domElement,mt=["video/mp4;codecs=avc1.42E01E","video/mp4","video/webm;codecs=vp9","video/webm"].filter(function(t){return window.MediaRecorder&&MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(t);})[0];
+      if(!c.captureStream||!mt){S.run=null;R3.cam.fov=r.fov;R3.cam.updateProjectionMatrix();note("이 브라우저는 영상 저장을 못 합니다 — 크롬이나 엣지에서 해 주세요.",true);return;}
+      r.pr=R3.ren.getPixelRatio();r.cc=new THREE.Color();R3.ren.getClearColor(r.cc);r.ca=R3.ren.getClearAlpha();
+      R3.ren.setPixelRatio(1);R3.ren.setSize(1280,720,false);R3.ren.setClearColor(0xf2efe9,1);R3.cam.aspect=16/9;R3.cam.updateProjectionMatrix();   /* 투명 바탕은 영상에서 검게 나와서 불투명 */
+      var host=el(cfg.view),ov=document.createElement("div");ov.id=P+"WalkRec";ov.style.cssText="position:absolute;left:8px;top:8px;background:rgba(20,20,19,.75);color:#fff;font-size:12px;font-weight:700;padding:3px 10px;border-radius:12px;pointer-events:none";ov.textContent="⏺ 녹화 중 — 끝나면 저절로 저장됩니다";host.appendChild(ov);
+      var chunks=[],mr=new MediaRecorder(c.captureStream(30),{mimeType:mt,videoBitsPerSecond:8000000});
+      mr.ondataavailable=function(e){if(e.data&&e.data.size)chunks.push(e.data);};
+      mr.onstop=function(){
+        if(!chunks.length){note("영상이 비어 있어 저장하지 못했습니다.",true);return;}
+        var ext=mt.indexOf("mp4")>=0?"mp4":"webm",s=st(),d=new Date(),ds=d.getFullYear()+String(d.getMonth()+1).padStart(2,"0")+String(d.getDate()).padStart(2,"0"),b=new Blob(chunks,{type:mt.split(";")[0]}),a=document.createElement("a");
+        a.href=URL.createObjectURL(b);a.download="화이트샌즈_매장걸어보기_"+s.W+"x"+s.D+"_"+ds+"."+ext;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},4000);
+        note("영상을 저장했습니다("+ext+", "+Math.round(dur)+"초) — 다운로드 폴더를 보세요."+(ext==="webm"?" webm은 크롬·VLC로 열립니다.":""));
+      };
+      r.rec=mr;mr.start(500);
+    }
+    var tmp=new THREE.Vector3(),tg=new THREE.Vector3(),s=st();
+    function frame(now){
+      if(S.run!==r)return;
+      if(!r.t0)r.t0=now;
+      var t=(now-r.t0)/1000,e=Math.min(1,t/(dur-1.6)),u=e<0.5?2*e*e:1-Math.pow(-2*e+2,2)/2;   /* 천천히 출발 · 천천히 멈춤 */
+      u=0.04+u*0.92;   /* 처음 끝은 살짝 안쪽(바라볼 앞쪽을 남기려고) */
+      cv.getPointAt(u,tmp);
+      var ua=Math.min(1,u+1.4/L);cv.getPointAt(ua,tg);
+      if(ua>=1){var dd=new THREE.Vector3();cv.getTangentAt(1,dd);tg.copy(cv.getPointAt(1,new THREE.Vector3())).addScaledVector(dd,1.4);}
+      var yaw=Math.atan2(tg.x-tmp.x,tg.z-tmp.z);
+      if(r.yaw==null)r.yaw=yaw;else{var dy=yaw-r.yaw;while(dy>Math.PI)dy-=2*Math.PI;while(dy<-Math.PI)dy+=2*Math.PI;r.yaw+=dy*0.12;}   /* 고개는 부드럽게 */
+      var bob=Math.sin(t*5.2)*0.008;   /* 걸음 흔들림 아주 살짝 */
+      T3.wcam={p:new THREE.Vector3(tmp.x,eye+bob,tmp.z),l:new THREE.Vector3(tmp.x+Math.sin(r.yaw)*1.4,eye-0.32,tmp.z+Math.cos(r.yaw)*1.4)};
+      r.cur=[tmp.x*1000+s.W/2,tmp.z*1000+s.D/2];
+      cfg.render3d();if((r.f=(r.f||0)+1)%4===0)try{cfg.draw2d();}catch(er){}
+      if(t>=dur){stop(rec?"녹화를 마쳤습니다. 저장하는 중…":"미리보기를 마쳤습니다.");return;}
+      r.raf=requestAnimationFrame(frame);
+    }
+    note((rec?"⏺ 녹화 중… ":"▶ 미리보기 중… ")+"길 "+(L).toFixed(1)+"m · 약 "+Math.round(dur)+"초"+(r0.bad?" — ⚠ 막힌 구간이 있어 그 구간은 곧게 지나갑니다(점을 옮겨 보세요)":""),r0.bad);
+    ui();r.raf=requestAnimationFrame(frame);
+  }
+
+  /* ── 화면 ── */
+  function btn(id,t,on,tip){return '<button id="'+P+id+'" title="'+(tip||"")+'" style="padding:4px 10px;border:1px solid '+(on?"#b85f3e":"#cbd5e1")+';background:'+(on?"#b85f3e":"#f8fafc")+';color:'+(on?"#fff":"#334155")+';border-radius:6px;font-size:12px;font-weight:700;cursor:pointer">'+t+'</button>';}
+  function ui(){
+    var box=el(P+"Walk");if(!box)return;
+    var run=!!S.run,rec=run&&S.run.rec;
+    var len=S.path?S.path.reduce(function(a,p,i,A){return i?a+Math.hypot(p[0]-A[i-1][0],p[1]-A[i-1][1]):0;},0)/1000:0;
+    var h='<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px;color:#5b6675">'
+      +'<b style="font-size:13px;color:#141413">🎥 매장 걸어보기 영상</b>'
+      +btn("WkPick",S.pick?"✔ 다 찍음":"✏ 길 찍기",S.pick,"평면도를 눌러 걸어갈 자리를 차례로 찍습니다")
+      +btn("WkAuto","자동 길",false,"찍은 점을 지우고 입구에서 매장 안쪽까지 저절로")
+      +btn("WkUndo","↶ 점 빼기",false,"마지막 점 하나 빼기")
+      +btn("WkClr","지우기",false,"찍은 점 모두 지우기")
+      +'<label style="display:inline-flex;gap:4px;align-items:center">눈높이 <select id="'+P+'WkEye" style="font-size:12px">'+[120,150,170].map(function(v){return '<option value="'+v+'"'+(W.eye===v?" selected":"")+'>'+v+'cm</option>';}).join("")+'</select></label>'
+      +'<label style="display:inline-flex;gap:4px;align-items:center">속도 <select id="'+P+'WkSpd" style="font-size:12px">'+[[0.5,"천천히"],[0.8,"보통"],[1.2,"빠르게"]].map(function(v){return '<option value="'+v[0]+'"'+(W.spd===v[0]?" selected":"")+'>'+v[1]+'</option>';}).join("")+'</select></label>'
+      +'<label style="display:inline-flex;gap:4px;align-items:center"><input type="checkbox" id="'+P+'WkEnt"'+(W.enter?" checked":"")+'>통로에서 들어오기</label>'
+      +'<span style="flex:1"></span>'
+      +btn("WkPlay",run&&!rec?"■ 멈춤":"▶ 미리보기",run&&!rec)
+      +btn("WkRec",rec?"■ 녹화 멈춤":"⏺ 영상 저장",!!rec,"1280×720 영상 파일로 내려받기")
+      +'</div>'
+      +'<div id="'+P+'WalkMsg" style="font-size:12px;color:#5b6675;margin-top:4px">'+(S.pick?"평면도를 눌러 걸어갈 자리를 차례로 찍으세요(집기는 저절로 돌아갑니다).":S.path?("길 "+len.toFixed(1)+"m · 약 "+Math.round(len/W.spd+1.6)+"초"+(W.pts.length?" · 찍은 점 "+W.pts.length+"개":" · 자동 길")+(S.bad?" — ⚠ 막힌 구간이 있습니다":"")+(S.noEnt?" · 앞쪽이 집기로 막혀 1번 점에서 출발":"")):"「✏ 길 찍기」로 평면도에 길을 찍거나, 그냥 「▶ 미리보기」를 누르면 자동 길로 걷습니다.")+'</div>'
+      +'<details style="font-size:12px;color:#5b6675;margin-top:4px"><summary style="cursor:pointer;font-weight:700">하는 방법</summary>'
+      +'<ol style="margin:4px 0 0 18px;padding:0;line-height:1.7">'
+      +'<li>평면도에 집기를 먼저 배치합니다.</li>'
+      +'<li><b>✏ 길 찍기</b>를 누르고 평면도에서 걸어갈 자리를 순서대로 누릅니다(번호 점이 생깁니다). 다 찍으면 <b>✔ 다 찍음</b>. 점을 안 찍으면 입구에서 매장 안쪽까지 <b>자동 길</b>로 걷습니다.</li>'
+      +'<li>코랄색 선이 실제로 걸어갈 길입니다 — 집기·벽에서 35cm(통로가 좁으면 18cm까지) 떨어져 저절로 돌아갑니다. 점선이면 지나갈 틈이 없는 곳이니 점을 옮기거나 집기 사이를 40cm 넘게 띄웁니다.</li>'
+      +'<li><b>▶ 미리보기</b>로 3D 화면에서 걸어 봅니다(초록 점 = 지금 위치). 3D 화면을 누르면 멈춥니다.</li>'
+      +'<li>마음에 들면 <b>⏺ 영상 저장</b> — 끝까지 걸으면 영상 파일(크롬은 mp4)이 다운로드 폴더에 저장됩니다. 녹화하는 동안 다른 탭으로 가지 마세요(멈춥니다).</li>'
+      +'</ol></details>';
+    box.innerHTML="";box.innerHTML=h;
+    function on(id,f){var b=el(P+id);if(b)b.onclick=f;}
+    on("WkPick",function(){if(S.run)stop();S.pick=!S.pick;if(!S.pick)refresh();else ui();});
+    on("WkAuto",function(){if(S.run)stop();S.pick=false;W.pts=[];save();var r=refresh();note(r.path?"자동 길을 만들었습니다 — ▶ 미리보기를 눌러 보세요.":"자동 길을 만들지 못했습니다(지나갈 통로가 없음).",!r.path);});
+    on("WkUndo",function(){W.pts.pop();save();refresh();});
+    on("WkClr",function(){if(S.run)stop();W.pts=[];save();S.path=null;S.bad=false;try{cfg.draw2d();}catch(e){}ui();});
+    on("WkPlay",function(){if(S.run&&S.run.rec)return;go(false);});
+    on("WkRec",function(){if(S.run&&!S.run.rec)stop();go(true);});
+    var se=el(P+"WkEye");if(se)se.onchange=function(){W.eye=+this.value;save();};
+    var sp=el(P+"WkSpd");if(sp)sp.onchange=function(){W.spd=+this.value;save();ui();};
+    var en=el(P+"WkEnt");if(en)en.onchange=function(){W.enter=this.checked;save();refresh();};
+  }
+  /* 3D 화면을 누르면 멈춤 · 다른 탭으로 가면 멈춤 */
+  setTimeout(function(){var v=el(cfg.view);if(v)v.addEventListener("pointerdown",function(){if(S.run)stop("멈췄습니다.");},true);ui();
+    if(W.pts.length)setTimeout(function(){try{refresh();}catch(e){}},1500);},0);
+  document.addEventListener("visibilitychange",function(){if(document.hidden&&S.run)stop(S.run.rec?"다른 탭으로 가서 녹화를 멈췄습니다 — 지금까지 찍은 부분만 저장됩니다.":"멈췄습니다.");});
+  return {pick:pick,draw:draw,ui:ui,stop:stop,running:function(){return !!S.run;}};
+};
 window.fpScreenShot=function(o){
   var R3=o.R3,hid=[],c=null;if(!R3||!R3.scene)return null;
   R3.scene.traverse(function(n){if(n.userData&&n.userData.selBox&&n.visible){n.visible=false;hid.push(n);}});
@@ -40148,6 +40375,7 @@ var ST={W:4200,D:3500,items:[],sel:null,next:1,use:{},cus:[],photo:null,photoOp:
 var sc=1,ox=30,oy=30,drag=null;
 var T3={ready:false,loading:false,th:0.7,ph:1.0,rad:8,pts:{},pd:0,sched:false,drag:null};
 var R3={scene:null,cam:null,ren:null,root:null,EDGE:null,photoTex:null};
+var WK=window.fpWalkMake?window.fpWalkMake({pre:"fp",view:"fpView",ST:function(){return ST;},R3:R3,T3:T3,render3d:function(){render3d();},draw2d:function(){draw2d();},rectOf:function(it){return rectOf(it);},walls:function(){return walls();},cv:function(){return $("fpCv");},cvPt:function(c,e){return cvPt(c,e);},map:function(){return {ox:ox,oy:oy,sc:sc};}}):null;   /* 🎥 매장 걸어보기 영상(2026-12-14) */
 var THUMB={},THUMBIMG={},PHIMG={},PHTEX={},KEY_IMG="jvFloorImg_";
 function $(id){return document.getElementById(id);}
 function pageOn(){var p=$("page-floor");return !!p&&p.style.display==="block";}
@@ -41279,6 +41507,7 @@ function draw2d(){
     if(fw>40&&fd>20)g.fillText(fw>78?c.s:(c.s.replace(/\(.*$/,"")||c.s).slice(0,4),cx,cy-(fd>38?6:0));
     if(fw>70&&fd>38){g.font="10px sans-serif";g.fillStyle="#475569";g.fillText(isRound(c)?"Ø"+c.w:c.w+"×"+c.d,cx,cy+8);}
   });
+  if(WK)WK.draw(g);   /* 걸어보기 길 */
 }
 function hit(px,py){
   var mx=(px-ox)/sc,mz=(py-oy)/sc,i,r;
@@ -41300,6 +41529,7 @@ function cvPt(cv,e){var r=cv.getBoundingClientRect(),k=(r.width/(cv.offsetWidth|
 function bind2d(){
   var cv=$("fpCv");
   cv.addEventListener("pointerdown",function(e){
+    if(WK&&WK.pick(e))return;   /* 걸어보기 길 찍는 중 */
     var q=cvPt(cv,e),px=q.x,py=q.y,it=hit(px,py);
     ST.sel=it?it.id:null;
     if(it){try{cv.setPointerCapture(e.pointerId);}catch(er){}drag={id:it.id,dx:(px-ox)/sc-it.x,dz:(py-oy)/sc-it.z};}
@@ -41577,6 +41807,7 @@ function render3d(){
   var tg=T3.tg||{x:0,y:0.6,z:0};   /* T3.tg = 고해상도 저장 때만 집기 한가운데를 본다 */
   R3.cam.position.set(tg.x+T3.rad*Math.sin(T3.ph)*Math.sin(T3.th),tg.y+T3.rad*Math.cos(T3.ph),tg.z+T3.rad*Math.sin(T3.ph)*Math.cos(T3.th));
   R3.cam.lookAt(tg.x,tg.y,tg.z);
+  if(T3.wcam){R3.cam.position.copy(T3.wcam.p);R3.cam.lookAt(T3.wcam.l);}   /* 걸어보기 카메라 */
   if(window.fpLook)try{window.fpLook(R3);}catch(e){console.warn("3D 실물 보기 실패",e);}   /* 화면 = 저장 이미지(사진 모드 · 실물 재질), 2026-12-08 */
   if(!(window.fpAORender&&window.fpAORender(R3)))R3.ren.render(R3.scene,R3.cam);   /* 구석 그늘(AO) 있으면 그걸로 */
 }
@@ -42621,6 +42852,7 @@ var ST={W:4200,D:3500,items:[],sel:null,next:1,use:{},cus:[],photo:null,photoOp:
 var sc=1,ox=30,oy=30,drag=null;
 var T3={ready:false,loading:false,th:0.7,ph:1.0,rad:8,pts:{},pd:0,sched:false,drag:null};
 var R3={scene:null,cam:null,ren:null,root:null,EDGE:null,photoTex:null};
+var WK=window.fpWalkMake?window.fpWalkMake({pre:"fp2",view:"fp2View",ST:function(){return ST;},R3:R3,T3:T3,render3d:function(){render3d();},draw2d:function(){draw2d();},rectOf:function(it){return rectOf(it);},walls:function(){return walls();},cv:function(){return $("fp2Cv");},cvPt:function(c,e){return cvPt(c,e);},map:function(){return {ox:ox,oy:oy,sc:sc};}}):null;   /* 🎥 매장 걸어보기 영상(2026-12-14) */
 var THUMB={},THUMBIMG={},PHIMG={},PHTEX={},KEY_IMG="jvFloorImg2_";
 function $(id){return document.getElementById(id);}
 function pageOn(){var p=$("page-floor2");return !!p&&p.style.display==="block";}
@@ -43752,6 +43984,7 @@ function draw2d(){
     if(fw>40&&fd>20)g.fillText(fw>78?c.s:(c.s.replace(/\(.*$/,"")||c.s).slice(0,4),cx,cy-(fd>38?6:0));
     if(fw>70&&fd>38){g.font="10px sans-serif";g.fillStyle="#475569";g.fillText(isRound(c)?"Ø"+c.w:c.w+"×"+c.d,cx,cy+8);}
   });
+  if(WK)WK.draw(g);   /* 걸어보기 길 */
 }
 function hit(px,py){
   var mx=(px-ox)/sc,mz=(py-oy)/sc,i,r;
@@ -43773,6 +44006,7 @@ function cvPt(cv,e){var r=cv.getBoundingClientRect(),k=(r.width/(cv.offsetWidth|
 function bind2d(){
   var cv=$("fp2Cv");
   cv.addEventListener("pointerdown",function(e){
+    if(WK&&WK.pick(e))return;   /* 걸어보기 길 찍는 중 */
     var q=cvPt(cv,e),px=q.x,py=q.y,it=hit(px,py);
     ST.sel=it?it.id:null;
     if(it){try{cv.setPointerCapture(e.pointerId);}catch(er){}drag={id:it.id,dx:(px-ox)/sc-it.x,dz:(py-oy)/sc-it.z};}
@@ -44050,6 +44284,7 @@ function render3d(){
   var tg=T3.tg||{x:0,y:0.6,z:0};   /* T3.tg = 고해상도 저장 때만 집기 한가운데를 본다 */
   R3.cam.position.set(tg.x+T3.rad*Math.sin(T3.ph)*Math.sin(T3.th),tg.y+T3.rad*Math.cos(T3.ph),tg.z+T3.rad*Math.sin(T3.ph)*Math.cos(T3.th));
   R3.cam.lookAt(tg.x,tg.y,tg.z);
+  if(T3.wcam){R3.cam.position.copy(T3.wcam.p);R3.cam.lookAt(T3.wcam.l);}   /* 걸어보기 카메라 */
   if(window.fpLook)try{window.fpLook(R3);}catch(e){console.warn("3D 실물 보기 실패",e);}   /* 화면 = 저장 이미지(사진 모드 · 실물 재질), 2026-12-08 */
   if(!(window.fpAORender&&window.fpAORender(R3)))R3.ren.render(R3.scene,R3.cam);   /* 구석 그늘(AO) 있으면 그걸로 */
 }
