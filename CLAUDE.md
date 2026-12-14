@@ -30,7 +30,7 @@
 - [`docs/costco.md`](docs/costco.md) — 코스트코 발주(PDF 주문서 · DSS Export · 송장), 판매현황 표·세일, 직매입
 - [`docs/orders.md`](docs/orders.md) — 사입출고등록, 아난티, 트래블메이트, CX팀 물류센터, 선물세트, 미출고 반영, 송장건수
 - [`docs/stock.md`](docs/stock.md) — 창고재고 업로드·공유, 백화점몰·홈쇼핑몰·코스트코 재고확인, 재고이관 분석
-- [`docs/sales.md`](docs/sales.md) — 홈 연매출·전체매출, 매장판매일보 업로드, 백화점 탭, 매장별 일별매출, 홈쇼핑 탭
+- [`docs/sales.md`](docs/sales.md) — 홈 연매출·전체매출, 매장판매일보 업로드, 백화점 탭, 매장별 일별매출, 홈쇼핑 탭, 💸 홈쇼핑 대금 탭(홈앤·롯데·현대)
 - [`docs/margin.md`](docs/margin.md) — 행사 마진 계산서, 제안 상품 손익계산서, 코스트코·백화점 공문, 행사약정서 PDF
 - [`docs/returns.md`](docs/returns.md) — 홈쇼핑·코스트코 반품등록(시트 불러오기 · 코드매칭 · 창고간이동)
 - [`docs/auth.md`](docs/auth.md) — 회원 승인제(이메일 링크 로그인 · 승인 · Firebase 규칙)
@@ -43,7 +43,7 @@
 - [`docs/cowork.md`](docs/cowork.md) — **별도 페이지** `cowork.html`: 디자인·생산·웹디자인·영업2팀 코스트코 상품개발 협업(단계·일정·시안·코멘트)
 
 ## ⚡ AUTO 탭
-- **처음 화면**(`page-auto2`, 2026-11-13 영업2팀 · 2026-11-30 처음 화면 `_startTab` · 2026-12-10 탭 줄 순서는 🛍️ 홈이 맨 앞, AUTO는 그 다음, ⚙ 탭에서 숨기면 홈) · 로그인은 한 줄 칩(`_a2PlLine`, 안 된 곳 ❌ 칩 누르면 **늘 자동화 창**에 연다 — 자동화 창 모드 PC는 portalopen:, 다른 PC는 `ws/portalOpenReq` → saip-watch가 portal-open.vbs, 2026-12-11 새 탭으로 열지 않음: 일반 크롬 로그인은 자동화가 못 읽음) · 맨 위 고정(`#a2Top` sticky: 로그인 줄 → **📍 지금 상황판** `#a2Board`·`_a2BoardSync`, 로그인 칩은 안 된 곳 있을 때만 상황판에도: 칸마다 ❌멈춤·⏳진행 중·🙋내 차례·✅끝·⬜대기, 칸 테두리도 `data-a2s` 색, 요약 숫자(🙋 내 차례 N 등)를 누르면 그 상태 칸으로 `_a2BoardGoSt` — 단계 줄 `_a2ProgOf`에서 읽으니 새 칸도 저절로) · 로그인 줄 바로 아래 **🖥 PC 메모리 바**(`#a2Mem`·`_a2MemRender`, 2026-12-04 — 자동화 PC saip-watch `memReport`가 1분마다 `ws/pcMem`, 60% 미만 초록·80 노랑·90 주황·그 이상 빨강 깜빡임·15분 소식 없으면 회색, 많이 쓰는 프로그램 3개 + `✕ 닫기` → `ws/pcKillReq`, 시스템·node·claude 같은 닫을 수 없는 프로그램은 칩에서 뺌(`PC_KILL_BLOCK`=saip-watch `MEM_KILL_BLOCK`, 설명 풍선에는 남음 · saip-watch는 상위 10개 보냄), chrome·msedge는 자동화 창 빼고, 안 닫히면 다음 누름이 강제 · `🔍 크롬 탭` = 자동화 창 탭(제목·JS 메모리, 로그인 탭은 닫기 없음)·사람이 연 크롬 창(창 단위) 하나씩 닫기, 자동화 PC `chrome-tabs.mjs` → `ws/pcTabs`) · 메모리 바 맨 앞 **PC 끄기·켜기**(2026-12-11, `_a2PwHtml` — `ws/pcPowerReq` → saip-watch 절전, 잠든 동안 `automation/pc-sleep-loop.ps1`이 5분마다 깨어 켜기 요청 확인, 흐름은 `automation/pc-power.mjs` 맨 위) — 로그인 상태 6칸만(renderPortalLogin 끝에서 `#plSites`를 `#auto2PlSites`로 복사, 2칸 격자라 DSS26·DSS31 나란히) +
+- **처음 화면**(`page-auto2`, 2026-11-13 영업2팀 · 2026-11-30 처음 화면 `_startTab` · 2026-12-10 탭 줄 순서는 🛍️ 홈이 맨 앞, AUTO는 그 다음, ⚙ 탭에서 숨기면 홈) · 로그인은 한 줄 칩(`_a2PlLine`, 안 된 곳 ❌ 칩 누르면 **늘 자동화 창**에 연다 — 자동화 창 모드 PC는 portalopen:, 다른 PC는 `ws/portalOpenReq` → saip-watch가 portal-open.vbs, 2026-12-11 새 탭으로 열지 않음: 일반 크롬 로그인은 자동화가 못 읽음) · 맨 위 고정(`#a2Top` sticky: 로그인 줄 → **📍 지금 상황판** `#a2Board`·`_a2BoardSync`, 로그인 칩은 안 된 곳 있을 때만 상황판에도: 칸마다 ❌멈춤·⏳진행 중·🙋내 차례·✅끝·⬜대기, 칸 테두리도 `data-a2s` 색, 요약 숫자(🙋 내 차례 N 등)를 누르면 그 상태 칸으로 `_a2BoardGoSt` — 단계 줄 `_a2ProgOf`에서 읽으니 새 칸도 저절로) · 로그인 줄 바로 아래 **🖥 PC 메모리 바**(`#a2Mem`·`_a2MemRender`, 2026-12-04 — 자동화 PC saip-watch `memReport`가 1분마다 `ws/pcMem`, 60% 미만 초록·80 노랑·90 주황·그 이상 빨강 깜빡임·15분 소식 없으면 회색, 많이 쓰는 프로그램 3개 + `✕ 닫기` → `ws/pcKillReq`, 시스템·node·claude 같은 닫을 수 없는 프로그램은 칩에서 뺌(`PC_KILL_BLOCK`=saip-watch `MEM_KILL_BLOCK`, 설명 풍선에는 남음 · saip-watch는 상위 10개 보냄), chrome·msedge는 자동화 창 빼고, 안 닫히면 다음 누름이 강제 · `🔍 크롬 탭` = 자동화 창 탭(제목·JS 메모리, 로그인 탭은 닫기 없음)·사람이 연 크롬 창(창 단위) 하나씩 닫기, 자동화 PC `chrome-tabs.mjs` → `ws/pcTabs`) · 메모리 바 맨 앞 **PC 끄기·켜기**(2026-12-11, `_a2PwHtml` — `ws/pcPowerReq` → saip-watch 절전, 잠든 동안 `automation/pc-sleep-loop.ps1`이 1분마다(2026-12-13 5분→1분) 깨어 켜기 요청 확인, 흐름은 `automation/pc-power.mjs` 맨 위) · 15분 넘게 소식(`ws/pcMem`·`ws/saipWatch`)이 없으면 `✅ 켜짐` 대신 `❓ 연락 없음`(2026-12-13, `_a2PcLastAge`) · 원격 켜기 PC 설정은 `automation/pc-wake-setup.ps1`(자동화 PC에서 한 번 실행) — 로그인 상태 6칸만(renderPortalLogin 끝에서 `#plSites`를 `#auto2PlSites`로 복사, 2칸 격자라 DSS26·DSS31 나란히) +
   홈쇼핑 칸(2026-11-19 3단계로 줄임): ① 파일 받기(OneDrive만 — 2026-11-30 메일 뺌) ② 중복 검사(이카운트·세매) ③ **세매 등록**(2026-12-01부터 AUTO 탭 등록은 세매·이카운트만) · 끝나면 요약 한 줄만(`whsRender`, 상세 `docs/sales.md`) ·
   `↗ 세매 열기`(새 탭) · `🛍 홈쇼핑 매출등록` = `saipAutoGo('hs')` · OneDrive 판매자료. 자료 업로드는 넣지 않는다.
   **칸 순서(2026-11-18): 로그인 상태(전체 폭) → 🏬 백화점 발주 → 🛒 코스트코 자동발주 → 🛍 홈쇼핑 판매등록(세매 한 흐름, 백화점온라인몰과 같은 방식 `whsMainGo`) → 🏬 백화점몰 판매등록(옛 이름 백화점온라인몰 · 세매 한 칸, 세매 쪽은 홈쇼핑 칸을 본뜬 `wds*` — 홈쇼핑 칸을 고치면 같이 고칠 것, `docs/sales.md`) → 🏬 백화점몰 반품등록(2026-11-26, 세매만 — 반품리스트 「도매」 탭(입고일·해체일·상품명·수량·사유, 불량→BAD·그 밖 NH) → 📤 세매에 등록(`dr-ws-upload.mjs`) → 시트 정리(처리일·도매(완료) 이동·삭제, `dr-sheet-clean.mjs`·웹 앱 v5), `drRender`, `docs/returns.md`) → 등록 단계표 4칸(`#auto2Reg`·`a2rRender`, 2칸씩: 창고간이동·매장출고·홈쇼핑 반품·코스트코 반품 — 원래 등록 함수 saipConfirmGo·saipCfSave·retPreviewGo·retAutoGo를 그대로 부름, `docs/orders.md`) → 세매(전체 폭)**.
@@ -92,6 +92,7 @@
 - 그 바로 뒤 `모바일 전체 보정`(2026-12-08)이 모든 탭에 걸린다: 인라인 `min-width:2xx~3xxpx` 칸은 0으로, 3~5등분 인라인 격자는 2칸으로, 카드에 바로 놓인 표는 표 안 스크롤, 아난티 끌어놓기 칸은 숨김. **새 화면도 375px에서 옆으로 밀리지 않는지(`scrollWidth`) 볼 것.**
 - 백화점 카드: 카드를 화면 폭(`calc(100vw - 58px)`)으로 넓히고 매출 현황(`s-tbl`)·베스트(`b-tbl`)를 `table-layout:fixed`로 줄여
   **합계 열이 잘리지 않게** 한다(예전엔 270px 카드에 364px 표라 잠실·청량리 합계가 안 보였다).
+- 팝업 탭 표(`#popupTable`)는 휴대폰에서 **일정마다 카드**(2026-12-13, `모바일 전체 보정` 안 — 칸 이름은 `td:nth-child(n)::before`라 표 칸 순서를 바꾸면 같이 고칠 것).
 - 바로가기(`#qcBar`)는 **맨 아래로 옮기고**(`_qcPlace`, 자리표시 `#qcBarHome`, resize·DOMContentLoaded에서 다시 판단) **한 줄에 3개** 격자.
 
 ## 화면 색
