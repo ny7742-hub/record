@@ -13113,8 +13113,14 @@ function _a2rRetPm(k,day){
    홈쇼핑은 반품리스트에 나온 홈사만이 아니라 홈쇼핑 거래처 모두(세매 홈쇼핑 반품 = 그 날 홈쇼핑 전체 — 12/1 세매 -4,250,300 = 롯데 -1,896,200 + 홈앤쇼핑 -2,354,100) */
 var A2R_RET_EC_CUST={hr:["IMALL","HHOME","HNSH","GSH"],cr:["COSO"]};
 var A2R_RET_EC_NM={hr:{IMALL:"롯데 홈쇼핑",HHOME:"현대 홈쇼핑",HNSH:"홈앤쇼핑",GSH:"GS 홈쇼핑"}};   /* 이카운트 거래처 → 세매 매장 이름(합쳐진 전표 확인용) */
+/* 그 날 이카운트 판매조회 — 홈 판매조회(ecSalView) 기간 밖이거나 그 날 바로 확인(ecSalDayChk, [🔄 이카운트 재확인])이 더 새것이면 그것(2026-12-14 영업2팀 "이카운트도 등록여부 확인 · 반품만") */
+function _a2rEcV(day){
+  var V=ecSalView,C=((typeof ecSalDayChk!=="undefined"&&ecSalDayChk)||{})[day],vIn=!!(V&&V.s&&V.from&&day>=V.from&&day<=V.to);
+  if(C&&C.at&&(!vIn||String(C.at)>String(V.at||""))){var s={};Object.keys(C.s||{}).forEach(function(cu){s[day+"_"+cu]=C.s[cu];});return {s:s,from:day,to:day,at:C.at,day:1};}
+  return V;
+}
 function _a2rRetEc(k,day,P){
-  var codes=Object.keys(P.items),L=ecSalLog||{},V=ecSalView;
+  var codes=Object.keys(P.items),L=ecSalLog||{},V=_a2rEcV(day);
   var logR=codes.length&&codes.every(function(c){return !!L[day+"_"+c+"~r"];});
   if(!V||!V.s||!V.from||day<V.from||day>V.to)return {neg:null,log:logR,netEq:false,at:V&&V.at||""};
   /* 정정 전표(retWsAdj[k][day].ecNo — 반품 단가를 바로잡으려 넣은 + 전표, 2026-12-08 11/23 아말리 53번)는 + 금액이어도 반품 합계에 더한다 */
@@ -13201,7 +13207,7 @@ function _a2rX(k,day){
   var wait=!(P.ra<0);   /* 판매일보에 아직 반품 줄이 없음 */
   if(E2.neg!=null&&E2.neg<0)ec2={st:"ok",txt:"반품 "+_a2rF(E2.neg)+"원 있음"+((E2.merged||[]).length?" (그중 "+E2.merged.map(function(m){return m.nm.replace(/ ?홈쇼핑$/,"")+" "+_a2rF(Math.round(m.r))+"원은 판매 전표 "+m.no.join("·")+"번에 합쳐짐";}).join(", ")+")":"")};
   else if(E2.log)ec2={st:"ok",txt:"넣음(매출 등록 기록)"};
-  else if(E2.neg==null)ec2={st:"",txt:"확인 못 함(판매조회 기간 밖)"};
+  else if(E2.neg==null)ec2={st:"",txt:_a2rEcChkBusy(day)?"이카운트 반품 확인 중…":"확인 못 함(판매조회 기간 밖)",act:_a2rEcChkBusy(day)?"":'<button class="a2-btn sub" style="margin-left:6px;padding:1px 8px;font-size:11.5px" onclick="event.stopPropagation();a2rEcRecheck([\''+day+'\'])" title="이 날 이카운트 판매조회를 다시 읽어 반품 전표가 있는지 봅니다(저장 안 함)">🔄 재확인</button>'};
   else if(wait)ec2={st:"",txt:"판매일보에 반품 줄 대기"};
   else ec2=A2R_EC_CHECKONLY[k]?{st:"",txt:"아직 없음"}:{st:"bad",txt:"없음 ("+_a2rF(P.ra)+"원 넣을 것)"};   /* 확인만 하는 칸은 판매일보 금액을 끌어오지 않는다(2026-12-08) */
   if(!W)ws2={st:"",txt:"확인 못 함(최신화 전)"};
@@ -13776,10 +13782,29 @@ function a2rHrSelGo(){
     if(!_saipWatchOk())alert("요청을 남겼습니다.\n\n다만 자동화 PC 신호가 없습니다. 켜지면 이어서 등록합니다.");
   }).catch(function(e){alert("팀 공유에 올리지 못했습니다: "+e.message);});
 }
+/* [🔄 이카운트 재확인](2026-12-14 영업2팀 "재확인 버튼 · 이카운트도 등록여부 확인 · 반품만") — 날마다 saipReq.wsck(ecount-view.mjs --day-check → ws/ecSalDayChk[날])를 차례로.
+   wsck는 한 번에 하루라 이 브라우저가 대기열을 들고 하나 끝나면 다음을 건다(창을 닫으면 멈춤). 읽기만 */
+var _a2rEcChkQ=[];
+function _a2rEcChkBusy(day){var R=(saipReq||{}).wsck;return _a2rEcChkQ.indexOf(day)>=0||!!(R&&R.date===day&&_saipReqActive(R));}
+function a2rEcRecheck(days){
+  if(!days){var t=_a2rToday();days=_a2rRetDays("hr").filter(function(d){if(d>t)return false;var X=_a2rX("hr",d);return X.gray==null&&X.ec.st!=="ok";});}   /* 이카운트 반품이 확인 안 된 날만 */
+  if(!days.length){alert("다시 확인할 날이 없습니다.");return;}
+  days.forEach(function(d){if(_a2rEcChkQ.indexOf(d)<0)_a2rEcChkQ.push(d);});
+  _a2rEcChkPump();a2rRender();
+  if(!_saipWatchOk())alert("요청을 남겼습니다.\n\n다만 자동화 PC 신호가 없습니다. 켜지면 이어서 확인합니다.");
+}
+function _a2rEcChkPump(){
+  if(!_a2rEcChkQ.length||_saipReqActive((saipReq||{}).wsck))return;
+  var d=_a2rEcChkQ.shift();_wsChkReq(d,true);
+}
+var _a2rEcChkWas=false;
+setInterval(function(){var b=_saipReqActive((saipReq||{}).wsck);if(!_a2rEcChkQ.length&&!_a2rEcChkWas)return;_a2rEcChkPump();var nb=_saipReqActive((saipReq||{}).wsck);if(b!==_a2rEcChkWas||!nb)try{a2rRender();}catch(e){}_a2rEcChkWas=nb||_a2rEcChkQ.length>0;},4000);
 function _a2rHrBtns(){
   var td=_a2rHrTodoDays(),sel=td.filter(function(d){return _a2rHrSel[d];}),R=(saipReq||{}).hrw,act=_saipReqActive(R),xa=_saipReqActive((saipReq||{}).a2r);
   var st=R&&R.a2r==="hr"&&R.days?(act?'<span style="font-size:12px;color:#1d4ed8;font-weight:700">⏳ 세매 등록 '+_escX(String(R.progress||R.state||"").replace(/^▷\s*/,"").slice(0,60))+'</span>':R.state==="실패"?'<span style="font-size:12px;color:#b91c1c;font-weight:700">세매 등록 실패 — '+_escX(String(R.error||R.progress||"").replace(/^✖\s*/,"").slice(0,120))+(/timeout/i.test(String(R.progress||R.error||""))?' <span style="color:#5b6675;font-weight:600">(세매 서버가 바빠 저장이 통째로 취소됨 — 들어간 줄 없음, 다시 누르면 됩니다)</span>':'')+'</span>':''):'';
-  return '<button class="a2-btn sub" '+(xa?'disabled style="opacity:.55" ':'')+'onclick="a2rRetAllCheck(\'hr\')" title="반품리스트 다시 읽기 + 표의 모든 날짜를 세매 반품 내역·이카운트 판매조회·창고이동조회에서 다시 읽어 중복 검사합니다(저장 안 함)">'+(xa?'⏳ 검사 중…':'🔍 모든 날짜 검사')+'</button>'
+  var eq=_a2rEcChkQ.length+(_saipReqActive((saipReq||{}).wsck)?1:0);
+  var ecBtn='<button class="a2-btn sub" '+(eq?'disabled style="opacity:.55" ':'')+'onclick="a2rEcRecheck()" title="표의 날짜마다 이카운트 판매조회를 다시 읽어 반품(음수) 전표가 있는지만 봅니다 — 판매조회 기간 밖 날도(저장 안 함 · 날마다 20초쯤)">'+(eq?'⏳ 이카운트 재확인 중… ('+eq+'일 남음)':'🔄 이카운트 재확인')+'</button>';
+  return ecBtn+'<button class="a2-btn sub" '+(xa?'disabled style="opacity:.55" ':'')+'onclick="a2rRetAllCheck(\'hr\')" title="반품리스트 다시 읽기 + 표의 모든 날짜를 세매 반품 내역·이카운트 판매조회·창고이동조회에서 다시 읽어 중복 검사합니다(저장 안 함)">'+(xa?'⏳ 검사 중…':'🔍 모든 날짜 검사')+'</button>'
     +(td.length?'<button class="a2-btn'+(sel.length&&!act?' whs-blink':'')+'" '+(!sel.length||act?'disabled style="opacity:.55" ':'')+'onclick="a2rHrSelGo()" title="체크한 미완료 날 — 세매에 이미 있는 날·줄은 빼고 세매에 등록합니다">📤 체크한 날 세매 등록'+(sel.length?' ('+sel.map(_a2rMd).join(", ")+')':' — 표에서 미완료 날 체크')+'</button>'
       :'<span style="font-size:12px;color:#047857;font-weight:700">✅ 이카운트 미완료 없음</span>')+st+_a2rHrCleanLine();
 }
@@ -14084,7 +14109,7 @@ function _a2rBadList(k,day){
 /* 그 날 이카운트 반품이 들어왔는지 — 홈쇼핑·코스트코는 반품 표의 이카운트 칸, 백화점몰은 불량 줄 매장마다 이카운트 판매조회에 반품(음수·0원) 전표 */
 function _a2rBadEc(k,day,L,X){
   if(k!=="dr"){X=X||_a2rX(k,day);return {ok:X.ec.st==="ok",txt:X.ec.txt};}
-  var V=ecSalView,inV=!!(V&&V.s&&V.from&&day>=V.from&&day<=V.to);if(!inV)return {ok:false,txt:"이카운트 판매조회 기간 밖"};
+  var V=_a2rEcV(day),inV=!!(V&&V.s&&V.from&&day>=V.from&&day<=V.to);if(!inV)return {ok:false,txt:"이카운트 판매조회 기간 밖"};
   var st={},miss=[];L.forEach(function(x){if(x.store)st[x.store]=1;});
   Object.keys(st).forEach(function(c){var cu=_ecSalCust(c);if(!(V.s[day+"_"+cu]||[]).some(function(a){return +a[0]<=0;}))miss.push(c);});
   return Object.keys(st).length&&!miss.length?{ok:true,txt:"반품 전표 있음"}:{ok:false,txt:"반품 전표 없음 "+(miss.join(",")||"(매장 모름)")};}
