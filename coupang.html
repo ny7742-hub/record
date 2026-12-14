@@ -102,6 +102,20 @@ th{font-size:12px;color:#5b6675}
   </details>
 </div>
 
+<div class="card" id="c3v">
+  <h2>🎬 릴스 동영상 <small>9:16 · 약 <span id="rvSec"></span>초</small></h2>
+  <p class="hint">같은 게시물로 세로 동영상(1080×1920)을 만듭니다. 소리는 없어요. 인스타에서 올릴 때 <b>음악 추가</b>로 인기 음악을 붙이면 더 잘 퍼져요.</p>
+  <div class="row" style="align-items:flex-start;gap:14px">
+    <canvas id="rvCv" width="1080" height="1920" style="width:180px;height:320px;border-radius:10px;box-shadow:0 1px 4px rgba(0,0,0,.25);background:#1d2433"></canvas>
+    <div style="flex:1;min-width:200px;display:grid;gap:8px">
+      <div class="row"><button onclick="rvPlay()">▶ 미리보기</button><button class="pri" id="rvRec" onclick="rvMake()">🎬 동영상 만들기</button></div>
+      <div class="row" id="rvOut" style="display:none"><button class="pri big" onclick="rvShare()">📲 릴스로 올리기</button><button onclick="rvDown()">⬇ 동영상 저장</button></div>
+      <div class="msg" id="rvMsg"></div>
+      <div style="font-size:13px;color:#5b6675">만드는 동안(약 <span class="rvS2"></span>초) 이 화면을 켜 두세요. 다른 앱으로 가면 영상이 끊길 수 있어요.<br>휴대폰: <b>📲 릴스로 올리기</b> → Instagram → <b>릴스</b> → 음악 추가 → 본문 붙여넣기(③의 본문이 복사돼 있음) → 공유.</div>
+    </div>
+  </div>
+</div>
+
 <div class="card" id="c4">
   <h2>④ 댓글 DM · 기록</h2>
   <p class="hint">"<span id="kw2"></span>" 댓글이 달리면 아래 글을 복사해 DM으로 보내세요.</p>
@@ -253,11 +267,64 @@ function steps(){var okL=S.post.items.every(function(it){var l=linkOf(it);return
   var a=[["c1","① 링크 "+(okL?"✓":"")],["c2","② 게시물"],["c3","③ 올리기"],["c4","④ 기록 "+(S.hist.length?S.hist.length+"개":"")]];
   document.getElementById("steps").innerHTML=a.map(function(x,i){var ok=i===0?okL:i===3?S.hist.length>0:false;return'<a href="#'+x[0]+'" class="'+(ok?"ok":"")+'">'+x[1]+'</a>';}).join("")+(S.bioOk?'<a class="ok" href="#c4">프로필 링크 ✓</a>':'<a href="#c4">프로필 링크 걸기</a>');}
 
+
+/* ── 🎬 릴스 동영상 (1080×1920) — drawReel(ctx, 초)로 그때 장면을 그린다. 녹화는 canvas.captureStream + MediaRecorder(mp4 되면 mp4) ── */
+var RH=1920,RT={cover:2.6,item:3.2,end:3.4};
+function reelDur(){return RT.cover+S.post.items.length*RT.item+RT.end;}
+function ez(x){x=Math.max(0,Math.min(1,x));return 1-Math.pow(1-x,3);}
+function fade(ctx,a,dy,fn){ctx.save();ctx.globalAlpha*=a;ctx.translate(0,(1-a)*dy);fn();ctx.restore();}
+function drawReel(ctx,t){var p=S.post,n=p.items.length,D=reelDur(),T0=t;ctx.textAlign="left";ctx.textBaseline="alphabetic";
+  var X=90,MW=W-180;
+  function bar(fg){ctx.fillStyle="rgba(127,127,127,.25)";rr(ctx,X,120,MW,10,5);ctx.fill();ctx.fillStyle=C.acc;rr(ctx,X,120,Math.max(10,MW*Math.min(1,T0/D)),10,5);ctx.fill();}
+  if(t<RT.cover){var k=t;ctx.fillStyle=C.bg;ctx.fillRect(0,0,W,RH);bar();
+    ctx.globalAlpha=.6;ctx.font="700 34px "+F;ctx.fillStyle=C.ink;ctx.fillText("광고 · 쿠팡 파트너스",X,200);ctx.globalAlpha=1;
+    fade(ctx,ez(k/.4),30,function(){pill(ctx,p.tag||"",X,300,C.acc);});
+    var ls=(p.title||"").split("\n"),y=560;ls.forEach(function(l,i){var a=ez((k-.25-i*.22)/.45);fade(ctx,a,60,function(){txt(ctx,l,X,y,150,900,i===ls.length-1&&ls.length>1?C.acc:C.ink,1.1,MW);});ctx.font="900 150px "+F;y+=wrap(ctx,l,MW).length*165;});
+    fade(ctx,ez((k-1.1)/.5),30,function(){txt(ctx,p.sub,X,y+80,52,400,"rgba(29,36,51,.85)",1.5,MW);});
+    return;}
+  t-=RT.cover;var i=Math.floor(t/RT.item);
+  if(i<n){var it=p.items[i],k=t-i*RT.item,dark=i%2===1,bg=dark?C.ink:C.bg,fg=dark?C.bg:C.ink;ctx.fillStyle=bg;ctx.fillRect(0,0,W,RH);bar();
+    var sl=Math.min(1,ez(k/.35));ctx.save();ctx.translate((1-sl)*W*.25,0);ctx.globalAlpha=sl;
+    ctx.font="900 300px "+F;ctx.fillStyle=C.acc;var sc=.7+.3*ez(k/.4);ctx.save();ctx.translate(X,520);ctx.scale(sc,sc);ctx.fillText(String(i+1).padStart(2,"0"),-8,0);ctx.restore();
+    var y=680;fade(ctx,ez((k-.2)/.4),40,function(){y=txt(ctx,it.name,X,y,120,900,fg,1.13,MW);});ctx.font="900 120px "+F;y=680+wrap(ctx,it.name,MW).length*136;
+    fade(ctx,ez((k-.55)/.4),30,function(){txt(ctx,it.why,X,y+50,50,700,fg,1.5,MW);});ctx.font="700 50px "+F;y+=50+wrap(ctx,it.why,MW).length*75;
+    var tips=(it.tips||[]).filter(Boolean);if(tips.length){var by=y+50,bh=120+tips.length*78;
+      fade(ctx,ez((k-.9)/.35),30,function(){ctx.fillStyle=dark?C.boxD:C.box;rr(ctx,X,by,MW,bh,32);ctx.fill();ctx.font="700 40px "+F;ctx.fillStyle=C.acc;ctx.fillText("고를 때 볼 것",X+56,by+78);});
+      tips.forEach(function(tp,j){fade(ctx,ez((k-1.15-j*.28)/.3),20,function(){ctx.fillStyle=fg;ctx.beginPath();ctx.arc(X+70,by+140+j*78,10,0,7);ctx.fill();txt(ctx,tp,X+100,by+156+j*78,46,400,fg,1.3,MW-140);});});}
+    ctx.restore();return;}
+  var k=t-n*RT.item;ctx.fillStyle=C.ink;ctx.fillRect(0,0,W,RH);bar();
+  fade(ctx,ez(k/.4),30,function(){pill(ctx,"제품 보러 가기",X,300,C.acc);});
+  var y=560;[["제가 고른 제품은",C.bg],["프로필 링크",C.acc],["에 모아뒀어요",C.bg]].forEach(function(a,j){fade(ctx,ez((k-.2-j*.2)/.4),50,function(){txt(ctx,a[0],X,y,120,900,a[1],1.12,MW);});ctx.font="900 120px "+F;y+=wrap(ctx,a[0],MW).length*134;});
+  if(p.key)fade(ctx,ez((k-.9)/.4),30,function(){txt(ctx,'댓글에 "'+p.key+'" 남겨주시면\n링크 DM으로도 보내드려요',X,y+80,54,400,"rgba(244,239,230,.88)",1.5,MW);});
+  ctx.globalAlpha=.8;txt(ctx,AD,X,RH-420,32,400,C.bg,1.5,MW);ctx.globalAlpha=1;}
+var _rvRaf=0,RV=null;
+function rvStill(){var cv=document.getElementById("rvCv");if(!cv)return;drawReel(cv.getContext("2d"),RT.cover+0.2*RT.item+1.9);var d=Math.round(reelDur());document.getElementById("rvSec").textContent=d;document.querySelectorAll(".rvS2").forEach(function(e){e.textContent=d;});}
+function rvPlay(){cancelAnimationFrame(_rvRaf);var cv=document.getElementById("rvCv"),ctx=cv.getContext("2d"),t0=performance.now(),D=reelDur();
+  (function f(){var t=(performance.now()-t0)/1000;drawReel(ctx,Math.min(t,D-.01));if(t<D)_rvRaf=requestAnimationFrame(f);})();}
+function rvMime(){if(!window.MediaRecorder)return"";return["video/mp4;codecs=avc1.42E01E","video/mp4;codecs=avc1","video/mp4","video/webm;codecs=vp9","video/webm"].filter(function(m){try{return MediaRecorder.isTypeSupported(m);}catch(e){return false;}})[0]||"";}
+function rvMake(){var mime=rvMime(),m=document.getElementById("rvMsg");
+  if(!mime||!HTMLCanvasElement.prototype.captureStream){m.innerHTML='<span class="bad">이 브라우저는 동영상 만들기가 안 돼요. PC 크롬이나 휴대폰 크롬·사파리 최신 버전에서 해 주세요.</span>';return;}
+  cancelAnimationFrame(_rvRaf);var cv=document.getElementById("rvCv"),ctx=cv.getContext("2d"),D=reelDur(),btn=document.getElementById("rvRec");
+  var st=cv.captureStream(30),rec=new MediaRecorder(st,{mimeType:mime,videoBitsPerSecond:8000000}),ch=[];
+  rec.ondataavailable=function(e){if(e.data&&e.data.size)ch.push(e.data);};
+  rec.onstop=function(){btn.disabled=false;var b=new Blob(ch,{type:mime.split(";")[0]}),ext=mime.indexOf("mp4")>=0?"mp4":"webm";RV=new File([b],"reels."+ext,{type:b.type});
+    document.getElementById("rvOut").style.display="flex";
+    m.innerHTML=ext==="mp4"?'<span class="good">✓ 동영상('+(b.size/1048576).toFixed(1)+'MB) 준비됐어요.</span>':'<span class="bad">이 브라우저는 webm으로만 만들어져서 인스타가 안 받을 수 있어요. 크롬 최신 버전(PC·휴대폰)에서 다시 만들어 주세요.</span>';};
+  btn.disabled=true;drawReel(ctx,0);rec.start(500);var t0=performance.now();
+  (function f(){var t=(performance.now()-t0)/1000;drawReel(ctx,Math.min(t,D-.01));m.textContent="만드는 중… "+Math.min(100,Math.round(t/D*100))+"% (화면을 켜 두세요)";
+    if(t<D+.3)_rvRaf=requestAnimationFrame(f);else rec.stop();})();}
+function rvShare(){if(!RV)return;var cap=document.getElementById("cap").value;if(cap.indexOf(AD)<0)return alert("③ 본문에 광고 표시 문구가 없어요. [본문 다시 만들기]를 눌러 주세요.");
+  try{navigator.clipboard&&navigator.clipboard.writeText(cap);}catch(e){}
+  if(navigator.canShare&&navigator.canShare({files:[RV]})){navigator.share({files:[RV]}).then(function(){document.getElementById("rvMsg").innerHTML="✅ 인스타에서 <b>릴스</b>를 고르고, 음악 추가 → 문구 칸에 <b>붙여넣기</b> → 공유.";},function(e){if(!(e&&e.name==="AbortError"))rvDown(true);});}
+  else rvDown(true);}
+function rvDown(openIg){if(!RV)return;var a=document.createElement("a");a.href=URL.createObjectURL(RV);a.download=RV.name;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},3000);
+  if(openIg===true){copyTxt(document.getElementById("cap").value,"동영상을 저장하고 본문을 복사했어요 → instagram.com [+ 만들기]에서 동영상 선택 → 본문 붙여넣기.");window.open("https://www.instagram.com/","_blank","noopener");}}
+
 function sync(fromInput){/* 글이 바뀌면 미리보기·본문·DM을 다시 */
   if(fromInput===1){renderLinksSoft();}
   var cap=document.getElementById("cap");if(!S.post.cap){cap.value=makeCap();}else cap.value=S.post.cap;capCheck();
   document.getElementById("dm").value=makeDm();document.getElementById("kw2").textContent=S.post.key||"";steps();
-  clearTimeout(_drawT);_drawT=setTimeout(draw,250);}
+  clearTimeout(_drawT);_drawT=setTimeout(function(){draw();rvStill();RV=null;var o=document.getElementById("rvOut");if(o)o.style.display="none";},250);}
 function renderLinksSoft(){var ok=S.links.filter(function(l){return linkOk(l.url);}).length;document.getElementById("lnkCnt").textContent=ok+"개 준비됨";
   /* 링크 칸 옆 표시만 바꾼다(입력 중 칸을 다시 그리면 커서가 튐) */
   var rows=document.getElementById("lnkBody").children;S.links.forEach(function(l,i){var td=rows[i]&&rows[i].children[1];if(!td)return;var sp=td.querySelector("span");if(sp)sp.outerHTML=!l.url?'<span class="bad">링크 없음</span>':linkOk(l.url)?'<span class="good">✓</span>':'<span class="bad">쿠팡 링크가 아니에요</span>';});
@@ -269,7 +336,7 @@ document.getElementById("preset").innerHTML=Object.keys(PRESETS).map(function(k)
 document.getElementById("cap").oninput=function(){S.post.cap=this.value;save();capCheck();};
 document.getElementById("chkBio").checked=!!S.bioOk;
 renderAll();
-(document.fonts&&document.fonts.load?Promise.all([document.fonts.load('900 100px "Noto Sans KR"'),document.fonts.load('700 30px "Noto Sans KR"'),document.fonts.load('400 30px "Noto Sans KR"')]):Promise.resolve()).then(draw,draw);
+(document.fonts&&document.fonts.load?Promise.all([document.fonts.load('900 100px "Noto Sans KR"'),document.fonts.load('700 30px "Noto Sans KR"'),document.fonts.load('400 30px "Noto Sans KR"')]):Promise.resolve()).then(function(){draw();rvStill();},function(){draw();rvStill();});
 fbInit();
 </script>
 </body>
