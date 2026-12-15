@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>사막여우 인형 샌디 — 3D로 보기</title>
+<script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.1.0/model-viewer.min.js"></script>
+<style>
+  /* 화이트샌즈 쇼핑몰(whitesands.co.kr) 상품 상세에 iframe으로 넣는 3D 뷰어.
+     샌디를 누르면 문의 창이 열린다. 설정은 아래 CONFIG 또는 주소 뒤 ?product_no=…&kakao=… */
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:#fff;color:#111;
+    font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif}
+  .wrap{position:relative;width:100%;height:100%;min-height:420px;overflow:hidden;
+    background:radial-gradient(120% 90% at 50% 35%,#fff 0%,#f4f2ee 70%,#ece9e3 100%)}
+  model-viewer{width:100%;height:100%;--poster-color:transparent;cursor:pointer;
+    --progress-bar-color:#111}
+  .hint{position:absolute;left:50%;bottom:76px;transform:translateX(-50%);
+    background:#111;color:#fff;font-size:14px;padding:9px 16px;border-radius:999px;white-space:nowrap;
+    box-shadow:0 6px 18px rgba(0,0,0,.18);pointer-events:none;animation:bob 1.8s ease-in-out infinite}
+  .hint::after{content:"";position:absolute;left:50%;top:-6px;margin-left:-6px;border:6px solid transparent;
+    border-top:0;border-bottom-color:#111}
+  @keyframes bob{50%{transform:translate(-50%,-5px)}}
+  .cta{position:absolute;left:16px;right:16px;bottom:16px;height:50px;border:0;border-radius:10px;
+    background:#111;color:#fff;font-size:16px;font-weight:600;cursor:pointer}
+  .badge{position:absolute;left:16px;top:14px;font-size:12px;color:#555;background:rgba(255,255,255,.85);
+    border:1px solid #e4e1db;border-radius:999px;padding:5px 11px}
+  /* 문의 창 */
+  .dim{position:fixed;inset:0;background:rgba(0,0,0,.38);opacity:0;pointer-events:none;transition:opacity .2s}
+  .sheet{position:fixed;left:0;right:0;bottom:0;max-width:520px;margin:0 auto;background:#fff;
+    border-radius:18px 18px 0 0;padding:22px 20px 20px;transform:translateY(105%);transition:transform .25s ease}
+  .open .dim{opacity:1;pointer-events:auto}
+  .open .sheet{transform:none}
+  .sheet .who{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+  .sheet .who img{width:56px;height:56px;border-radius:50%;object-fit:cover;background:#f4f2ee;border:1px solid #eee}
+  .sheet h2{font-size:18px;font-weight:700}
+  .sheet p{font-size:13px;color:#5b6675;margin-top:3px}
+  .sheet a,.sheet button.btn{display:flex;align-items:center;justify-content:center;gap:8px;height:50px;
+    border-radius:10px;font-size:15px;font-weight:600;text-decoration:none;margin-top:9px;width:100%;cursor:pointer}
+  .b-main{background:#111;color:#fff;border:0}
+  .b-kakao{background:#fee500;color:#191919;border:0}
+  .b-line{background:#fff;color:#111;border:1px solid #111}
+  .close{position:absolute;right:14px;top:12px;border:0;background:none;font-size:24px;line-height:1;color:#888;cursor:pointer}
+</style>
+</head>
+<body>
+<div class="wrap" id="app">
+  <span class="badge">360° 돌려 보기 · 손가락으로 확대</span>
+  <model-viewer id="mv" src="sandy.glb" poster="sandy_three_quarter.jpg" alt="화이트샌즈 사막여우 인형 샌디 3D"
+    camera-controls auto-rotate auto-rotate-delay="1500" rotation-per-second="18deg" interaction-prompt="none"
+    camera-orbit="-25deg 80deg 54m" field-of-view="30deg" camera-target="0m 5.6m 0m" min-camera-orbit="auto 20deg auto" max-camera-orbit="auto 100deg auto"
+    shadow-intensity="0.9" shadow-softness="1" exposure="1.05" tone-mapping="neutral" environment-image="neutral"></model-viewer>
+  <div class="hint" id="hint">샌디를 눌러 문의하세요</div>
+  <button class="cta" id="cta">샌디에게 문의하기</button>
+</div>
+
+<div class="dim" id="dim"></div>
+<div class="sheet" id="sheet" role="dialog" aria-label="샌디 문의">
+  <button class="close" id="close" aria-label="닫기">×</button>
+  <div class="who"><img src="sandy_front.jpg" alt=""><div>
+    <h2>안녕하세요, 샌디예요!</h2><p>사막여우 인형 샌디 · 25,000원<br>궁금한 점을 남겨 주시면 빠르게 답해 드릴게요.</p></div></div>
+  <a class="b-kakao" id="kakao" target="_top" rel="noopener">카카오톡으로 문의하기</a>
+  <a class="b-main" id="qna" target="_top">상품 문의 남기기</a>
+  <a class="b-line" id="buy" target="_top">상품 보러 가기</a>
+</div>
+
+<script>
+// ---- 설정: 여기만 고치면 된다 (주소 뒤 ?product_no=123&kakao=https://pf.kakao.com/_xxxx/chat 로도 바꿀 수 있음)
+const CONFIG = {
+  shop: 'https://whitesands.co.kr',
+  productNo: '',                     // 샌디 상품번호(카페24 product_no) — 넣으면 그 상품 문의로 바로 감
+  qnaBoardNo: '6',                   // 카페24 상품 Q&A 게시판 번호(기본 6)
+  kakao: ''                          // 카카오톡 채널 채팅 주소(예: https://pf.kakao.com/_abcd/chat) — 비우면 단추 숨김
+};
+const q = new URLSearchParams(location.search);
+const productNo = q.get('product_no') || CONFIG.productNo;
+const kakao = q.get('kakao') || CONFIG.kakao;
+const qnaUrl = CONFIG.shop + '/board/product/write.html?board_no=' + CONFIG.qnaBoardNo + (productNo ? '&product_no=' + productNo : '');
+document.getElementById('qna').href = qnaUrl;
+const buy = document.getElementById('buy');
+if (productNo) buy.href = CONFIG.shop + '/product/detail.html?product_no=' + productNo; else buy.remove();
+const kk = document.getElementById('kakao');
+if (kakao) kk.href = kakao; else kk.remove();
+
+const app = document.body, mv = document.getElementById('mv');
+const open = () => { app.classList.add('open'); mv.autoRotate = false; };
+const close = () => { app.classList.remove('open'); mv.autoRotate = true; };
+document.getElementById('cta').onclick = open;
+document.getElementById('dim').onclick = close;
+document.getElementById('close').onclick = close;
+addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+
+// 샌디 몸을 눌렀을 때만 문의 창 (돌리려고 끈 건 무시)
+let down = null;
+mv.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
+mv.addEventListener('click', e => {
+  if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
+  const r = mv.getBoundingClientRect();
+  if (mv.positionAndNormalFromPoint(e.clientX - r.left, e.clientY - r.top)) open();
+});
+mv.addEventListener('camera-change', ev => {
+  if (ev.detail.source === 'user-interaction') document.getElementById('hint').style.display = 'none';
+});
+
+// 털 색(GLB에는 블렌더 털 무늬가 안 들어가므로 재질 이름으로 색을 넣음)
+const COLORS = { Beige: [0.52, 0.32, 0.17, 1], White: [0.97, 0.96, 0.94, 1], BlanketFur: [0.95, 0.94, 0.92, 1],
+                 Black: [0.02, 0.02, 0.02, 1], Metal: [0.92, 0.92, 0.92, 1], Loop: [0.95, 0.95, 0.94, 1] };
+const ROUGH = { Beige: 1, White: 1, Black: 0.2, Metal: 0.12, Loop: 0.4 };
+mv.addEventListener('load', () => {
+  for (const m of mv.model.materials) {
+    const c = COLORS[m.name]; if (!c) continue;
+    m.pbrMetallicRoughness.setBaseColorFactor(c);
+    m.pbrMetallicRoughness.setRoughnessFactor(ROUGH[m.name] ?? 1);
+    m.pbrMetallicRoughness.setMetallicFactor(m.name === 'Metal' ? 1 : 0);
+  }
+});
+</script>
+</body>
+</html>
