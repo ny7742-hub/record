@@ -39,6 +39,7 @@
 - [`docs/higgsfield.md`](docs/higgsfield.md) — 🎨 힉스필드 탭: 힉스필드 새 창 열기 · 코스트코 RRP 디자인 시안 모음(올리기·Ctrl+V · 채택 · 팀 공유 `ws/hgRrp`) · ✨ 문구·참고 이미지로 만들기(자동화 PC `higgs-gen.mjs`가 API로, `ws/hgGen`)
 - [`docs/pdf.md`](docs/pdf.md) — 📄 PDF 탭: 합치기·나누기(순서·돌리기·빼기·묶음 저장) · 글자·서명·도장·펜·형광펜·가리기 쓰기 · 양식 칸 채우기(브라우저 안에서만, pdf-lib, 글자는 한글 글꼴 넣어 벡터)
 - [`docs/meeting.md`](docs/meeting.md) — 🗓️ 주간회의 탭: 세일즈 매니지먼트 영업2팀 지난주·지난달·올해 매출(전년 대비) · 증감 사유 자동 작성 · 공유캘린더 업무 · 회의 메모(`ws/wkMtg`)
+- [`docs/kstock.md`](docs/kstock.md) — 📈 한국 주식 관심종목(**나만 보기** — 탭 줄에 없음, 주소 `#kstock`로 켠 브라우저에만 왼쪽 아래 단추 · 자동화 PC `tools/kstock/kstock.mjs`가 네이버 증권 → `ws/kstock`)
 - [`docs/cowork.md`](docs/cowork.md) — **별도 페이지** `cowork.html`: 디자인·생산·웹디자인·영업2팀 코스트코 상품개발 협업(단계·일정·시안·코멘트)
 
 ## ⚡ AUTO 탭
