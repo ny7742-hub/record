@@ -14,6 +14,6 @@
 - 결과는 **`quotes-data` 브랜치**에 커밋 하나로 덮어쓴다(`trader/index.json`, `trader/<코드>.json`) — main 기록·Pages 배포를 어지럽히지 않게. 페이지는 `raw.githubusercontent.com`(CORS 허용, 5분 캐시)에서 읽고 열려 있으면 5분마다 다시 읽는다.
 - 관심 종목은 `trader/watch.json`의 `codes`(6자리). main에서 고치면 push 트리거로 바로 한 번 수집.
 - 같은 실행에서 `trader/info.mjs`가 지표(`info.json` — PER·PBR·시총·외국인/기관 순매수·리포트)도 받는다(2026-12-15, 자비스 📈 주식 창용, `docs/kstock.md`). 이 페이지는 안 읽는다. 자비스 📈 주식 탭의 **신호 칸이 이 페이지의 `SIG`·`sma`·`rsi` 계산을 그대로 옮겨 쓴다** — 여기 신호를 고치면 index.html `kstockJs`의 `sigCalc`도 같이 고칠 것. 실패해도 시세 수집에는 영향 없음(`continue-on-error`).
-- `trader/stocks.mjs`가 하루 한 번 코스피·코스닥 종목 이름 목록(`stocks.json`)을 받는다(자비스 📈 주식 탭 종목 검색기). **`watch.json`은 자비스 📈 주식 탭에서도 바로 고친다**(본인 GitHub 토큰으로 main에 커밋) — 거기서 넣고 뺀 종목이 이 페이지 목록에도 반영된다.
+- `trader/stocks.mjs`가 매번 전 종목 시세(`stocks.json`), 하루 한 번 전 종목 매수/매도/대기(`sigs.json`, 약 2분)를 받는다(자비스 📈 주식 탭 검색·화면에서 넣은 종목). 자비스에서 넣고 뺀 종목은 Firebase에만 있고 **watch.json·이 페이지 목록은 안 바뀐다.**
 - schedule 실행은 기본 브랜치(main)의 워크플로만 돈다. GitHub 예약 실행은 몇 분~수십 분 늦을 수 있다.
 - 관심 종목에 없는 종목은 페이지의 「CSV 직접 넣기」(날짜·시가·고가·저가·종가 제목 자동 인식).
