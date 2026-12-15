@@ -11624,6 +11624,10 @@ function _x3Tick(k,v,go){
   if(W.v!==v){delete _x3Wait[k];return;}
   var X=_saipXsys(k,v)||{};
   if(_x3Fresh(k,v,W.at-60000)){delete _x3Wait[k];setTimeout(go,0);return;}
+  /* 다른 날 중복 검사 요청이 걸려 있으면 _wsChkReq가 이 날 요청을 남기지 않는다(2026-12-15 영업2팀 "등록버튼이 안먹힙니다" — 12/14 등록 중 12/15 요청이 걸려 있었다)
+     → 그 요청이 끝날 때까지 기다렸다가(5분 제한도 세지 않음) 이 날 요청을 남기고 그때부터 5분을 센다 */
+  var q0=(saipReq||{}).wsck,q0t=q0&&q0.at?new Date(q0.at).getTime():0;
+  if(!(q0&&q0.date===v&&q0t>=W.at-60000)){if(_saipReqActive(q0))return;_wsChkReq(v,true);W.at=Date.now();return;}
   /* 이번 검사 요청이 실패로 끝났으면 바로 알린다(2026-11-23 영업2팀 "언제 끝나나요? 왜 오래걸리죠?" — 이카운트 로그인 필요로 19:43 실패했는데
      예전 이카운트 결과(19:06)가 남아 있어 실패로 안 보고 5분을 기다렸다). 세매는 새로 확인됐고 이카운트 예전 결과가 '없음'이면 그걸로 등록할지 묻는다 */
   var wq=(saipReq||{}).wsck,tm=function(a){var n=a?new Date(a).getTime():0;return isNaN(n)?0:n;};
@@ -11641,6 +11645,9 @@ function _x3Tick(k,v,go){
   if(X.wsRun)return;
   if(X.wsFail||X.ecFail||Date.now()-W.at>5*60000){delete _x3Wait[k];setTimeout(function(){alert("중복 검사를 끝내지 못해 등록하지 않았습니다"+(X.wsFail||X.ecFail?" — "+(X.ecFail||X.wsFail):" (5분 동안 결과가 오지 않음)")+". 자동화 PC를 확인한 뒤 다시 눌러 주세요.");},0);}
 }
+/* ③ 등록을 눌러 중복 검사부터 다시 하는 중 — 단계 칸·③ 줄에 보이게(2026-12-15 영업2팀 "등록버튼이 안먹힙니다": 숨은 큰 단추 글만 바뀌고 단계 칸은 그대로라 눌러도 아무 일 없는 것처럼 보였다) */
+function _x3Note(k,v){var W=_x3Wait[k];if(!W||W.v!==v)return "";var q=(saipReq||{}).wsck,oth=q&&q.date&&q.date!==v&&_saipReqActive(q);
+  return '<div style="color:#1b6e82;font-weight:700;margin-bottom:3px">⏳ 등록 전 중복 검사 다시 하는 중'+(oth?' — 다른 날('+(+q.date.slice(5,7))+'/'+(+q.date.slice(8,10))+') 검사가 끝나면 이어서 합니다':'')+' · 끝나면 등록 확인창이 뜹니다</div>';}
 function whsMainGo(){
   var v=_whsDate();if(!v){alert("날짜를 골라 주세요.");return;}
   var Y=_whsSys(v),it=Y.it,P=_a2rSaip("hs",v),Z=_x0State("hs",v);
@@ -11648,7 +11655,7 @@ function whsMainGo(){
   var ms=_whsMiss(it),fixNeed=!!it&&(ms.code>0||ms.amt>0||it.status==="unmatched");
   if(!Y.pm.done&&(!it||!fresh||_whsNoFile(v)||fixNeed)){if(!Z.ok&&!Z.run)_wsChkReq(v,true);a2rSaipGo("hs",v);return;}
   if(!Z.ok){_wsChkReq(v,true);whsRender();return;}   /* ② 중복 검사(처음) — 결과 보고 체크를 고른 뒤 ③ */
-  if(!_x3Fresh("hs",v,Date.now()-5*60000)){_x3Wait.hs={v:v,at:Date.now()};_wsChkReq(v,true);whsRender();return;}   /* ③ = 중복 검사부터 새로(5분 안에 한 게 없으면) → 끝나면 whsRegGo */
+  if(!_x3Fresh("hs",v,Date.now()-5*60000)){if(!(_x3Wait.hs&&_x3Wait.hs.v===v))_x3Wait.hs={v:v,at:Date.now()};_wsChkReq(v,true);whsRender();return;}   /* ③ = 중복 검사부터 새로(5분 안에 한 게 없으면) → 끝나면 whsRegGo */
   whsRegGo();
 }
 function whsRegGo(){
@@ -11781,10 +11788,10 @@ function whsRender(){
   var cb=function(k,nm){var y=Y[k],dis=y.done||runAct||stage<3;
     return '<label style="display:flex;gap:7px;align-items:center;padding:4px 2px;border-top:1px solid #eef2f7;cursor:'+(dis?'default':'pointer')+'"><input type="checkbox" '+(pk[k]&&!y.done?'checked ':'')+(dis?'disabled ':'')+'onchange="whsPickSet(\''+k+'\',this.checked)" style="width:16px;height:16px">'
       +'<b style="min-width:70px">'+nm+'</b>'+stc("",y)+' <span style="font-size:12.5px">'+line(k)+'</span></label>';};
-  var s3=all?"ok":runAct?"run":stage<3?"":"wait";
+  var s3=all?"ok":runAct||_x3Note("hs",v)?"run":stage<3?"":"wait";
   /* 이카운트 = 등록 여부 확인만(체크칸 없음, WHS_EC_CHECK_ONLY) */
   var ecRow=WHS_EC_CHECK_ONLY?'<div style="display:flex;gap:7px;align-items:center;padding:4px 2px;border-top:1px solid #eef2f7"><span style="display:inline-block;width:16px"></span><b style="min-width:70px">이카운트</b>'+stc("",Y.ec)+' <span style="font-size:12.5px;color:#5b6675">등록 여부 확인만 — 넣지 않습니다</span></div>':cb("ec","이카운트");
-  var b3='<div>'+cb("ws","세매")+ecRow+'</div>'+(H&&!busy&&!Y.ws.done?_x3FxTable("hs",H,mmdd):'')
+  var b3=_x3Note("hs",v)+'<div>'+cb("ws","세매")+ecRow+'</div>'+(H&&!busy&&!Y.ws.done?_x3FxTable("hs",H,mmdd):'')
     +(stage<3?'<div style="font-size:12px;color:#5b6675;margin-top:3px">①②가 끝나면 체크할 수 있습니다 — 이미 등록된 곳은 체크가 꺼져 있습니다</div>':'<div style="font-size:12px;color:#5b6675;margin-top:3px">[③]을 누르면 세매·이카운트 중복 검사를 먼저 새로 하고, 체크한 곳만 등록합니다(검사에서 이미 있는 곳은 체크가 꺼집니다) '+'· 이카운트는 등록 여부만 봅니다</div>');
   /* 다시 그려도 표 스크롤·화면 위치를 그대로(2026-11-24 영업2팀 "금액 수정하면 화면이 왔다갔다 — 가만히 있게") */
   var sc=[].map.call(box.querySelectorAll("div"),function(d){return d.scrollTop;}),wy=window.scrollY,bt=box.getBoundingClientRect().top;
@@ -11805,6 +11812,7 @@ function whsRender(){
   var hp=H&&H.state==="run"?Math.max(8,Math.min(95,Math.round((+H.step||0)/4*100))):0;
   var t3=all?{k:"done",a:"ok",s:e(Y.ws.txt||"등록됨"),b:{p:100,t:"완료"}}
     :runAct?{k:"on",a:"run",s:"세매에 넣는 중",b:hp?{p:hp,t:(+H.step||0)+"/4 단계"}:est(R&&(R.startedAt||R.at),120)}
+    :_x3Note("hs",v)?{k:"on",a:"run",s:"등록 전 중복 검사 다시 하는 중",b:{p:20,t:"진행 중"}}
     :H&&H.state==="fail"?{k:"bad",a:"bad",s:'<b style="color:#b91c1c">멈춤</b> '+e(String(H.err||"").slice(0,40)),b:{p:Math.max(5,Math.round((+H.step||0)/4*100)),t:"멈춤"},u:anyPick?go+"▶ 다시 등록</button>":""}
     :stage===3?{k:"on",a:"wait",s:anyPick?"체크한 곳 등록할 차례":"등록할 곳을 체크하세요",b:{p:0,t:"대기"},u:anyPick?go+"▶ 등록</button>":""}
     :{k:"todo",a:"",s:"② 뒤에",b:{p:0,t:"대기"}};
@@ -12299,7 +12307,7 @@ function wdsMainGo(){
   var ms=_wdsMiss(it),fixNeed=!!it&&(ms.code>0||ms.amt>0||it.status==="unmatched");
   if(!Y.pm.done&&(!it||!fresh||_wdsNoFile(v)||fixNeed||_wdsNeedGet(it))){if(!Z.ok&&!Z.run)_wsChkReq(v,true);a2rSaipGo("ds",v);return;}
   if(!Z.ok){_wsChkReq(v,true);wdsRender();return;}   /* ② 중복 검사(처음) — 결과 보고 체크를 고른 뒤 ③ */
-  if(!_x3Fresh("ds",v,Date.now()-5*60000)){_x3Wait.ds={v:v,at:Date.now()};_wsChkReq(v,true);wdsRender();return;}   /* ③ = 중복 검사부터 새로(5분 안에 한 게 없으면) → 끝나면 wdsRegGo */
+  if(!_x3Fresh("ds",v,Date.now()-5*60000)){if(!(_x3Wait.ds&&_x3Wait.ds.v===v))_x3Wait.ds={v:v,at:Date.now()};_wsChkReq(v,true);wdsRender();return;}   /* ③ = 중복 검사부터 새로(5분 안에 한 게 없으면) → 끝나면 wdsRegGo */
   wdsRegGo();
 }
 function wdsRegGo(){
@@ -12435,7 +12443,7 @@ function wdsRender(){
   var cb=function(k,nm){var y=Y[k],dis=y.done||runAct||stage<3;
     return '<label style="display:flex;gap:7px;align-items:center;padding:4px 2px;border-top:1px solid #eef2f7;cursor:'+(dis?'default':'pointer')+'"><input type="checkbox" '+(pk[k]&&!y.done?'checked ':'')+(dis?'disabled ':'')+'onchange="wdsPickSet(\''+k+'\',this.checked)" style="width:16px;height:16px">'
       +'<b style="min-width:70px">'+nm+'</b>'+stc("",y)+' <span style="font-size:12.5px">'+line(k)+'</span></label>';};
-  var s3=all?"ok":runAct?"run":stage<3?"":"wait";
+  var s3=all?"ok":runAct||_x3Note("ds",v)?"run":stage<3?"":"wait";
   /* 이카운트 = 등록 여부 확인만(체크칸 없음, WDS_EC_CHECK_ONLY) */
   var ecRow=WDS_EC_CHECK_ONLY?'<div style="display:flex;gap:7px;align-items:center;padding:4px 2px;border-top:1px solid #eef2f7"><span style="display:inline-block;width:16px"></span><b style="min-width:70px">이카운트</b>'+stc("",Y.ec)+' <span style="font-size:12.5px;color:#5b6675">등록 여부 확인만 — 넣지 않습니다</span></div>':cb("ec","이카운트");
   /* 체크칸 없음(2026-11-23 간소화) — 중복 검사에서 안 된 곳(세매)만 자동으로 등록 */
@@ -12443,7 +12451,7 @@ function wdsRender(){
     return '<div style="display:flex;gap:7px;align-items:center;padding:4px 2px;border-top:1px solid #eef2f7"><span style="display:inline-block;width:16px;text-align:center">'+(y.done?'✅':go?'▶':'·')+'</span>'
       +'<b style="min-width:70px">'+nm+'</b>'+stc("",y)+' <span style="font-size:12.5px">'+(line(k)||(!y.done&&!go&&stage>=3?'<span style="color:#5b6675">등록 안 함(일부만·확인 못 함 — ② 다시 확인)</span>':''))+'</span></div>';};
   if(WDS_EC_CHECK_ONLY)ecRow=ecRow.replace("등록 여부 확인만 — 넣지 않습니다","등록 여부만 확인합니다(넣지 않음)");
-  var b3='<div>'+st("ws","세매")+ecRow+'</div>'+(H&&!busy&&!Y.ws.done?_x3FxTable("ds",H,mmdd):'')
+  var b3=_x3Note("ds",v)+'<div>'+st("ws","세매")+ecRow+'</div>'+(H&&!busy&&!Y.ws.done?_x3FxTable("ds",H,mmdd):'')
     +(stage<3?'<div style="font-size:12px;color:#5b6675;margin-top:3px">①②가 끝나면 위 [▶ 등록]으로 바뀝니다</div>':'<div style="font-size:12px;color:#5b6675;margin-top:3px">'+'위 [▶ 등록] 한 번 = 세매 등록(이미 등록됐으면 건너뜀)'+' · 이카운트는 등록 여부만 봅니다</div>');
   box.innerHTML=sum+_a2rRow("①","파일 받기 — OneDrive (백화점몰.xlsx) · 목록에서 수정·삭제",s1,b1)+_a2rRow("②","중복 검사 — 이카운트 · 세매",s2,b2)+_a2rRow("③","등록 — 세매 (이카운트 확인만)",s3,b3);
   _a2StepTiles(box);   /* 단계 칸(2026-12-07) */
