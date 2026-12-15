@@ -1059,7 +1059,10 @@ input[type=checkbox]:not([style*="width"]),input[type=radio]:not([style*="width"
 <div id="tabHidePanel" style="display:none;position:fixed;z-index:300;background:#fff;border:1px solid #cbd5e1;border-radius:10px;box-shadow:0 10px 28px rgba(0,0,0,.25);padding:12px 14px;width:260px;max-height:75vh;overflow:auto;font-size:13px;color:#334155"></div>
 
 <style>/* 홈앤 대금만 보는 사람(2026-12-14) — _hnsOnlyApply */
-  body.hns-only .tab-nav>.tab-btn:not(#tab-hnspay),body.hns-only #qcBar,body.hns-only #qcBarHome{display:none!important}</style>
+  body.hns-only .tab-nav>.tab-btn:not(#tab-hnspay),body.hns-only #qcBar,body.hns-only #qcBarHome{display:none!important}
+  /* 💴 엔화·📈 주식만 보는 사람(2026-12-15 "김유빈은 엔화, 주식만 보이게") — _fxkOnly · FXK_ONLY_USERS */
+  body.fxk-only .tab-nav>*:not(#tab-fx):not(#tab-kstock),body.fxk-only #qcBar,body.fxk-only #qcBarHome,body.fxk-only #homePsCard{display:none!important}
+  body.fxk-only.fxk-only #tab-fx,body.fxk-only.fxk-only #tab-kstock{display:inline-block!important}</style>
 <div id="qcBarHome"></div>
 <div id="qcBar" style="background:#fff;border-bottom:1px solid var(--ec-line);padding:10px 20px">
   <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap">
@@ -15188,7 +15191,9 @@ function _psPlace(tab){
   c.style.display=(tab==="fx"||tab==="cp"||tab==="kstock")?"none":"";   /* 💴 엔화·📈 주식·🛒 쿠팡(개인 탭)에서는 상품검색·네이버 최저가를 숨긴다(2026-12-15) — 📈 주식은 자기 종목 검색기 */
 }
 function switchTab(tab){
-  if((tab==="fx"||tab==="cp"||tab==="kstock")&&_meOk===false)tab="home";   /* 💴 엔화·🛒 쿠팡은 본인 계정만(_meTabs, 2026-12-14) */
+  var _fk=typeof _fxkOnly==="function"&&_fxkOnly();
+  if(_fk&&tab!=="fx"&&tab!=="kstock")tab="kstock";   /* 엔화·주식만 보는 사람(2026-12-15) */
+  if((tab==="fx"||tab==="cp"||tab==="kstock")&&_meOk===false&&!(_fk&&tab!=="cp"))tab="home";   /* 💴 엔화·🛒 쿠팡은 본인 계정만(_meTabs, 2026-12-14) */
   if(typeof _hnsOnly==="function"&&_hnsOnly())tab="hnspay";   /* 홈앤 대금만 보는 사람(2026-12-14) */
   try{_psPlace(tab);}catch(e){}   /* 🔎 상품검색은 모든 탭 맨 위에(2026-12-15 영업2팀) */
   document.getElementById("page-home").style.display=tab==="home"?"block":"none";
@@ -20368,6 +20373,8 @@ function hsMineDel(site,id){
   o[site]=(o[site]||[]).filter(function(x){return x.id!==id;});_hsMineSave(o);
 }
 var HNS_ONLY_USERS=["정초윤"];
+var FXK_ONLY_USERS=["김유빈"];   /* 💴 엔화·📈 주식 두 탭만 보는 사람(2026-12-15) — 이름은 회원 승인 때 적은 이름(_authMe.name, 띄어쓰기 무시) */
+function _fxkOnly(){try{var n=String((_authMe&&_authMe.name)||"").replace(/\s/g,"");return !!n&&FXK_ONLY_USERS.indexOf(n)>=0&&!_hnsOnly();}catch(e){return false;}}
 function _hnsOnly(){if(_authLimited==="hnspay")return true;try{var n=String((_authMe&&_authMe.name)||"").replace(/\s/g,"");return !!n&&HNS_ONLY_USERS.indexOf(n)>=0;}catch(e){return false;}}
 function _hnsOnlyApply(){
   var on=_hnsOnly();document.body.classList.toggle("hns-only",on);
@@ -20375,6 +20382,8 @@ function _hnsOnlyApply(){
     try{Object.keys(FB_PATH).forEach(function(k){if(k!=="hnsPay"&&k!=="hnsPayReq"&&k!=="hsPayMine")localStorage.removeItem(k);});}catch(e){}
   }
   if(on){try{switchTab("hnspay");}catch(e){}}
+  var fk=!on&&_fxkOnly();document.body.classList.toggle("fxk-only",fk);
+  if(fk){var a=document.querySelector("#tab-fx.active,#tab-kstock.active");if(!a)try{switchTab("kstock");}catch(e){}}
 }
 function hnsPayRefresh(){
   var q=hnsPayReq;if(q&&q.at&&!q.doneAt&&Date.now()-new Date(q.at).getTime()<5*60*1000){alert("홈앤 대금을 받는 중입니다 — 1~2분 뒤 바뀝니다.");return;}
@@ -47323,12 +47332,15 @@ function load(force){
   }).then(function(){loadedAt=Date.now();}).catch(function(e){err=e.message||String(e);}).then(function(){loading=false;render();});
 }
 /* 넣고 빼기는 토큰 없이(2026-12-15 "삭제가 안됩니다" → "토큰 없이 종목 추가도") — Firebase ws/kstockAdd·ws/kstockHide(배열, + localStorage) */
-function lget(k){if(lists[k])return lists[k];try{lists[k]=JSON.parse(localStorage.getItem(k)||"[]");}catch(e){lists[k]=[];}return lists[k];}
-function lset(k,a){lists[k]=a;try{localStorage.setItem(k,JSON.stringify(a));}catch(e){}try{fbDB.ref("ws/"+k).set(a.length?a:null);}catch(e){}}
+/* 주인이 아닌 사람(엔화·주식만 보는 사람 등)은 자기 목록 ws/kstockAdd_<uid>(2026-12-15) — 주인 목록을 건드리지 않게 */
+function lk(k){if(_meOk)return k;try{var u=firebase.auth().currentUser;return u?k+"_"+u.uid:k+"_guest";}catch(e){return k+"_guest";}}
+function lget(k){if(lists[k])return lists[k];try{lists[k]=JSON.parse(localStorage.getItem(lk(k))||"[]");}catch(e){lists[k]=[];}return lists[k];}
+function lset(k,a){lists[k]=a;try{localStorage.setItem(lk(k),JSON.stringify(a));}catch(e){}try{fbDB.ref("ws/"+lk(k)).set(a.length?a:null);}catch(e){}}
 function listen(){   /* 탭을 열 때 붙인다(로그인 뒤여야 읽힌다 — 막히면 다음에 다시) */
   if(typeof fbDB==="undefined"||!fbDB)return;
-  ["kstockAdd","kstockHide"].forEach(function(k){if(listOn[k])return;listOn[k]=1;
-    try{fbDB.ref("ws/"+k).on("value",function(sn){var v=sn.val();lists[k]=Array.isArray(v)?v.map(String):[];try{localStorage.setItem(k,JSON.stringify(lists[k]));}catch(e){}render();},function(){listOn[k]=0;});}catch(e){listOn[k]=0;}});
+  ["kstockAdd","kstockHide"].forEach(function(k){if(listOn[k])return;
+    if(_meOk===null)return;listOn[k]=lk(k);lists[k]=null;   /* 주인인지 알기 전엔 붙이지 않는다 */
+    try{fbDB.ref("ws/"+lk(k)).on("value",function(sn){var v=sn.val();lists[k]=Array.isArray(v)?v.map(String):[];try{localStorage.setItem(lk(k),JSON.stringify(lists[k]));}catch(e){}render();},function(){listOn[k]=0;});}catch(e){listOn[k]=0;}});
 }
 function codeList(){
   var h=lget("kstockHide"),a=codeList0().slice();
