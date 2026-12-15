@@ -40,7 +40,7 @@
 - [`docs/pdf.md`](docs/pdf.md) — 📄 PDF 탭: 합치기·나누기(순서·돌리기·빼기·묶음 저장) · 글자·서명·도장·펜·형광펜·가리기 쓰기 · 양식 칸 채우기(브라우저 안에서만, pdf-lib, 글자는 한글 글꼴 넣어 벡터)
 - [`docs/meeting.md`](docs/meeting.md) — 🗓️ 주간회의 탭: 세일즈 매니지먼트 영업2팀 지난주·지난달·올해 매출(전년 대비) · 증감 사유 자동 작성 · 공유캘린더 업무 · 회의 메모(`ws/wkMtg`)
 - [`docs/calendar.md`](docs/calendar.md) — 📆 캘린더 탭: 영업2팀 공유캘린더 시트 보기·고치기 → `ws/calReq` → 자동화 PC `cal-sheet.mjs` → 시트 웹 앱 `cal-sheet.gs`
-- [`docs/kstock.md`](docs/kstock.md) — 📈 한국 주식 관심종목(**나만 보기** — 탭 줄에 없음, 주소 `#kstock`로 켠 브라우저에만 왼쪽 아래 단추 · 자동화 PC `tools/kstock/kstock.mjs`가 네이버 증권 → `ws/kstock`)
+- [`docs/kstock.md`](docs/kstock.md) — 📈 한국 주식 관심종목(**나만 보기** — 탭 줄에 없음, 주소 `#kstock`로 켠 브라우저에만 왼쪽 아래 단추 · 매매 점검기와 같은 GitHub 수집 `quotes-data` + 지표 `trader/info.mjs`)
 - [`docs/cowork.md`](docs/cowork.md) — **별도 페이지** `cowork.html`: 디자인·생산·웹디자인·영업2팀 코스트코 상품개발 협업(단계·일정·시안·코멘트)
 - [`docs/fx.md`](docs/fx.md) — **별도 페이지** `fx.html`: 개인용 엔화 저점매수·고점환전 도우미(신호·목표·우대율·내 장부·지난 자료 시험) + 같은 워크플로로 엔화 시세 수집(`quotes-data/fx`)
 - [`docs/coupang.md`](docs/coupang.md) — **별도 페이지** `coupang.html` + 자비스 🛒 쿠팡파트너스 탭: 개인용 쿠팡파트너스 링크 · 인스타 카드뉴스·본문 · 휴대폰 공유로 올리기. 💴 엔화와 함께 **본인 계정에서만 보임**(`_meTabs`)

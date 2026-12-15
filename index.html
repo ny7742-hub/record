@@ -47219,20 +47219,20 @@ html body{font-family:EmoHide,'Pretendard Variable','Pretendard','Apple SD Gothi
 <script id="kstockJs">
 /* ══ 📈 한국 주식 관심종목 — 나만 보기(2026-12-15, docs/kstock.md)
    탭 줄에는 없다. 주소 끝에 #kstock 을 붙여 한 번 열면 이 브라우저에만 왼쪽 아래 '주식' 단추가 생긴다(#kstock-off 로 끈다).
-   자비스는 네이버 증권을 직접 못 부른다(다른 사이트 요청 막힘) → 요청만 남기고 자동화 PC tools/kstock/kstock.mjs 가 받아 넣는다:
-   ws/kstock/list = 관심종목(이름 또는 6자리 코드) 배열 · ws/kstock/req = {at, by} 새로고침 요청
-   ws/kstock/data = {at, by, order[], miss[], error, items:{코드:{name, mkt, close, chg, pct, state, vol, mcap, per, pbr, frgnRate, w52h, w52l, trend[], rs[], h[]}}}
-   ws/kstock/watch = {at} 자동화 PC 신호(1분마다). 팀 공유 자리라 승인된 팀원은 Firebase에서 읽을 수 있다 — 화면만 이 브라우저에 숨긴다.
+   시세는 GitHub Actions(trader-quotes.yml)가 평일 장중 30분마다 모아 quotes-data 브랜치에 둔 것을 읽는다(매매 점검기 trader.html과 같은 자료):
+   trader/info.json = {updated, order[], miss[], items:{코드:{name, mkt, close, chg, pct, state, vol, mcap, per, pbr, cnsPer, divYield, frgnRate, w52h, w52l, trend[], rs[], stale}}} (trader/info.mjs)
+   trader/<코드>.json = 일봉(60일 그래프) · trader/index.json = 종목 목록(info.json이 없을 때 대신).
+   관심종목은 trader/watch.json(매매 점검기와 같이 씀) — GitHub에서 고친다. Firebase·자동화 PC는 쓰지 않는다.
    조회만 한다. 주문 기능 없음. 끄려면 이 <script> 블록을 지운다. */
 (function(){
-var ON_KEY="kstockOn",list=[],data=null,watch=null,hooked=false;
+var ON_KEY="kstockOn",RAW="https://raw.githubusercontent.com/ny7742-hub/record/quotes-data/trader/",
+    EDIT="https://github.com/ny7742-hub/record/edit/main/trader/watch.json",
+    info=null,index=null,bars={},loadedAt=0,loading=false,err="";
 try{
   if(/kstock-off/.test(location.hash))localStorage.removeItem(ON_KEY);
   else if(/kstock/.test(location.hash))localStorage.setItem(ON_KEY,"1");
 }catch(e){}
 function on(){try{return localStorage.getItem(ON_KEY)==="1";}catch(e){return false;}}
-function shared(){try{return !WS_LOCAL_ONLY&&(_authState==="member"||_authState==="open");}catch(e){return false;}}
-function me(){try{return (typeof _hgMe==="function"&&_hgMe())||"";}catch(e){return "";}}
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
 function n0(v){return v==null||isNaN(v)?"-":Number(v).toLocaleString("ko-KR");}
 function sgn(v){return v==null||isNaN(v)?"-":(v>0?"+":"")+Number(v).toLocaleString("ko-KR");}
@@ -47244,34 +47244,28 @@ function spark(h){
   var pts=h.map(function(v,i){return (i/(h.length-1)*w).toFixed(1)+","+(ht-2-(v-mn)/r*(ht-4)).toFixed(1);}).join(" ");
   return '<svg width="'+w+'" height="'+ht+'" viewBox="0 0 '+w+' '+ht+'" style="display:block"><polyline fill="none" stroke="'+col(h[h.length-1]-h[0])+'" stroke-width="1.5" points="'+pts+'"/></svg>';
 }
-function msg(t,bad){var e=document.getElementById("ksMsg");if(e){e.textContent=t||"";e.style.color=bad?"#b85f3e":"#15803d";}}
-
-function hook(){
-  if(hooked||!shared()||typeof fbDB==="undefined")return;
-  hooked=true;
-  fbDB.ref("ws/kstock/list").on("value",function(s){var v=s.val();list=Array.isArray(v)?v.filter(Boolean):(v&&typeof v==="object"?Object.values(v):[]);render();});
-  fbDB.ref("ws/kstock/data").on("value",function(s){data=s.val();render();});
-  fbDB.ref("ws/kstock/watch").on("value",function(s){watch=s.val();render();});
+function get(name){return fetch(RAW+name+"?t="+Math.floor(Date.now()/60000),{cache:"no-store"}).then(function(r){if(!r.ok)throw new Error(r.status+" "+name);return r.json();});}
+function load(force){
+  if(loading||(!force&&Date.now()-loadedAt<5*60*1000))return;
+  loading=true;err="";render();
+  Promise.all([get("info.json").catch(function(){return null;}),get("index.json").catch(function(){return null;})]).then(function(a){
+    info=a[0];index=a[1];
+    if(!info&&!index)throw new Error("시세 자료를 읽지 못했습니다");
+    var codes=codeList();
+    return Promise.all(codes.map(function(c){return get(c+".json").then(function(j){bars[c]=(j.bars||[]).slice(-60).map(function(b){return b[4];});}).catch(function(){});}));
+  }).then(function(){loadedAt=Date.now();}).catch(function(e){err=e.message||String(e);}).then(function(){loading=false;render();});
 }
-function saveList(nl){
-  if(!shared()){msg("로그인한 팀 화면에서만 저장됩니다",true);return;}
-  fbDB.ref("ws/kstock/list").set(nl.length?nl:null).then(function(){refresh(true);}).catch(function(e){msg("저장 실패: "+e.message,true);});
+function codeList(){
+  if(info&&info.order&&info.order.length)return info.order;
+  return ((index&&index.list)||[]).map(function(x){return x.code;});
 }
-function refresh(quiet){
-  if(!shared())return;
-  fbDB.ref("ws/kstock/req").set({at:Date.now(),by:me()}).then(function(){if(!quiet)msg("새로고침 요청을 보냈습니다 — 자동화 PC가 1분 안에 받아 옵니다");});
+function item(c){
+  var v=info&&info.items&&info.items[c];if(v)return v;
+  var x=((index&&index.list)||[]).filter(function(y){return y.code===c;})[0];
+  return x&&!x.error?{name:x.name,close:x.last,pct:x.chg!=null?Math.round(x.chg*10000)/100:null,lite:true}:null;
 }
-window.ksAdd=function(){
-  var i=document.getElementById("ksIn");if(!i)return;
-  var add=i.value.split(/[,\n]/).map(function(s){return s.trim();}).filter(Boolean);
-  if(!add.length)return;
-  var nl=list.slice();add.forEach(function(a){if(nl.indexOf(a)<0)nl.push(a);});
-  if(nl.length>30){msg("관심종목은 30개까지입니다",true);return;}
-  i.value="";saveList(nl);
-};
-window.ksDel=function(q){saveList(list.filter(function(x){return x!==q;}));};
-window.ksRefresh=function(){refresh(false);};
-window.ksOpen=function(){var b=document.getElementById("ksPanel");if(!b)return;b.style.display="block";hook();render();};
+window.ksRefresh=function(){load(true);};
+window.ksOpen=function(){var b=document.getElementById("ksPanel");if(!b)return;b.style.display="block";load(false);render();};
 window.ksClose=function(){var b=document.getElementById("ksPanel");if(b)b.style.display="none";};
 window.ksToggle=function(code){var r=document.getElementById("ksD_"+code);if(r)r.style.display=r.style.display==="none"?"table-row":"none";};
 
@@ -47280,7 +47274,7 @@ function detail(code,v){
   var rs=(v.rs||[]).map(function(r){return '<div>· '+esc(r.by)+' — '+esc(r.t)+' <span style="color:rgba(20,20,19,.7)">('+esc(String(r.d||"").replace(/^(\d{4})(\d\d)(\d\d)$/,"$1.$2.$3"))+')</span></div>';}).join("")||'<div style="color:rgba(20,20,19,.7)">최근 리포트 없음</div>';
   var pos=(v.w52h&&v.w52l&&v.close!=null&&v.w52h>v.w52l)?Math.round((v.close-v.w52l)/(v.w52h-v.w52l)*100):null;
   return '<div style="display:flex;gap:18px;flex-wrap:wrap;padding:8px 4px;font-size:12px">'+
-    '<div><b>최근 5거래일 투자자별 순매수(주)</b><table class="xl-off ks-sub"><tr><th>날짜</th><th>종가</th><th>외국인</th><th>기관</th><th>개인</th></tr>'+t+'</table></div>'+
+    (t?'<div><b>최근 5거래일 투자자별 순매수(주)</b><table class="xl-off ks-sub"><tr><th>날짜</th><th>종가</th><th>외국인</th><th>기관</th><th>개인</th></tr>'+t+'</table></div>':'')+
     '<div style="min-width:220px"><b>52주</b><div>최저 '+n0(v.w52l)+' · 최고 '+n0(v.w52h)+(pos!=null?' · 지금은 아래에서 <b>'+pos+'%</b> 자리':'')+'</div>'+
     '<div style="margin-top:4px">배당수익률 '+(v.divYield!=null?v.divYield+'%':'-')+' · 추정 PER '+(v.cnsPer!=null?v.cnsPer:'-')+'</div>'+
     '<div style="margin-top:8px"><b>증권사 리포트</b>'+rs+'</div>'+
@@ -47288,36 +47282,35 @@ function detail(code,v){
 }
 function render(){
   var box=document.getElementById("ksBody");if(!box||document.getElementById("ksPanel").style.display==="none")return;
-  if(!shared()){box.innerHTML='<div style="padding:20px;color:rgba(20,20,19,.86)">로그인한 팀 화면에서 볼 수 있습니다(로컬 실행은 팀 공유가 꺼져 있음).</div>';return;}
-  var live=watch&&watch.at&&Date.now()-watch.at<3*60*1000;
-  var st=(watch?(live?'🟢 자동화 PC 켜짐':'⚪ 자동화 PC 꺼짐 — 켜지면 받아 옵니다'):'⚪ 자동화 PC 신호 없음 — tools/kstock/kstock.mjs 연결 전')+
-    ' · 마지막 갱신 '+(data&&data.at?ago(data.at)+(data.by?' ('+esc(data.by)+' 요청)':''):'없음');
-  var chips=list.map(function(q){return '<span class="ks-chip">'+esc(q)+' <button onclick="ksDel(\''+esc(q).replace(/'/g,"\\'")+'\')" title="빼기">×</button></span>';}).join("")||'<span style="color:rgba(20,20,19,.7)">아직 관심종목이 없습니다</span>';
-  var items=(data&&data.items)||{},order=(data&&data.order)||Object.keys(items);
-  var rows=order.filter(function(c){return items[c];}).map(function(c){var v=items[c],t0=(v.trend||[])[0]||{};
+  var upd=info&&info.updated?Date.parse(info.updated):(index&&index.updated?Date.parse(index.updated):0);
+  var st=(loading?'⏳ 읽는 중… · ':'')+'GitHub 자동 수집(평일 장중 30분마다 · 장 마감 뒤 한 번) · 마지막 수집 '+(upd?ago(upd):'없음');
+  var codes=codeList();
+  var chips=codes.map(function(c){var v=item(c);return '<span class="ks-chip">'+esc(v&&v.name||c)+' <span style="color:rgba(20,20,19,.6)">'+esc(c)+'</span></span>';}).join("")||'<span style="color:rgba(20,20,19,.7)">관심종목 목록을 아직 못 읽었습니다</span>';
+  var rows=codes.filter(function(c){return item(c);}).map(function(c){var v=item(c),t0=(v.trend||[])[0]||{};
     return '<tr class="ks-row" onclick="ksToggle(\''+c+'\')" title="눌러서 자세히">'+
-      '<td><b>'+esc(v.name)+'</b><div class="ks-s">'+esc(c)+' · '+esc(v.mkt||"")+(v.state==="OPEN"?' · 장중':'')+'</div></td>'+
+      '<td><b>'+esc(v.name)+'</b><div class="ks-s">'+esc(c)+(v.mkt?' · '+esc(v.mkt):'')+(v.state==="OPEN"?' · 장중':'')+(v.stale?' · 지난 값':'')+'</div></td>'+
       '<td style="text-align:right;font-weight:700">'+n0(v.close)+'</td>'+
-      '<td style="text-align:right;color:'+col(v.chg)+'">'+(v.chg>0?'▲ ':v.chg<0?'▼ ':'')+n0(Math.abs(v.chg||0))+'<div class="ks-s" style="color:'+col(v.chg)+'">'+(v.pct!=null?(v.pct>0?'+':'')+v.pct+'%':'-')+'</div></td>'+
-      '<td>'+spark(v.h)+'</td>'+
+      '<td style="text-align:right;color:'+col(v.pct)+'">'+(v.chg!=null?(v.chg>0?'▲ ':v.chg<0?'▼ ':'')+n0(Math.abs(v.chg)):'')+'<div class="ks-s" style="color:'+col(v.pct)+'">'+(v.pct!=null?(v.pct>0?'+':'')+v.pct+'%':'-')+'</div></td>'+
+      '<td>'+spark(bars[c])+'</td>'+
       '<td style="text-align:right">'+n0(v.vol)+'</td>'+
       '<td style="text-align:right">'+esc(v.mcap||"-")+'</td>'+
       '<td style="text-align:right">'+(v.per!=null?v.per:'-')+' / '+(v.pbr!=null?v.pbr:'-')+'</td>'+
       '<td style="text-align:right">'+(v.frgnRate!=null?v.frgnRate+'%':'-')+'</td>'+
       '<td style="text-align:right;color:'+col(t0.frgn)+'">'+sgn(t0.frgn)+'</td>'+
       '<td style="text-align:right;color:'+col(t0.inst)+'">'+sgn(t0.inst)+'</td></tr>'+
-      '<tr id="ksD_'+c+'" style="display:none"><td colspan="10">'+detail(c,v)+'</td></tr>';}).join("");
-  var miss=(data&&data.miss&&data.miss.length)?'<div style="color:#b85f3e;font-size:12px;margin-top:6px">못 찾은 종목: '+data.miss.map(esc).join(", ")+'</div>':'';
-  var err=(data&&data.error)?'<div style="color:#b85f3e;font-size:12px;margin-top:6px">❌ 받아오기 실패: '+esc(data.error)+'</div>':'';
+      '<tr id="ksD_'+c+'" style="display:none"><td colspan="10">'+(v.lite?'<div style="padding:8px 4px;font-size:12px">지표(PER·외국인 매매 등)는 다음 수집부터 나옵니다.</div>':detail(c,v))+'</td></tr>';}).join("");
+  var miss=(info&&info.miss&&info.miss.length)?'<div style="color:#b85f3e;font-size:12px;margin-top:6px">지난 수집에서 못 받은 종목: '+info.miss.map(esc).join(", ")+'</div>':'';
+  var er=err?'<div style="color:#b85f3e;font-size:12px;margin-top:6px">❌ '+esc(err)+'</div>':'';
   box.innerHTML='<div class="ks-s" style="margin-bottom:8px">'+st+'</div>'+
     '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px">'+
-      '<input id="ksIn" placeholder="종목명 또는 코드 (예: 삼성전자, 000660 — 쉼표로 여러 개)" style="flex:1;min-width:220px;padding:7px 10px;border:1px solid rgba(20,20,19,.2);border-radius:8px" onkeydown="if(event.key===\'Enter\')ksAdd()">'+
-      '<button class="bs" onclick="ksAdd()">추가</button><button class="bs" onclick="ksRefresh()">지금 새로고침</button></div>'+
+      '<button class="bs" onclick="window.open(\''+EDIT+'\',\'_blank\',\'noopener\')">관심종목 바꾸기 ↗</button>'+
+      '<button class="bs" onclick="ksRefresh()">다시 읽기</button>'+
+      '<span class="ks-s">GitHub의 trader/watch.json에서 6자리 코드를 넣고 빼면, 몇 분 뒤 수집됩니다(매매 점검기와 같이 씀)</span></div>'+
     '<div style="margin-bottom:10px">'+chips+'</div>'+
     (rows?'<div style="overflow-x:auto"><table class="xl-off ks-tbl"><tr><th>종목</th><th>현재가</th><th>전일 대비</th><th>60일</th><th>거래량</th><th>시총</th><th>PER / PBR</th><th>외인 소진율</th><th>외국인 순매수</th><th>기관 순매수</th></tr>'+rows+'</table></div>'
-      :'<div style="padding:14px 4px;color:rgba(20,20,19,.86)">'+(list.length?'아직 받아 온 시세가 없습니다 — 자동화 PC가 켜지면 채워집니다.':'위 칸에 관심종목을 넣으세요.')+'</div>')+
-    miss+err+
-    '<div class="ks-s" style="margin-top:12px">네이버 증권 공개 데이터 · 장중 10분마다, 장 마감 뒤 하루 한 번 자동 갱신 · 순매수는 최근 거래일 기준(주) · 참고용이며 투자 판단과 책임은 본인에게 있습니다.</div>';
+      :'<div style="padding:14px 4px;color:rgba(20,20,19,.86)">'+(loading?'시세를 읽는 중입니다…':'아직 받아 온 시세가 없습니다.')+'</div>')+
+    miss+er+
+    '<div class="ks-s" style="margin-top:12px">네이버 증권 공개 데이터 · 현재가는 수집 시각 기준(실시간 아님) · 순매수는 최근 거래일 기준(주) · 참고용이며 투자 판단과 책임은 본인에게 있습니다.</div>';
 }
 function mount(){
   if(!on()||document.getElementById("ksBtn"))return;
@@ -47326,8 +47319,7 @@ function mount(){
     '#ksPanel{position:fixed;inset:0;z-index:9001;background:rgba(20,20,19,.35);overflow:auto}'+
     '#ksPanel .ks-in{background:#faf9f5;max-width:1180px;margin:30px auto;border-radius:14px;padding:16px 18px;box-shadow:0 10px 40px rgba(0,0,0,.25)}'+
     '#ksPanel .ks-s{font-size:11.5px;color:rgba(20,20,19,.86)}'+
-    '#ksPanel .ks-chip{display:inline-flex;align-items:center;gap:4px;background:#f5f0e8;border:1px solid rgba(20,20,19,.14);border-radius:14px;padding:3px 4px 3px 10px;margin:0 6px 6px 0;font-size:12.5px}'+
-    '#ksPanel .ks-chip button{border:none;background:none;cursor:pointer;font-size:11px;padding:0 4px}'+
+    '#ksPanel .ks-chip{display:inline-flex;align-items:center;gap:4px;background:#f5f0e8;border:1px solid rgba(20,20,19,.14);border-radius:14px;padding:3px 10px;margin:0 6px 6px 0;font-size:12.5px}'+
     '#ksPanel .ks-tbl{border-collapse:collapse;width:100%;font-size:13px;background:#fff}'+
     '#ksPanel .ks-tbl th{font-size:11.5px;text-align:center;padding:7px 8px;border-bottom:2px solid rgba(20,20,19,.14);white-space:nowrap;background:#f5f0e8}'+
     '#ksPanel .ks-tbl td{padding:7px 8px;border-bottom:1px solid rgba(20,20,19,.08);vertical-align:middle;white-space:nowrap}'+
@@ -47340,7 +47332,7 @@ function mount(){
   p.onclick=function(e){if(e.target===p)ksClose();};
   p.innerHTML='<div class="ks-in"><div style="display:flex;align-items:center;gap:8px;margin-bottom:10px"><b style="font-size:16px">📈 한국 주식 관심종목</b><span class="ks-s">나만 보기 — 이 브라우저에만 단추가 있습니다</span><button class="bs" style="margin-left:auto" onclick="ksClose()">닫기</button></div><div id="ksBody"></div></div>';
   document.body.appendChild(p);
-  setInterval(function(){if(document.getElementById("ksPanel").style.display!=="none"){hook();render();}},30000);
+  setInterval(function(){if(document.getElementById("ksPanel").style.display!=="none")load(false);},60000);
 }
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",mount);else mount();
 window.addEventListener("hashchange",function(){
