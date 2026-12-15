@@ -3,6 +3,7 @@
 // 출처: 네이버 증권 모바일 공개 주소(비공식 — 바뀌면 멈출 수 있음, 그때는 지난 info.json이 남는다)
 //   /api/stock/{코드}/basic       현재가·전일 대비·등락률(공식 값 — 일봉 종가끼리 빼면 전일 종가가 달라 틀린 적이 있다)
 //   /api/stock/{코드}/integration PER·PBR·시총·외인소진율·52주·투자자별 순매수(5일)·증권사 리포트
+//   api.stock.naver.com/chart/domestic/item/{코드}/minute  오늘(마지막 거래일) 분봉 → day {d, t0, p[5분마다]}
 // 조회만 한다. 주문 기능 없음.
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -17,6 +18,18 @@ async function json(url) {
   const r = await fetch(url, { headers: H });
   if (!r.ok) throw new Error(`${r.status} ${new URL(url).pathname}`);
   return r.json();
+}
+
+// 오늘(마지막 거래일) 분봉 → 5분마다 한 점(9:00~15:30, 시간외는 뺌 · 2026-12-15 "금일 차트도") — api.stock.naver.com 분봉, 실패하면 null(그래프만 빠짐)
+async function dayOf(code, tradedAt) {
+  const m = String(tradedAt || '').match(/^(\d{4})-(\d{2})-(\d{2})/); if (!m) return null;
+  const d = m[1] + m[2] + m[3];
+  try {
+    const a = await json(`https://api.stock.naver.com/chart/domestic/item/${code}/minute?startDateTime=${d}0900&endDateTime=${d}1600`);
+    const bk = {}; (a || []).forEach(x => { const t = String(x.localDateTime || ''); if (t.slice(0, 8) !== d || x.currentPrice == null) return; const hm = +t.slice(8, 10) * 60 + +t.slice(10, 12); if (hm > 930) return; bk[Math.floor((hm - 540) / 5)] = +x.currentPrice; });
+    const ks = Object.keys(bk).map(Number).sort((x, y) => x - y); if (ks.length < 2) return null;
+    return { d, t0: ks[0], p: ks.map(k => bk[k]) };   // t0·p = 9시부터 5분 칸 번호·그 칸 마지막 가격
+  } catch (e) { console.error(code, 'minute FAIL', e.message); return null; }
 }
 
 async function one(code) {
@@ -36,6 +49,7 @@ async function one(code) {
       frgn: num(t.foreignerPureBuyQuant), inst: num(t.organPureBuyQuant), indiv: num(t.individualPureBuyQuant),
     })),
     rs: (d.researches || []).slice(0, 2).map(r => ({ by: r.bnm, t: r.tit, d: r.wdt })),
+    day: await dayOf(code, b.localTradedAt),
   };
 }
 

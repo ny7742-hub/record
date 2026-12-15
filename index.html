@@ -1599,7 +1599,7 @@ function _meTabs(){
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",_meTabs);else _meTabs();
 </script>
 <div id="page-fx" style="display:none"><div style="padding:8px 12px 0;text-align:right;font-size:13px"><a href="fx.html" target="_blank" rel="noopener">↗ 새 창으로 열기</a></div><iframe id="fxFrame" title="엔화 저점매수·고점환전" style="display:block;width:100%;height:calc(100vh - 150px);min-height:600px;border:0;background:#fff" scrolling="no"></iframe></div>
-<div id="page-kstock" class="jv-paper" style="display:none"><!-- 📈 주식(2026-12-15) — 내용은 맨 끝 kstockJs가 그린다 · jv-paper = 5색 팔레트가 건너뜀(오름 빨강·내림 파랑) --><div class="card" style="max-width:1180px;margin:14px auto"><div style="display:flex;align-items:center;gap:8px;margin-bottom:10px"><b style="font-size:16px">📈 한국 주식 관심종목</b><span class="ks-s" style="font-size:11.5px">개인용 — 본인 계정에서만 보이는 탭</span></div><div id="ksBody"></div></div></div>
+<div id="page-kstock" class="jv-paper" style="display:none"><!-- 📈 주식(2026-12-15) — 내용은 맨 끝 kstockJs가 그린다 · jv-paper = 5색 팔레트가 건너뜀(오름 빨강·내림 파랑) · 양옆 여백까지 전체 폭(2026-12-15) --><div class="card" style="max-width:none;margin:14px 0"><div style="display:flex;align-items:center;gap:8px;margin-bottom:10px"><b style="font-size:16px">📈 한국 주식 관심종목</b><span class="ks-s" style="font-size:11.5px">개인용 — 본인 계정에서만 보이는 탭</span></div><div id="ksBody"></div></div></div>
 <div id="page-hnspay" style="display:none"><div class="main" style="max-width:none;padding:16px 20px">
   <style>/* 크게(2026-12-14 영업2팀 "홈앤대금 더 크게") */
     #page-hnspay .card{padding:20px 24px!important}
@@ -47283,6 +47283,16 @@ function spark(h){
   var pts=h.map(function(v,i){return (i/(h.length-1)*w).toFixed(1)+","+(ht-2-(v-mn)/r*(ht-4)).toFixed(1);}).join(" ");
   return '<svg width="'+w+'" height="'+ht+'" viewBox="0 0 '+w+' '+ht+'" style="display:block"><polyline fill="none" stroke="'+col(h[h.length-1]-h[0])+'" stroke-width="1.5" points="'+pts+'"/></svg>';
 }
+/* 오늘 그래프(2026-12-15 "금일 차트도") — info.json day {d,t0,p[5분마다]} · 가로는 9:00~15:30 고정(장중이면 오른쪽이 빈다) · 점선 = 어제 종가, 색은 어제 종가보다 위(빨강)·아래(파랑) */
+function daySpark(v){
+  var D=v&&v.day;if(!D||!D.p||D.p.length<2)return '<span class="ks-s">-</span>';
+  var base=v.close!=null&&v.chg!=null?v.close-v.chg:D.p[0],w=110,ht=28,N=78;
+  D={d:D.d,t0:D.t0||0,p:D.p.slice()};if(v.state&&v.state!=="OPEN"&&v.close!=null&&D.t0+D.p.length-1<78){while(D.t0+D.p.length-1<77)D.p.push(D.p[D.p.length-1]);D.p.push(v.close);}   /* 장 마감 뒤엔 15:30 종가로 끝을 맞춘다(분봉은 15:20 동시호가 앞에서 멈춘다) */
+  var mn=Math.min.apply(null,D.p.concat([base])),mx=Math.max.apply(null,D.p.concat([base])),r=mx-mn||1,y=function(x){return (ht-2-(x-mn)/r*(ht-4)).toFixed(1);};
+  var pts=D.p.map(function(x,i){return (Math.min(N,(D.t0||0)+i)/N*w).toFixed(1)+","+y(x);}).join(" ");
+  var last=D.p[D.p.length-1],dd=D.d||"";
+  return '<svg width="'+w+'" height="'+ht+'" viewBox="0 0 '+w+' '+ht+'" style="display:block"><title>'+dd.slice(4,6)+'/'+dd.slice(6)+' 9:00~15:30 · 5분마다 · 점선 = 어제 종가</title><line x1="0" x2="'+w+'" y1="'+y(base)+'" y2="'+y(base)+'" stroke="#141413" stroke-opacity=".35" stroke-dasharray="2,2" stroke-width="1"/><polyline fill="none" stroke="'+col(last-base)+'" stroke-width="1.5" points="'+pts+'"/></svg>';
+}
 /* ── 차트 신호(2026-12-15 "신호 칸 추가") — 매매 점검기 trader.html의 SIG·sma·rsi와 같은 계산(그쪽을 고치면 같이 고칠 것).
    '지금' = 최근 3거래일 안에 나온 신호 · 과거 결과 = 51번째 봉부터 같은 신호가 난 날의 10거래일 뒤 종가 변화(trader.html 기본 H=10). up = 오름 쪽 신호 */
 var SIG_H=10;
@@ -47463,13 +47473,14 @@ function render(){
   var st=(loading?'⏳ 읽는 중… · ':'')+'GitHub 자동 수집(평일 장중 30분마다 · 장 마감 뒤 한 번) · 마지막 수집 '+(upd?ago(upd):'없음');
   var codes=codeList();
   var wait=codes.filter(function(c){return !item(c);}).map(function(c){
-    return '<tr>'+delTd(c)+'<td><b>'+esc(nameOf(c))+'</b><div class="ks-s">'+esc(c)+'</div></td><td colspan="10" class="ks-s" style="white-space:normal">⏳ 자료 읽는 중(또는 상장 폐지·거래 정지 종목)</td></tr>';}).join("");
+    return '<tr>'+delTd(c)+'<td><b>'+esc(nameOf(c))+'</b><div class="ks-s">'+esc(c)+'</div></td><td colspan="11" class="ks-s" style="white-space:normal">⏳ 자료 읽는 중(또는 상장 폐지·거래 정지 종목)</td></tr>';}).join("");
   var rows=codes.filter(function(c){return item(c);}).map(function(c){var v=item(c),t0=(v.trend||[])[0]||{};
     return '<tr class="ks-row" onclick="ksToggle(\''+c+'\')" title="눌러서 자세히">'+
       delTd(c)+'<td><b>'+esc(v.name)+'</b><div class="ks-s">'+esc(c)+(v.mkt?' · '+esc(v.mkt):'')+(v.state==="OPEN"?' · 장중':'')+(v.stale?' · 지난 값':'')+'</div></td>'+
       '<td style="text-align:center">'+vCell(vOf(c))+'</td>'+
       '<td style="text-align:right;font-weight:700">'+n0(v.close)+'</td>'+
       '<td style="text-align:right;color:'+col(v.pct)+'">'+(v.chg!=null?(v.chg>0?'▲ ':v.chg<0?'▼ ':'')+n0(Math.abs(v.chg)):'')+'<div class="ks-s" style="color:'+col(v.pct)+'">'+(v.pct!=null?(v.pct>0?'+':'')+v.pct+'%':'-')+'</div></td>'+
+      '<td>'+daySpark(v)+'</td>'+
       '<td>'+(bars[c]&&bars[c].length?spark(bars[c].slice(-60).map(function(b){return b.c;})):spark(sp36(c)))+'</td>'+
       
       '<td style="text-align:right">'+n0(v.vol)+'</td>'+
@@ -47478,7 +47489,7 @@ function render(){
       '<td style="text-align:right">'+(v.frgnRate!=null?v.frgnRate+'%':'-')+'</td>'+
       '<td style="text-align:right;color:'+col(t0.frgn)+'">'+sgn(t0.frgn)+'</td>'+
       '<td style="text-align:right;color:'+col(t0.inst)+'">'+sgn(t0.inst)+'</td></tr>'+
-      '<tr id="ksD_'+c+'" style="display:none"><td colspan="12">'+(v.all?'<div style="padding:8px 4px;font-size:12px">화면에서 넣은 종목은 현재가·등락·거래량·시총과 매수/매도/대기(하루 한 번 장 마감 뒤 판정)까지 나옵니다. PER·외국인 매매·차트 상태 표는 기본 관심종목(trader/watch.json)에만 있습니다. <a href="https://m.stock.naver.com/domestic/stock/'+esc(c)+'/total" target="_blank" rel="noopener">네이버 증권에서 보기 ↗</a></div>':v.lite?'<div style="padding:8px 4px;font-size:12px">'+sigDetail(sigs[c])+'<div>지표(PER·외국인 매매 등)는 다음 수집부터 나옵니다.</div></div>':detail(c,v))+'</td></tr>';}).join("")+wait;
+      '<tr id="ksD_'+c+'" style="display:none"><td colspan="13">'+(v.all?'<div style="padding:8px 4px;font-size:12px">화면에서 넣은 종목은 현재가·등락·거래량·시총과 매수/매도/대기(하루 한 번 장 마감 뒤 판정)까지 나옵니다. PER·외국인 매매·차트 상태 표는 기본 관심종목(trader/watch.json)에만 있습니다. <a href="https://m.stock.naver.com/domestic/stock/'+esc(c)+'/total" target="_blank" rel="noopener">네이버 증권에서 보기 ↗</a></div>':v.lite?'<div style="padding:8px 4px;font-size:12px">'+sigDetail(sigs[c])+'<div>지표(PER·외국인 매매 등)는 다음 수집부터 나옵니다.</div></div>':detail(c,v))+'</td></tr>';}).join("")+wait;
   var miss=(info&&info.miss&&info.miss.length)?'<div style="color:#b85f3e;font-size:12px;margin-top:6px">지난 수집에서 못 받은 종목: '+info.miss.map(esc).join(", ")+'</div>':'';
   var er=err?'<div style="color:#b85f3e;font-size:12px;margin-top:6px">❌ '+esc(err)+'</div>':'';
   var ae=document.activeElement,focusQ=ae&&ae.id==="ksQ",selS=focusQ?ae.selectionStart:0;
@@ -47488,7 +47499,7 @@ function render(){
       '</div>'+
     '<div id="ksHits"></div>'+
     (msg?'<div style="font-size:12.5px;margin:0 0 8px;color:'+(/^❌/.test(msg)?'#b85f3e':'#141413')+'">'+esc(msg)+'</div>':'')+
-    (rows?'<div style="overflow-x:auto"><table class="xl-off ks-tbl"><tr><th style="width:1%"></th><th>종목</th><th>신호</th><th>현재가</th><th>전일 대비</th><th>60일</th><th>거래량</th><th>시총</th><th>PER / PBR</th><th>외인 소진율</th><th>외국인 순매수</th><th>기관 순매수</th></tr>'+rows+'</table></div>'
+    (rows?'<div style="overflow-x:auto"><table class="xl-off ks-tbl"><tr><th style="width:1%"></th><th>종목</th><th>신호</th><th>현재가</th><th>전일 대비</th><th>오늘</th><th>60일</th><th>거래량</th><th>시총</th><th>PER / PBR</th><th>외인 소진율</th><th>외국인 순매수</th><th>기관 순매수</th></tr>'+rows+'</table></div>'
       :'<div style="padding:14px 4px;color:rgba(20,20,19,.86)">'+(loading?'시세를 읽는 중입니다…':'아직 받아 온 시세가 없습니다.')+'</div>')+
     miss+er;   /* 수집 안내 줄·아래 안내 문구·GitHub 직접 고치기는 2026-12-15 "캡쳐 내용 삭제"로 뺌 */
   ksFind();   /* 다시 그려도 검색 결과·입력 자리 유지 */
