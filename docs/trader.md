@@ -13,6 +13,6 @@
   평일 KST 09:07~15:37 30분마다 + 15:52에 `trader/fetch.mjs`를 돌려 네이버 증권 일봉 400개(`fchart.stock.naver.com`, 안 되면 야후 `.KS`/`.KQ`)를 받는다.
 - 결과는 **`quotes-data` 브랜치**에 커밋 하나로 덮어쓴다(`trader/index.json`, `trader/<코드>.json`) — main 기록·Pages 배포를 어지럽히지 않게. 페이지는 `raw.githubusercontent.com`(CORS 허용, 5분 캐시)에서 읽고 열려 있으면 5분마다 다시 읽는다.
 - 관심 종목은 `trader/watch.json`의 `codes`(6자리). main에서 고치면 push 트리거로 바로 한 번 수집.
-- 같은 실행에서 `trader/info.mjs`가 지표(`info.json` — PER·PBR·시총·외국인/기관 순매수·리포트)도 받는다(2026-12-15, 자비스 📈 주식 창용, `docs/kstock.md`). 이 페이지는 안 읽는다. 실패해도 시세 수집에는 영향 없음(`continue-on-error`).
+- 같은 실행에서 `trader/info.mjs`가 지표(`info.json` — PER·PBR·시총·외국인/기관 순매수·리포트)도 받는다(2026-12-15, 자비스 📈 주식 창용, `docs/kstock.md`). 이 페이지는 안 읽는다. 자비스 📈 주식 탭의 **신호 칸이 이 페이지의 `SIG`·`sma`·`rsi` 계산을 그대로 옮겨 쓴다** — 여기 신호를 고치면 index.html `kstockJs`의 `sigCalc`도 같이 고칠 것. 실패해도 시세 수집에는 영향 없음(`continue-on-error`).
 - schedule 실행은 기본 브랜치(main)의 워크플로만 돈다. GitHub 예약 실행은 몇 분~수십 분 늦을 수 있다.
 - 관심 종목에 없는 종목은 페이지의 「CSV 직접 넣기」(날짜·시가·고가·저가·종가 제목 자동 인식).

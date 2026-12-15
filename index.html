@@ -47231,7 +47231,7 @@ html body{font-family:EmoHide,'Pretendard Variable','Pretendard','Apple SD Gothi
 (function(){
 var RAW="https://raw.githubusercontent.com/ny7742-hub/record/quotes-data/trader/",
     EDIT="https://github.com/ny7742-hub/record/edit/main/trader/watch.json",
-    info=null,index=null,bars={},loadedAt=0,loading=false,err="";
+    info=null,index=null,bars={},sigs={},loadedAt=0,loading=false,err="";
 function shown(){var pg=document.getElementById("page-kstock");return !!pg&&pg.style.display!=="none";}
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
 function n0(v){return v==null||isNaN(v)?"-":Number(v).toLocaleString("ko-KR");}
@@ -47244,6 +47244,43 @@ function spark(h){
   var pts=h.map(function(v,i){return (i/(h.length-1)*w).toFixed(1)+","+(ht-2-(v-mn)/r*(ht-4)).toFixed(1);}).join(" ");
   return '<svg width="'+w+'" height="'+ht+'" viewBox="0 0 '+w+' '+ht+'" style="display:block"><polyline fill="none" stroke="'+col(h[h.length-1]-h[0])+'" stroke-width="1.5" points="'+pts+'"/></svg>';
 }
+/* ── 차트 신호(2026-12-15 "신호 칸 추가") — 매매 점검기 trader.html의 SIG·sma·rsi와 같은 계산(그쪽을 고치면 같이 고칠 것).
+   '지금' = 최근 3거래일 안에 나온 신호 · 과거 결과 = 51번째 봉부터 같은 신호가 난 날의 10거래일 뒤 종가 변화(trader.html 기본 H=10). up = 오름 쪽 신호 */
+var SIG_H=10;
+function sma(a,n){var o=a.map(function(){return NaN;}),t=0;a.forEach(function(v,i){t+=v;if(i>=n)t-=a[i-n];if(i>=n-1)o[i]=t/n;});return o;}
+function rsiF(c,n){n=n||14;var r=c.map(function(){return NaN;}),g=0,l=0;for(var i=1;i<c.length;i++){var d=c[i]-c[i-1],u=Math.max(d,0),w=Math.max(-d,0);if(i<=n){g+=u;l+=w;if(i===n){g/=n;l/=n;r[i]=l?100-100/(1+g/l):100;}}else{g=(g*(n-1)+u)/n;l=(l*(n-1)+w)/n;r[i]=l?100-100/(1+g/l):100;}}return r;}
+var SIG=[
+  {n:'골든크로스',up:1,t:'5일선이 20일선을 위로 뚫었어요',f:function(B,I,i){return I.s5[i]>I.s20[i]&&I.s5[i-1]<=I.s20[i-1];}},
+  {n:'20봉 신고가 돌파',up:1,t:'최근 20봉 최고가 위에서 마감했어요',f:function(B,I,i){if(i<21)return false;var m=-Infinity;for(var k=i-20;k<i;k++)m=Math.max(m,B[k].h);return B[i].c>m;}},
+  {n:'추세 속 눌림',up:1,t:'50일선 위에서 20일선까지 내려왔다가 다시 올라섰어요',f:function(B,I,i){return B[i].c>I.s50[i]&&B[i].l<=I.s20[i]*1.01&&B[i].c>I.s20[i];}},
+  {n:'과매도',up:0,t:'RSI 30 아래 — 반등도, 더 빠지기도 해요',f:function(B,I,i){return I.r[i]<30;}},
+  {n:'과매수',up:0,t:'RSI 70 위 — 새로 사기엔 비싼 자리일 수 있어요',f:function(B,I,i){return I.r[i]>70;}},
+  {n:'데드크로스',up:-1,t:'5일선이 20일선을 아래로 뚫었어요',f:function(B,I,i){return I.s5[i]<I.s20[i]&&I.s5[i-1]>=I.s20[i-1];}}
+];
+function sigCalc(B){
+  var n=B.length;if(n<60)return null;
+  var c=B.map(function(x){return x.c;}),I={s5:sma(c,5),s20:sma(c,20),s50:sma(c,50),r:rsiF(c)};
+  var list=SIG.map(function(g){var cnt=0,sum=0,win=0,now=false;
+    for(var i=50;i<n;i++){if(!g.f(B,I,i))continue;if(i>=n-3)now=true;if(i+SIG_H<n){var r=B[i+SIG_H].c/B[i].c-1;cnt++;sum+=r;if(r>0)win++;}}
+    return {n:g.n,t:g.t,up:g.up,now:now,cnt:cnt,avg:cnt?sum/cnt:null,win:cnt?win/cnt:null};});
+  var L=n-1;
+  return {list:list,rsi:I.r[L],above20:c[L]>I.s20[L],above50:c[L]>I.s50[L],from:B[0].d,to:B[L].d,n:n};
+}
+function sigCell(S){
+  if(!S)return '<span class="ks-s">자료 부족</span>';
+  var on=S.list.filter(function(g){return g.now;});
+  var chips=on.map(function(g){var c=g.up>0?'#c0392b':g.up<0?'#1d4ed8':'#8a5a00';return '<span class="ks-sig" style="color:'+c+';border-color:'+c+'">'+esc(g.n)+'</span>';}).join(" ");
+  var base='<div class="ks-s">RSI '+(isNaN(S.rsi)?'-':Math.round(S.rsi))+' · 20일선 '+(S.above20?'위':'아래')+' · 50일선 '+(S.above50?'위':'아래')+'</div>';
+  return (chips||'<span class="ks-s">새 신호 없음</span>')+base;
+}
+function sigDetail(S){
+  if(!S)return '';
+  var pc=function(v){return v==null?'-':(v>0?'+':'')+(v*100).toFixed(1)+'%';};
+  var rows=S.list.map(function(g){return '<tr><td style="text-align:left"><b>'+esc(g.n)+'</b> <span style="color:rgba(20,20,19,.7)">'+esc(g.t)+'</span></td><td>'+(g.now?'<b style="color:#c0392b">● 지금</b>':'–')+'</td><td style="text-align:right">'+g.cnt+'</td><td style="text-align:right;color:'+col(g.avg)+'">'+pc(g.avg)+'</td><td style="text-align:right">'+(g.win==null?'-':Math.round(g.win*100)+'%')+'</td></tr>';}).join("");
+  return '<div style="flex-basis:100%"><b>차트 신호</b> <span class="ks-s">('+esc(S.from)+' ~ '+esc(S.to)+' 일봉 '+S.n+'개 · 과거에 같은 신호가 난 날의 '+SIG_H+'거래일 뒤 결과 · 지난 결과가 앞날을 보장하지 않아요)</span>'+
+    '<table class="xl-off ks-sub"><tr><th>신호</th><th>지금</th><th>과거 횟수</th><th>'+SIG_H+'일 뒤 평균</th><th>오른 비율</th></tr>'+rows+'</table>'+
+    '<div class="ks-s" style="margin-top:4px">손절·목표가 계획과 모의 주문은 <a href="trader.html" target="_blank" rel="noopener">매매 점검기 ↗</a>에서</div></div>';
+}
 function get(name){return fetch(RAW+name+"?t="+Math.floor(Date.now()/60000),{cache:"no-store"}).then(function(r){if(!r.ok)throw new Error(r.status+" "+name);return r.json();});}
 function load(force){
   if(loading||(!force&&Date.now()-loadedAt<5*60*1000))return;
@@ -47252,7 +47289,7 @@ function load(force){
     info=a[0];index=a[1];
     if(!info&&!index)throw new Error("시세 자료를 읽지 못했습니다");
     var codes=codeList();
-    return Promise.all(codes.map(function(c){return get(c+".json").then(function(j){bars[c]=(j.bars||[]).slice(-60).map(function(b){return b[4];});}).catch(function(){});}));
+    return Promise.all(codes.map(function(c){return get(c+".json").then(function(j){bars[c]=(j.bars||[]).map(function(b){return {d:b[0],h:+b[2],l:+b[3],c:+b[4]};}).filter(function(b){return b.c>0;});sigs[c]=sigCalc(bars[c]);}).catch(function(){});}));
   }).then(function(){loadedAt=Date.now();}).catch(function(e){err=e.message||String(e);}).then(function(){loading=false;render();});
 }
 function codeList(){
@@ -47272,7 +47309,7 @@ function detail(code,v){
   var t=(v.trend||[]).map(function(x){return '<tr><td>'+esc(String(x.d||"").replace(/^(\d{4})(\d\d)(\d\d)$/,"$2/$3"))+'</td><td style="text-align:right">'+n0(x.close)+'</td><td style="text-align:right;color:'+col(x.frgn)+'">'+sgn(x.frgn)+'</td><td style="text-align:right;color:'+col(x.inst)+'">'+sgn(x.inst)+'</td><td style="text-align:right;color:'+col(x.indiv)+'">'+sgn(x.indiv)+'</td></tr>';}).join("");
   var rs=(v.rs||[]).map(function(r){return '<div>· '+esc(r.by)+' — '+esc(r.t)+' <span style="color:rgba(20,20,19,.7)">('+esc(String(r.d||"").replace(/^(\d{4})(\d\d)(\d\d)$/,"$1.$2.$3"))+')</span></div>';}).join("")||'<div style="color:rgba(20,20,19,.7)">최근 리포트 없음</div>';
   var pos=(v.w52h&&v.w52l&&v.close!=null&&v.w52h>v.w52l)?Math.round((v.close-v.w52l)/(v.w52h-v.w52l)*100):null;
-  return '<div style="display:flex;gap:18px;flex-wrap:wrap;padding:8px 4px;font-size:12px">'+
+  return '<div style="display:flex;gap:18px;flex-wrap:wrap;padding:8px 4px;font-size:12px">'+sigDetail(sigs[code])+
     (t?'<div><b>최근 5거래일 투자자별 순매수(주)</b><table class="xl-off ks-sub"><tr><th>날짜</th><th>종가</th><th>외국인</th><th>기관</th><th>개인</th></tr>'+t+'</table></div>':'')+
     '<div style="min-width:220px"><b>52주</b><div>최저 '+n0(v.w52l)+' · 최고 '+n0(v.w52h)+(pos!=null?' · 지금은 아래에서 <b>'+pos+'%</b> 자리':'')+'</div>'+
     '<div style="margin-top:4px">배당수익률 '+(v.divYield!=null?v.divYield+'%':'-')+' · 추정 PER '+(v.cnsPer!=null?v.cnsPer:'-')+'</div>'+
@@ -47290,14 +47327,15 @@ function render(){
       '<td><b>'+esc(v.name)+'</b><div class="ks-s">'+esc(c)+(v.mkt?' · '+esc(v.mkt):'')+(v.state==="OPEN"?' · 장중':'')+(v.stale?' · 지난 값':'')+'</div></td>'+
       '<td style="text-align:right;font-weight:700">'+n0(v.close)+'</td>'+
       '<td style="text-align:right;color:'+col(v.pct)+'">'+(v.chg!=null?(v.chg>0?'▲ ':v.chg<0?'▼ ':'')+n0(Math.abs(v.chg)):'')+'<div class="ks-s" style="color:'+col(v.pct)+'">'+(v.pct!=null?(v.pct>0?'+':'')+v.pct+'%':'-')+'</div></td>'+
-      '<td>'+spark(bars[c])+'</td>'+
+      '<td>'+spark((bars[c]||[]).slice(-60).map(function(b){return b.c;}))+'</td>'+
+      '<td>'+sigCell(sigs[c])+'</td>'+
       '<td style="text-align:right">'+n0(v.vol)+'</td>'+
       '<td style="text-align:right">'+esc(v.mcap||"-")+'</td>'+
       '<td style="text-align:right">'+(v.per!=null?v.per:'-')+' / '+(v.pbr!=null?v.pbr:'-')+'</td>'+
       '<td style="text-align:right">'+(v.frgnRate!=null?v.frgnRate+'%':'-')+'</td>'+
       '<td style="text-align:right;color:'+col(t0.frgn)+'">'+sgn(t0.frgn)+'</td>'+
       '<td style="text-align:right;color:'+col(t0.inst)+'">'+sgn(t0.inst)+'</td></tr>'+
-      '<tr id="ksD_'+c+'" style="display:none"><td colspan="10">'+(v.lite?'<div style="padding:8px 4px;font-size:12px">지표(PER·외국인 매매 등)는 다음 수집부터 나옵니다.</div>':detail(c,v))+'</td></tr>';}).join("");
+      '<tr id="ksD_'+c+'" style="display:none"><td colspan="11">'+(v.lite?'<div style="padding:8px 4px;font-size:12px">'+sigDetail(sigs[c])+'<div>지표(PER·외국인 매매 등)는 다음 수집부터 나옵니다.</div></div>':detail(c,v))+'</td></tr>';}).join("");
   var miss=(info&&info.miss&&info.miss.length)?'<div style="color:#b85f3e;font-size:12px;margin-top:6px">지난 수집에서 못 받은 종목: '+info.miss.map(esc).join(", ")+'</div>':'';
   var er=err?'<div style="color:#b85f3e;font-size:12px;margin-top:6px">❌ '+esc(err)+'</div>':'';
   box.innerHTML='<div class="ks-s" style="margin-bottom:8px">'+st+'</div>'+
@@ -47306,10 +47344,10 @@ function render(){
       '<button class="bs" onclick="ksRefresh()">다시 읽기</button>'+
       '<span class="ks-s">GitHub의 trader/watch.json에서 6자리 코드를 넣고 빼면, 몇 분 뒤 수집됩니다(매매 점검기와 같이 씀)</span></div>'+
     '<div style="margin-bottom:10px">'+chips+'</div>'+
-    (rows?'<div style="overflow-x:auto"><table class="xl-off ks-tbl"><tr><th>종목</th><th>현재가</th><th>전일 대비</th><th>60일</th><th>거래량</th><th>시총</th><th>PER / PBR</th><th>외인 소진율</th><th>외국인 순매수</th><th>기관 순매수</th></tr>'+rows+'</table></div>'
+    (rows?'<div style="overflow-x:auto"><table class="xl-off ks-tbl"><tr><th>종목</th><th>현재가</th><th>전일 대비</th><th>60일</th><th>신호</th><th>거래량</th><th>시총</th><th>PER / PBR</th><th>외인 소진율</th><th>외국인 순매수</th><th>기관 순매수</th></tr>'+rows+'</table></div>'
       :'<div style="padding:14px 4px;color:rgba(20,20,19,.86)">'+(loading?'시세를 읽는 중입니다…':'아직 받아 온 시세가 없습니다.')+'</div>')+
     miss+er+
-    '<div class="ks-s" style="margin-top:12px">네이버 증권 공개 데이터 · 현재가는 수집 시각 기준(실시간 아님) · 순매수는 최근 거래일 기준(주) · 참고용이며 투자 판단과 책임은 본인에게 있습니다.</div>';
+    '<div class="ks-s" style="margin-top:12px">네이버 증권 공개 데이터 · 현재가는 수집 시각 기준(실시간 아님) · 순매수는 최근 거래일 기준(주) · 신호는 지금 차트 상태일 뿐 사고팔 때를 알려 주지 않습니다 · 참고용이며 투자 판단과 책임은 본인에게 있습니다.</div>';
 }
 (function(){
   var css=document.createElement("style");
@@ -47318,6 +47356,7 @@ function render(){
     '#page-kstock .ks-tbl{border-collapse:collapse;width:100%;font-size:13px;background:#fff}'+
     '#page-kstock .ks-tbl th{font-size:11.5px;text-align:center;padding:7px 8px;border-bottom:2px solid rgba(20,20,19,.14);white-space:nowrap;background:#f5f0e8}'+
     '#page-kstock .ks-tbl td{padding:7px 8px;border-bottom:1px solid rgba(20,20,19,.08);vertical-align:middle;white-space:nowrap}'+
+    '#page-kstock .ks-sig{display:inline-block;border:1px solid;border-radius:10px;padding:1px 7px;font-size:11.5px;font-weight:700;margin:0 3px 2px 0;background:#fff}'+
     '#page-kstock .ks-row{cursor:pointer}#page-kstock .ks-row:hover{background:#f5f0e8}'+
     '#page-kstock .ks-sub{border-collapse:collapse;margin-top:4px}#page-kstock .ks-sub td,#page-kstock .ks-sub th{padding:3px 8px;border-bottom:1px solid rgba(20,20,19,.08);font-size:11.5px}'+
     '@media(max-width:700px){#page-kstock .card{margin:8px 0!important;padding:12px}}';
