@@ -4218,11 +4218,13 @@ function _authRenderAdmin(){
   h+='<table style="width:100%;border-collapse:collapse">';
   mk.forEach(function(uid){
     var m=M[uid],isA=!!A[uid],me=_authUser&&uid===_authUser.uid;
-    h+='<tr><td style="'+TD+'font-weight:700">'+_authEsc(m.name)+(isA?' <span style="font-size:11px;color:#b45309">👑 관리자</span>':'')+(me?' <span style="font-size:11px;color:#5b6675">(나)</span>':'')+(L[uid]?' <span style="font-size:11px;color:#b85f3e">💸 홈앤 대금만</span>':'')+'</td>'
+    h+='<tr><td style="'+TD+'font-weight:700">'+_authEsc(m.name)+(isA?' <span style="font-size:11px;color:#b45309">👑 관리자</span>':'')+(me?' <span style="font-size:11px;color:#5b6675">(나)</span>':'')+(L[uid]==="fxk"?' <span style="font-size:11px;color:#b85f3e">💴 엔화·📈 주식만</span>':L[uid]?' <span style="font-size:11px;color:#b85f3e">💸 홈앤 대금만</span>':'')+'</td>'
       +'<td style="'+TD+'color:#5b6675">'+_authEsc(m.email)+'</td>'
       +'<td style="'+TD+'color:#5b6675;white-space:nowrap">'+_authWhen(m.at)+'</td>'
       +'<td style="'+TD+'text-align:right;white-space:nowrap">'
-      +(me?'':'<button onclick="authToggleLimited(\''+uid+'\')" style="'+BTN+'background:#fff;border:1px solid #b85f3e;color:#b85f3e" title="켜면 이 사람은 💸 홈앤 대금 탭·자료만 보고, 다른 팀 자료는 Firebase 규칙이 막습니다">'+(L[uid]?'전체 허용':'홈앤 대금만')+'</button>'
+      +(me?'':(L[uid]?'<button onclick="authToggleLimited(\''+uid+'\')" style="'+BTN+'background:#fff;border:1px solid #b85f3e;color:#b85f3e">전체 허용</button>':
+          '<button onclick="authToggleLimited(\''+uid+'\')" style="'+BTN+'background:#fff;border:1px solid #b85f3e;color:#b85f3e" title="켜면 이 사람은 💸 홈앤 대금 탭·자료만 보고, 다른 팀 자료는 Firebase 규칙이 막습니다">홈앤 대금만</button>'+
+          '<button onclick="authToggleLimited(\''+uid+'\',\'fxk\')" style="'+BTN+'background:#fff;border:1px solid #b85f3e;color:#b85f3e" title="켜면 이 사람은 💴 엔화·📈 주식 탭만 보고, 팀 자료는 Firebase 규칙이 막습니다">엔화·주식만</button>')
         +'<button onclick="authToggleAdmin(\''+uid+'\')" style="'+BTN+'background:#fff;border:1px solid #fcd34d;color:#b45309">'+(isA?'관리자 해제':'관리자 지정')+'</button>'
         +'<button onclick="authRemove(\''+uid+'\')" style="'+BTN+'background:#fee2e2;border:1px solid #fca5a5;color:#dc2626">삭제</button>')
       +'</td></tr>';
@@ -4251,11 +4253,11 @@ function authRemove(uid){
   up["access/members/"+uid]=null;
   fbDB.ref().update(up).catch(_authFail);
 }
-function authToggleLimited(uid){   /* 2026-12-14 — access/limited/{uid} = "hnspay" */
+function authToggleLimited(uid,kind){   /* 2026-12-14 — access/limited/{uid} = "hnspay" · 2026-12-15 "fxk" = 💴 엔화·📈 주식만 */
   var m=_authAdm.members[uid];if(!m)return;
-  var on=!!(_authAdm.limited||{})[uid];
-  if(!confirm(m.name+" 님을 "+(on?"다시 모든 탭·자료를 쓰게":"💸 홈앤 대금만 보게(다른 팀 자료는 읽기·쓰기 막힘)")+" 할까요?"))return;
-  fbDB.ref("access/limited/"+uid).set(on?null:"hnspay").catch(_authFail);
+  var on=!!(_authAdm.limited||{})[uid];kind=kind||"hnspay";
+  if(!confirm(m.name+" 님을 "+(on?"다시 모든 탭·자료를 쓰게":kind==="fxk"?"💴 엔화·📈 주식만 보게(팀 자료는 읽기·쓰기 막힘)":"💸 홈앤 대금만 보게(다른 팀 자료는 읽기·쓰기 막힘)")+" 할까요?"))return;
+  fbDB.ref("access/limited/"+uid).set(on?null:kind).catch(_authFail);
 }
 function authToggleAdmin(uid){
   var m=_authAdm.members[uid];if(!m)return;
@@ -4392,6 +4394,7 @@ function fbListen(){
       }catch(e){_fbDiagNote(fbKey,null,"처리 오류 "+(e&&e.message));}
     },function(err){_fbDiagNote(fbKey,null,err);});
   }
+  if(_authLimited==="fxk")return;   /* 💴 엔화·📈 주식만(2026-12-15) — 팀 자료는 받지 않는다(규칙도 거부). 주식 목록은 private/{uid} */
   /* 홈앤 대금만 보는 사람(2026-12-14) — 그 두 자료만 받는다(나머지는 Firebase 규칙이 거부) */
   if(typeof _hnsOnly==="function"&&_hnsOnly()&&_authLimited==="hnspay"){
     apply("ws/hnsPay","hnsPay",function(d){if(d&&typeof d==="object")hnsPay=d;},function(){try{hnsPayRender();}catch(e){}});
@@ -20374,8 +20377,8 @@ function hsMineDel(site,id){
 }
 var HNS_ONLY_USERS=["정초윤"];
 var FXK_ONLY_USERS=["김유빈"];   /* 💴 엔화·📈 주식 두 탭만 보는 사람(2026-12-15) — 이름은 회원 승인 때 적은 이름(_authMe.name, 띄어쓰기 무시) */
-function _fxkOnly(){try{var n=String((_authMe&&_authMe.name)||"").replace(/\s/g,"");return !!n&&FXK_ONLY_USERS.indexOf(n)>=0&&!_hnsOnly();}catch(e){return false;}}
-function _hnsOnly(){if(_authLimited==="hnspay")return true;try{var n=String((_authMe&&_authMe.name)||"").replace(/\s/g,"");return !!n&&HNS_ONLY_USERS.indexOf(n)>=0;}catch(e){return false;}}
+function _fxkOnly(){if(_authLimited==="fxk")return true;try{var n=String((_authMe&&_authMe.name)||"").replace(/\s/g,"");return !!n&&FXK_ONLY_USERS.indexOf(n)>=0&&!_hnsOnly();}catch(e){return false;}}
+function _hnsOnly(){if(_authLimited==="hnspay")return true;if(_authLimited==="fxk")return false;try{var n=String((_authMe&&_authMe.name)||"").replace(/\s/g,"");return !!n&&HNS_ONLY_USERS.indexOf(n)>=0;}catch(e){return false;}}
 function _hnsOnlyApply(){
   var on=_hnsOnly();document.body.classList.toggle("hns-only",on);
   if(on&&_authLimited==="hnspay"){   /* 예전에 이 브라우저에 받아 둔 팀 자료는 지운다 */
@@ -20383,6 +20386,9 @@ function _hnsOnlyApply(){
   }
   if(on){try{switchTab("hnspay");}catch(e){}}
   var fk=!on&&_fxkOnly();document.body.classList.toggle("fxk-only",fk);
+  if(fk&&_authLimited==="fxk"){   /* 데이터도 막힌 사람(access/limited = "fxk") — 예전에 받아 둔 팀 자료를 이 브라우저에서 지운다 */
+    try{Object.keys(FB_PATH).forEach(function(k){localStorage.removeItem(k);});}catch(e){}
+  }
   if(fk){var a=document.querySelector("#tab-fx.active,#tab-kstock.active");if(!a)try{switchTab("kstock");}catch(e){}}
 }
 function hnsPayRefresh(){
@@ -47332,15 +47338,17 @@ function load(force){
   }).then(function(){loadedAt=Date.now();}).catch(function(e){err=e.message||String(e);}).then(function(){loading=false;render();});
 }
 /* 넣고 빼기는 토큰 없이(2026-12-15 "삭제가 안됩니다" → "토큰 없이 종목 추가도") — Firebase ws/kstockAdd·ws/kstockHide(배열, + localStorage) */
-/* 주인이 아닌 사람(엔화·주식만 보는 사람 등)은 자기 목록 ws/kstockAdd_<uid>(2026-12-15) — 주인 목록을 건드리지 않게 */
+/* 주인이 아닌 사람(엔화·주식만 보는 사람 등)은 자기 목록 private/<uid>/kstockAdd(2026-12-15) — 주인 목록을 건드리지 않고, 팀 자료(ws)가 막힌 사람도 쓸 수 있게 */
 function lk(k){if(_meOk)return k;try{var u=firebase.auth().currentUser;return u?k+"_"+u.uid:k+"_guest";}catch(e){return k+"_guest";}}
+function fp(k){if(_meOk)return "ws/"+k;try{var u=firebase.auth().currentUser;return u?"private/"+u.uid+"/"+k:null;}catch(e){return null;}}
 function lget(k){if(lists[k])return lists[k];try{lists[k]=JSON.parse(localStorage.getItem(lk(k))||"[]");}catch(e){lists[k]=[];}return lists[k];}
-function lset(k,a){lists[k]=a;try{localStorage.setItem(lk(k),JSON.stringify(a));}catch(e){}try{fbDB.ref("ws/"+lk(k)).set(a.length?a:null);}catch(e){}}
+function lset(k,a){lists[k]=a;try{localStorage.setItem(lk(k),JSON.stringify(a));}catch(e){}try{var P=fp(k);if(P)fbDB.ref(P).set(a.length?a:null);}catch(e){}}
 function listen(){   /* 탭을 열 때 붙인다(로그인 뒤여야 읽힌다 — 막히면 다음에 다시) */
   if(typeof fbDB==="undefined"||!fbDB)return;
   ["kstockAdd","kstockHide"].forEach(function(k){if(listOn[k])return;
     if(_meOk===null)return;listOn[k]=lk(k);lists[k]=null;   /* 주인인지 알기 전엔 붙이지 않는다 */
-    try{fbDB.ref("ws/"+lk(k)).on("value",function(sn){var v=sn.val();lists[k]=Array.isArray(v)?v.map(String):[];try{localStorage.setItem(lk(k),JSON.stringify(lists[k]));}catch(e){}render();},function(){listOn[k]=0;});}catch(e){listOn[k]=0;}});
+    var P=fp(k);if(!P){listOn[k]=0;return;}
+    try{fbDB.ref(P).on("value",function(sn){var v=sn.val();lists[k]=Array.isArray(v)?v.map(String):[];try{localStorage.setItem(lk(k),JSON.stringify(lists[k]));}catch(e){}render();},function(){listOn[k]=0;});}catch(e){listOn[k]=0;}});
 }
 function codeList(){
   var h=lget("kstockHide"),a=codeList0().slice();
