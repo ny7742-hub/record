@@ -3475,9 +3475,12 @@ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",
       <div class="sec-title" style="margin:0;font-size:13px">📋 팝업 일정 관리</div>
       <button onclick="addPopupRow()" style="padding:5px 14px;background:#4f46e5;color:white;border:none;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer">+ 행 추가</button>
       <button onclick="popupDownload()" title="팝업 일정 표를 엑셀로 내려받습니다(화면 순서 그대로)" style="padding:5px 14px;background:#15803d;color:white;border:none;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer">⬇ 엑셀 다운로드</button>
+      <button id="popViewBtn" onclick="popViewToggle()" title="월별 간략 보기 ↔ 자세히(고치기) 보기" style="padding:5px 14px;background:#fff;color:#141413;border:1px solid #cbd5e1;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer">자세히 보기</button>
     </div>
   </div>
-  <div class="card" style="padding:0;overflow:hidden">
+  <!-- 월별 간략 보기(2026-12-15 영업2팀 "팝업 간략하게 월단위로 · 칸 폭 최대한 줄여") — _popBriefRender. 줄을 누르면 자세히 보기의 그 줄로 -->
+  <div id="popBrief" class="card" style="padding:8px 10px;display:none"></div>
+  <div id="popFullCard" class="card" style="padding:0;overflow:hidden">
     <div style="overflow-x:auto">
       <table id="popupTable" style="border-collapse:collapse;font-size:15px;table-layout:fixed;width:100%">
         <colgroup>
@@ -38609,6 +38612,77 @@ function renderPopupPage(){
   tbody.innerHTML=h;
   _applyPopColW();
   _popStoreDL();
+  _popBriefRender();
+}
+/* 월별 간략 보기(2026-12-15 영업2팀) — 고른 달에 걸친 팝업만 한 줄씩(구분·코드·매장·기간·일수·EDI), 칸은 최소 폭.
+   기본은 간략, 자세히 보기로 바꾸면 localStorage popView='full'로 기억 */
+var _popBriefYM=null;
+function popViewToggle(){
+  var full=localStorage.getItem("popView")==="full";
+  localStorage.setItem("popView",full?"brief":"full");
+  _popBriefRender();
+}
+function popBriefMove(d){
+  var y=_popBriefYM[0],m=_popBriefYM[1]+d;
+  if(d===0){var t=new Date();y=t.getFullYear();m=t.getMonth();}
+  while(m<0){m+=12;y--;}while(m>11){m-=12;y++;}
+  _popBriefYM=[y,m];_popBriefRender();
+}
+function popBriefOpen(i){
+  localStorage.setItem("popView","full");_popBriefRender();
+  var tr=document.getElementById("poprow-"+i);if(!tr)return;
+  tr.scrollIntoView({block:"center"});
+  tr.style.outline="2px solid #b85f3e";setTimeout(function(){tr.style.outline="";},2000);
+}
+function _popBriefRender(){
+  var box=document.getElementById("popBrief"),card=document.getElementById("popFullCard"),btn=document.getElementById("popViewBtn");
+  if(!box||!card)return;
+  var full=localStorage.getItem("popView")==="full";
+  box.style.display=full?"none":"";card.style.display=full?"":"none";
+  if(btn)btn.textContent=full?"월별 간략 보기":"자세히 보기";
+  if(full)return;
+  if(!_popBriefYM){var t=new Date();_popBriefYM=[t.getFullYear(),t.getMonth()];}
+  var y=_popBriefYM[0],m=_popBriefYM[1];
+  var ms=y+"-"+String(m+1).padStart(2,"0")+"-01",me=y+"-"+String(m+1).padStart(2,"0")+"-"+String(new Date(y,m+1,0).getDate()).padStart(2,"0");
+  var SHORT={"진행중":"진행","진행":"진행","진행예정":"예정","확정":"예정","협의중":"협의","협의":"협의","종료":"종료","완료":"종료"};
+  var ORD={"진행":0,"예정":1,"협의":2,"종료":3};
+  var md=function(d){var x=/^\d{4}-(\d{2})-(\d{2})$/.exec(d||"");return x?(+x[1])+"/"+(+x[2]):"?";};
+  var list=[],undated=[];
+  popupDB.forEach(function(r,i){
+    if(!r.start){if(r.status!=="종료"&&r.status!=="완료")undated.push({r:r,i:i});return;}
+    var e=r.end||r.start;
+    if(r.start<=me&&e>=ms)list.push({r:r,i:i});
+  });
+  list.sort(function(a,b){var oa=ORD[SHORT[a.r.status]]||0,ob=ORD[SHORT[b.r.status]]||0;if(oa!==ob)return oa-ob;return a.r.start<b.r.start?-1:a.r.start>b.r.start?1:0;});
+  var row=function(x){
+    var r=x.r,st=SHORT[r.status]||r.status||"",c=POPUP_STATUS_COLOR[r.status]||"#374151";
+    var days="",per="일정 미정";
+    if(r.start){var a=new Date(r.start),b=new Date(r.end||r.start);days=Math.round((b-a)/86400000)+1+"일";per=md(r.start)+"~"+(r.end?md(r.end):"");}
+    var edi="";var ed=r.start?_popEdiSum(r):null;
+    if(ed&&!ed.future&&ed.days)edi=ed.sum>=1e8?(ed.sum/1e8).toFixed(1)+"억":Math.round(ed.sum/1e4).toLocaleString()+"만";
+    return '<tr onclick="popBriefOpen('+x.i+')" style="cursor:pointer;border-top:1px solid #e5e7eb'+(st==="종료"?';opacity:.6':'')+'">'
+      +'<td style="padding:4px 3px;white-space:nowrap;font-weight:800;color:'+c+'">'+_esc(st)+'</td>'
+      +'<td style="padding:4px 3px;white-space:nowrap;font-weight:800;color:#b85f3e;font-size:11.5px">'+_esc(_popCodeOf(r)||"")+'</td>'
+      +'<td class="pb-st" style="padding:4px 3px;max-width:0;width:100%" title="'+_esc(r.store||"")+'">'+_esc(r.store||"(매장 없음)")+'</td>'
+      +'<td style="padding:4px 3px;white-space:nowrap;text-align:right">'+per+'</td>'
+      +'<td style="padding:4px 3px;white-space:nowrap;text-align:right;color:rgba(20,20,19,.62)">'+days+'</td>'
+      +'<td style="padding:4px 3px;white-space:nowrap;text-align:right;font-weight:700">'+edi+'</td></tr>';
+  };
+  var h='<div style="display:flex;align-items:center;gap:6px;margin:0 0 6px">'
+    +'<button onclick="popBriefMove(-1)" style="padding:2px 9px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;cursor:pointer">◀</button>'
+    +'<b style="font-size:15px">'+y+'년 '+(m+1)+'월</b>'
+    +'<button onclick="popBriefMove(1)" style="padding:2px 9px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;cursor:pointer">▶</button>'
+    +'<button onclick="popBriefMove(0)" style="padding:2px 8px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;cursor:pointer;font-size:12px">이번 달</button>'
+    +'<span style="margin-left:auto;font-size:12px;color:rgba(20,20,19,.62)">'+list.length+'건</span></div>';
+  h+='<style>#popBrief td{white-space:nowrap!important}#popBrief td.pb-st{overflow:hidden;text-overflow:ellipsis}</style><table class="xl-off" style="width:100%;border-collapse:collapse;font-size:13px;table-layout:auto"><tbody>';
+  if(!list.length)h+='<tr><td style="padding:14px;text-align:center;color:rgba(20,20,19,.62)">이 달 팝업이 없습니다</td></tr>';
+  list.forEach(function(x){h+=row(x);});
+  if(undated.length){
+    h+='<tr><td colspan="6" style="padding:8px 3px 2px;font-size:11.5px;font-weight:700;color:rgba(20,20,19,.62)">일정 미정</td></tr>';
+    undated.forEach(function(x){h+=row(x);});
+  }
+  h+='</tbody></table><div style="margin-top:6px;font-size:11px;color:rgba(20,20,19,.62)">줄을 누르면 자세히 보기의 그 팝업으로 갑니다</div>';
+  box.innerHTML=h;
 }
 
 function _esc(s){return String(s).replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;");}
