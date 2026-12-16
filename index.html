@@ -47296,12 +47296,14 @@ function spark(h){
 /* 오늘 그래프(2026-12-15 "금일 차트도") — info.json day {d,t0,p[5분마다]} · 가로는 9:00~15:30 고정(장중이면 오른쪽이 빈다) · 점선 = 어제 종가, 색은 어제 종가보다 위(빨강)·아래(파랑) */
 function daySpark(v){
   var D=v&&v.day;if(!D||!D.p||D.p.length<2)return '<span class="ks-s">-</span>';
+  /* 장 열기 전엔 info.mjs가 마지막 거래일 분봉을 준다(2026-12-16) — 그때 close·chg도 그날 값이라 어제 종가 계산이 맞다. 다른 날이면 그래프 아래 날짜 */
+  var td=String(v.tradedAt||"").slice(0,10).replace(/-/g,""),old=!!(td&&D.d&&D.d!==td)||(v.state==="PREOPEN");
   var base=v.close!=null&&v.chg!=null?v.close-v.chg:D.p[0],w=110,ht=28,N=78;
   D={d:D.d,t0:D.t0||0,p:D.p.slice()};if(v.state&&v.state!=="OPEN"&&v.close!=null&&D.t0+D.p.length-1<78){while(D.t0+D.p.length-1<77)D.p.push(D.p[D.p.length-1]);D.p.push(v.close);}   /* 장 마감 뒤엔 15:30 종가로 끝을 맞춘다(분봉은 15:20 동시호가 앞에서 멈춘다) */
   var mn=Math.min.apply(null,D.p.concat([base])),mx=Math.max.apply(null,D.p.concat([base])),r=mx-mn||1,y=function(x){return (ht-2-(x-mn)/r*(ht-4)).toFixed(1);};
   var pts=D.p.map(function(x,i){return (Math.min(N,(D.t0||0)+i)/N*w).toFixed(1)+","+y(x);}).join(" ");
   var last=D.p[D.p.length-1],dd=D.d||"";
-  return '<svg width="'+w+'" height="'+ht+'" viewBox="0 0 '+w+' '+ht+'" style="display:block"><title>'+dd.slice(4,6)+'/'+dd.slice(6)+' 9:00~15:30 · 5분마다 · 점선 = 어제 종가</title><line x1="0" x2="'+w+'" y1="'+y(base)+'" y2="'+y(base)+'" stroke="#141413" stroke-opacity=".35" stroke-dasharray="2,2" stroke-width="1"/><polyline fill="none" stroke="'+col(last-base)+'" stroke-width="1.5" points="'+pts+'"/></svg>';
+  return '<svg width="'+w+'" height="'+ht+'" viewBox="0 0 '+w+' '+ht+'" style="display:block"><title>'+dd.slice(4,6)+'/'+dd.slice(6)+' 9:00~15:30 · 5분마다 · 점선 = 어제 종가</title><line x1="0" x2="'+w+'" y1="'+y(base)+'" y2="'+y(base)+'" stroke="#141413" stroke-opacity=".35" stroke-dasharray="2,2" stroke-width="1"/><polyline fill="none" stroke="'+col(last-base)+'" stroke-width="1.5" points="'+pts+'"/></svg>'+(old?'<div class="ks-s" style="text-align:center">'+(+dd.slice(4,6))+'/'+(+dd.slice(6))+' (장 시작 전)</div>':'');
 }
 /* ── 차트 신호(2026-12-15 "신호 칸 추가") — 매매 점검기 trader.html의 SIG·sma·rsi와 같은 계산(그쪽을 고치면 같이 고칠 것).
    '지금' = 최근 3거래일 안에 나온 신호 · 과거 결과 = 51번째 봉부터 같은 신호가 난 날의 10거래일 뒤 종가 변화(trader.html 기본 H=10). up = 오름 쪽 신호 */

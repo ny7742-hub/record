@@ -23,13 +23,23 @@ async function json(url) {
 // 오늘(마지막 거래일) 분봉 → 5분마다 한 점(9:00~15:30, 시간외는 뺌 · 2026-12-15 "금일 차트도") — api.stock.naver.com 분봉, 실패하면 null(그래프만 빠짐)
 async function dayOf(code, tradedAt) {
   const m = String(tradedAt || '').match(/^(\d{4})-(\d{2})-(\d{2})/); if (!m) return null;
-  const d = m[1] + m[2] + m[3];
+  // 장 열기 전(9시 전)·쉬는 날엔 오늘 분봉이 없다 → 하루씩 앞으로 가며 마지막 거래일(최대 7일)을 찾는다(2026-12-16 "오늘 칸이 - 로")
+  const t0 = Date.UTC(+m[1], +m[2] - 1, +m[3]);
+  for (let k = 0; k < 7; k++) {
+    const dt = new Date(t0 - k * 864e5), d = dt.toISOString().slice(0, 10).replace(/-/g, '');
+    if (k && (dt.getUTCDay() === 0 || dt.getUTCDay() === 6)) continue;
+    const r = await dayOne(code, d); if (r) return r;
+    if (r === undefined) return null;   // 요청 자체가 실패하면 그만
+  }
+  return null;
+}
+async function dayOne(code, d) {
   try {
     const a = await json(`https://api.stock.naver.com/chart/domestic/item/${code}/minute?startDateTime=${d}0900&endDateTime=${d}1600`);
     const bk = {}; (a || []).forEach(x => { const t = String(x.localDateTime || ''); if (t.slice(0, 8) !== d || x.currentPrice == null) return; const hm = +t.slice(8, 10) * 60 + +t.slice(10, 12); if (hm > 930) return; bk[Math.floor((hm - 540) / 5)] = +x.currentPrice; });
     const ks = Object.keys(bk).map(Number).sort((x, y) => x - y); if (ks.length < 2) return null;
     return { d, t0: ks[0], p: ks.map(k => bk[k]) };   // t0·p = 9시부터 5분 칸 번호·그 칸 마지막 가격
-  } catch (e) { console.error(code, 'minute FAIL', e.message); return null; }
+  } catch (e) { console.error(code, 'minute FAIL', e.message); return undefined; }
 }
 
 async function one(code) {
