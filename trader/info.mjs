@@ -77,5 +77,27 @@ for (const code of codes) {
   }
   await new Promise(r => setTimeout(r, 300));
 }
-await writeFile(join(out, 'info.json'), JSON.stringify({ updated: new Date().toISOString(), order: codes, items, miss }));
+// 화면에서 넣은 종목(Firebase ws/kstockAdd · private/<uid>/kstockAdd)도 오늘 그래프만(2026-12-16 "화면에서 넣은 종목도 오늘 차트")
+// GitHub 저장소 Secrets의 FIREBASE_DB_SECRET(Firebase 콘솔 › 프로젝트 설정 › 서비스 계정 › 데이터베이스 비밀번호)으로 읽는다 — 없으면 건너뜀
+const extra = {};
+const SEC = process.env.FIREBASE_DB_SECRET, DB = 'https://whitesands-sales-team-2-default-rtdb.asia-southeast1.firebasedatabase.app';
+if (SEC) {
+  const fb = async (p, q = '') => { const r = await fetch(`${DB}/${p}.json?auth=${encodeURIComponent(SEC)}${q}`); if (!r.ok) throw new Error(`firebase ${r.status} ${p}`); return r.json(); };
+  try {
+    const add = new Set(), put = v => (Array.isArray(v) ? v : []).forEach(c => { c = String(c).trim(); if (/^[0-9A-Z]{6}$/.test(c) && !codes.includes(c)) add.add(c); });
+    put(await fb('ws/kstockAdd'));
+    const us = await fb('private', '&shallow=true').catch(() => null);   // 사람 목록(uid)만 — 다른 개인 자료는 읽지 않는다
+    for (const u of Object.keys(us || {})) put(await fb(`private/${u}/kstockAdd`).catch(() => null));
+    console.log('넣은 종목', add.size);
+    for (const code of [...add].slice(0, 120)) {
+      try {
+        const b = await json(`https://m.stock.naver.com/api/stock/${code}/basic`);
+        const day = await dayOf(code, b.localTradedAt);
+        if (day) extra[code] = { day, state: b.marketStatus || '', tradedAt: b.localTradedAt || '', close: num(b.closePrice), chg: num(b.compareToPreviousClosePrice) };
+      } catch (e) { console.error(code, 'extra FAIL', e.message); }
+      await new Promise(r => setTimeout(r, 200));
+    }
+  } catch (e) { console.error('넣은 종목 읽기 실패', e.message); }
+} else console.log('FIREBASE_DB_SECRET 없음 — 넣은 종목 오늘 그래프 건너뜀');
+await writeFile(join(out, 'info.json'), JSON.stringify({ updated: new Date().toISOString(), order: codes, items, miss, extra }));
 if (miss.length === codes.length) { console.error('모든 종목 실패'); process.exit(1); }
