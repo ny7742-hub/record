@@ -28881,7 +28881,7 @@ var CD_COLS=[
   {k:"rrp",lab:"RRP박스(원)",w:92,in:1,money:1},
   {k:"logi",lab:"물류·관세(원)",w:94,in:1,money:1},
   {k:"inbound",lab:"입고비(4%)",w:84},
-  {k:"coupon",lab:"쿠폰비용(10%)",w:96,in:1,money:1},
+  {k:"coupon",lab:"쿠폰비용(10%÷1.1)",w:96,in:1,money:1},
   {k:"extra",lab:"추가비용(원)",w:92,in:1,money:1},
   {k:"supply",lab:"공급가(원)",w:88},
   {k:"cost",lab:"총원가(원)",w:88},
@@ -28896,7 +28896,7 @@ function _cdCalc(r){
   var sale=_cdN(r.sale),qty=_cdN(r.qty)||1;
   var supplyNet=sale*(1-fee)/1.1;               /* 공급가(매출) = 판매가 − 수수료, 부가세 별도(2026-11-02 영업2팀) */
   var inbound=sale/1.1*0.04;                    /* 입고비 = VAT 별도 판매가의 4% */
-  var cpAuto=String(r.coupon==null?"":r.coupon).replace(/,/g,"").trim()==="",coupon=cpAuto?sale*0.1:_cdN(r.coupon);   /* 쿠폰비용 = 비면 판매가(VAT 포함 정가) × 10% 자동(2026-12-07 영업2팀 — 처음엔 VAT 별도 판매가였다), 적으면 그 값 */
+  var cpAuto=String(r.coupon==null?"":r.coupon).replace(/,/g,"").trim()==="",coupon=cpAuto?sale*0.1/1.1:_cdN(r.coupon);   /* 쿠폰비용 = 비면 판매가(VAT 포함 정가) × 10% ÷ 1.1 자동(2026-12-17 영업2팀 "10%의 /1.1" — 12-07엔 ÷1.1 없이, 그 전엔 VAT 별도 판매가였다), 적으면 그 값 */
   var cost=(_cdN(r.won)/1.1+_cdN(r.strap))*qty+_cdN(r.pack)+_cdN(r.rrp)+_cdN(r.logi)+inbound+coupon+_cdN(r.extra);   /* 원가·스트랩은 ×구성, 나머지는 세트 */
   var profit=supplyNet-cost;
   return {feePct:feePct,feeAmt:sale*fee/1.1,supplyNet:supplyNet,inbound:inbound,coupon:coupon,cpAuto:cpAuto,cost:cost,profit:profit,
@@ -28915,7 +28915,7 @@ function _cdCell(k,c){
 }
 function _cdPaint(i){
   var r=cdDB.rows[i];if(!r)return;var c=_cdCalc(r);
-  var ce=document.getElementById("cdi_"+i+"_coupon");if(ce)ce.placeholder=c.has?"자동 "+Math.round(c.coupon).toLocaleString():"판매가 10%";   /* 비어 있으면 흐린 글자로 자동값(판매가×10%) */
+  var ce=document.getElementById("cdi_"+i+"_coupon");if(ce)ce.placeholder=c.has?Math.round(c.coupon).toLocaleString():"판매가 10%÷1.1";   /* 비어 있으면 흐린 글자로 자동값(판매가×10%÷1.1, 2026-12-17 "자동" 글자 뺌) */
   ["feeAmt","inbound","supply","cost","profit","rate","cRate"].forEach(function(k){
     var el=document.getElementById("cd_"+i+"_"+k);if(!el)return;
     el.textContent=_cdCell(k,c);
@@ -29041,14 +29041,14 @@ function cdReset(){
 function cdExport(){
   if(!cdDB.rows.length){alert("계산한 상품이 없습니다.");return;}
   /* 엑셀에 계산식을 넣는다(2026-12-07 영업2팀 "계산식 넣기") — 셀을 누르면 식이 보이고, 판매가·원가 등을 고치면 다시 계산된다. 빈 칸은 0으로 계산 */
-  var aoa=[["상품명","구성(개)","판매가(VAT포함)","수수료율","수수료(원)","원가(VAT포함/개)","스트랩(원/개)","패키지(원)","RRP박스(원)","물류·관세(원)","입고비(4%)","쿠폰비용(정가10%)","추가비용(원)","공급가(원)","총원가(원)","이익금(원)","이익률","원가대비","비고"]];
+  var aoa=[["상품명","구성(개)","판매가(VAT포함)","수수료율","수수료(원)","원가(VAT포함/개)","스트랩(원/개)","패키지(원)","RRP박스(원)","물류·관세(원)","입고비(4%)","쿠폰비용(정가10%÷1.1)","추가비용(원)","공급가(원)","총원가(원)","이익금(원)","이익률","원가대비","비고"]];
   var F=[];   /* [행, 열, 식, 값, 서식] */
   cdDB.rows.forEach(function(r,ix){var c=_cdCalc(r),R=ix+2,nz=function(v){v=_cdN(v);return v?v:null;};
     aoa.push([r.name||"",_cdN(r.qty)||1,nz(r.sale),c.feePct/100,null,nz(r.won),nz(r.strap),nz(r.pack),nz(r.rrp),nz(r.logi),null,c.cpAuto?null:_cdN(r.coupon),nz(r.extra),null,null,null,null,null,null]);
     if(!c.has)return;
     F.push([R,4,"C"+R+"*D"+R+"/1.1",c.feeAmt,"#,##0"]);
     F.push([R,10,"C"+R+"/1.1*0.04",c.inbound,"#,##0"]);
-    if(c.cpAuto)F.push([R,11,"C"+R+"*0.1",c.coupon,"#,##0"]);
+    if(c.cpAuto)F.push([R,11,"C"+R+"*0.1/1.1",c.coupon,"#,##0"]);
     F.push([R,13,"C"+R+"*(1-D"+R+")/1.1",c.supplyNet,"#,##0"]);
     F.push([R,14,"(F"+R+"/1.1+G"+R+")*B"+R+"+H"+R+"+I"+R+"+J"+R+"+K"+R+"+L"+R+"+M"+R,c.cost,"#,##0"]);
     F.push([R,15,"N"+R+"-O"+R,c.profit,"#,##0"]);
