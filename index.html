@@ -27335,11 +27335,13 @@ function _hsxBeginEdit(f2){
   if(f2){var L=S.ta.value.length;try{S.ta.setSelectionRange(L,L);}catch(e){}}
   return true;
 }
+/* 사람이 고친 칸 표시(2026-12-17 영업2팀 "수기로 기재한거는 업데이트시 변경하지 마세요") — 슬랙 자동 입력(hs-slack-apply.mjs)이 _hand 칸은 건드리지 않는다. 새 객체로 바꿔 되돌리기 기록과 섞이지 않게. */
+function _hsHand(row,key){if(!row||!key)return;var h=Object.assign({},row._hand||{});h[key]=1;row._hand=h;}
 function _hsxCommit(){
   var S=_hsx;if(S.mode!=="edit")return;
   var col=HS_COLS[S.c],row=homeshoppingDB[S.r],v=_hsxNorm(col,S.ta.value);
   S.mode="ready";S.f2=false;S.ta.value="";
-  if(row&&String(row[col.key]==null?"":row[col.key])!==v){_hsxSnap();row[col.key]=v;saveHomeshopping();}
+  if(row&&String(row[col.key]==null?"":row[col.key])!==v){_hsxSnap();row[col.key]=v;_hsHand(row,col.key);saveHomeshopping();}
   renderHomeshopping();
 }
 function _hsxCancel(){var S=_hsx;S.mode="ready";S.f2=false;S.ta.value="";if(S.pending)renderHomeshopping();else _hsxPlace(false);}
@@ -27348,7 +27350,7 @@ function _hsxSetCells(fn){   /* fn(row,col,r,c) → 새 값(undefined면 그대�
   for(var r=R.r0;r<=R.r1;r++)for(var c=R.c0;c<=R.c1;c++){
     var col=HS_COLS[c],row=homeshoppingDB[r];if(!row||col.type==="calc")continue;
     var v=fn(row,col,r,c);if(v===undefined)continue;
-    if(String(row[col.key]==null?"":row[col.key])!==v){row[col.key]=v;ch=true;}
+    if(String(row[col.key]==null?"":row[col.key])!==v){row[col.key]=v;_hsHand(row,col.key);ch=true;}
   }
   if(ch){_hsxStamp();_hsx.undo.push(snap);if(_hsx.undo.length>60)_hsx.undo.shift();_hsx.redo=[];_hsxKeep();saveHomeshopping();renderHomeshopping();}
   return ch;
@@ -27402,7 +27404,7 @@ function _hsxPasteText(txt){
   var put=function(row,col,v){
     if(col.type==="calc")return;
     if(col.type==="img"){v=String(v).trim();if(/^(https?:|data:image)/.test(v))row.img=v;return;}
-    row[col.key]=_hsxNorm(col,v);
+    var nv=_hsxNorm(col,v);if(String(row[col.key]==null?"":row[col.key])!==nv){row[col.key]=nv;_hsHand(row,col.key);}
   };
   _hsxSnap();
   if(g.length===1&&g[0].length===1&&(R.r0!==R.r1||R.c0!==R.c1)){   /* 한 칸을 범위에 붙이면 범위 전체에 */
@@ -27430,7 +27432,7 @@ function _hsxStagePick(){
   var wr=wrap.getBoundingClientRect(),tr=td.getBoundingClientRect(),z=_hsZ(wrap);   /* 확대 배율로 나눔(_hsZ) */
   sel.style.cssText="position:absolute;z-index:6;left:"+((tr.left-wr.left)/z+wrap.scrollLeft)+"px;top:"+((tr.bottom-wr.top)/z+wrap.scrollTop)+"px;min-width:"+td.offsetWidth+"px;font-size:13px;border:2px solid #2563eb;border-radius:4px;background:#fff";
   var done=false,fin=function(ok){if(done)return;done=true;var v=sel.value;sel.remove();
-    if(ok){var row=homeshoppingDB[S.r];if(row&&String(row[col.key]||"")!==v){_hsxSnap();row[col.key]=v;saveHomeshopping();}renderHomeshopping();}
+    if(ok){var row=homeshoppingDB[S.r];if(row&&String(row[col.key]||"")!==v){_hsxSnap();row[col.key]=v;_hsHand(row,col.key);saveHomeshopping();}renderHomeshopping();}
     _hsxFocus();};
   sel.addEventListener("mouseup",function(){setTimeout(function(){fin(true);},0);});
   sel.addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();fin(true);}else if(e.key==="Escape"){e.preventDefault();fin(false);}});
