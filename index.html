@@ -13268,7 +13268,7 @@ function _a2rRetCodes(k,day){
   (_retPendingOf(k)||[]).forEach(function(r){if(r.ymd===d8&&r.store)cs[r.store]=1;});
   return Object.keys(cs);
 }
-function _retIsHold(k,r){if(k==="hr"&&!r.code)return true;var S=_retStatusOf(k);return !!(S&&(S.holdRows||[]).some(function(h){return h.key===r.key;}));}
+function _retIsHold(k,r){if(k==="hr"&&!r.code)return true;var S=_retStatusOf(k);return !!(S&&(S.holdRows||[]).some(function(h){return h.key===r.key&&!(k==="hr"&&r.code&&!h.code);}));}   /* 지난 실행 때 코드가 없어 보류였어도 지금 코드를 찾았으면 보류 아님(2026-12-17 영업2팀 — 11/30 루시에 크림 11줄이 12/2 기록 때문에 계속 보류) */
 function _a2rRetPm(k,day){
   var L=_retLogOf(k),d8=day.replace(/-/g,""),o={sn:0,sq:0,sa:0,pn:0,pq:0,rq:0,ra:0,net:{},items:{},src:false,srcAt:""};
   Object.keys(L).forEach(function(key){var e=L[key];if(e&&e.d===d8&&(e.s==="saved"||e.s==="savecheck"||e.s==="found")){o.sn++;o.sq+=+e.q||0;o.sa+=(+e.q||0)*(+e.p||0);}});
@@ -13616,9 +13616,11 @@ function _a2rMvEcList(k,day,it){
 function _a2rWsLeftBy(k,day,WR){
   var WL=_a2rWsLogOf(k),WD=(wssalesDays||{})[day+"|"+A2R_RET_CH[k].ws],RST=WD&&WD.rst,byS={},nmOf=function(c){return ((A2R_WS_STORE||{})[c]||[])[1]||c;};
   (WR||_a2rWsRows(k,day)).forEach(function(x){if(WL[x.key]||x.src!=="list")return;var n=nmOf(x.store);(byS[n]=byS[n]||{q:0,a:0,wl:0}).q+=x.qty;byS[n].a+=(x.price>0?x.price:0)*x.qty;});
-  Object.keys(WL).forEach(function(key){var w=WL[key];if(!w||w.d!==day||w.ws==="already")return;var n=nmOf(w.s);if(byS[n])byS[n].wl+=Math.abs(+w.a||0);});
+  Object.keys(WL).forEach(function(key){var w=WL[key];if(!w||w.d!==day)return;var n=nmOf(w.s);if(!byS[n])return;if(w.ws==="already")byS[n].al=(byS[n].al||0)+Math.abs(+w.a||0);else byS[n].wl+=Math.abs(+w.a||0);});
   (WR||_a2rWsRows(k,day)).forEach(function(x){if(WL[x.key]||x.src!=="pm")return;var n=nmOf(x.store);if(byS[n])byS[n].wl+=(x.price>0?x.price:0)*x.qty;});
-  Object.keys(byS).forEach(function(n){var B=byS[n];B.cov=!!(RST&&Math.abs(+RST[n]||0)>=B.wl+B.a-1);});
+  /* ws "already"(올릴 때 세매에 이미 있던 줄): 다시 돌린 실행의 겹침이면 세지 않고(12/1 — 세매 = up 합), 올린 것 + already가 세매 금액을 넘지 않으면 세매에 따로 있는 줄로 센다
+     (2026-12-17 영업2팀 — 11/30 롯데 세매 -5,089,800 = up 2,395,200 + already 2,694,600인데 already를 빼서 루시에 크림 11줄 548,900원이 세매에 있는 것처럼 보였다) */
+  Object.keys(byS).forEach(function(n){var B=byS[n],R=RST?Math.abs(+RST[n]||0):0;if(B.al&&B.wl+B.al<=R+1)B.wl+=B.al;B.cov=!!(RST&&R>=B.wl+B.a-1);});
   return byS;
 }
 function _a2rRetItems(k,day){
@@ -27335,13 +27337,11 @@ function _hsxBeginEdit(f2){
   if(f2){var L=S.ta.value.length;try{S.ta.setSelectionRange(L,L);}catch(e){}}
   return true;
 }
-/* 사람이 고친 칸 표시(2026-12-17 영업2팀 "수기로 기재한거는 업데이트시 변경하지 마세요") — 슬랙 자동 입력(hs-slack-apply.mjs)이 _hand 칸은 건드리지 않는다. 새 객체로 바꿔 되돌리기 기록과 섞이지 않게. */
-function _hsHand(row,key){if(!row||!key)return;var h=Object.assign({},row._hand||{});h[key]=1;row._hand=h;}
 function _hsxCommit(){
   var S=_hsx;if(S.mode!=="edit")return;
   var col=HS_COLS[S.c],row=homeshoppingDB[S.r],v=_hsxNorm(col,S.ta.value);
   S.mode="ready";S.f2=false;S.ta.value="";
-  if(row&&String(row[col.key]==null?"":row[col.key])!==v){_hsxSnap();row[col.key]=v;_hsHand(row,col.key);saveHomeshopping();}
+  if(row&&String(row[col.key]==null?"":row[col.key])!==v){_hsxSnap();row[col.key]=v;saveHomeshopping();}
   renderHomeshopping();
 }
 function _hsxCancel(){var S=_hsx;S.mode="ready";S.f2=false;S.ta.value="";if(S.pending)renderHomeshopping();else _hsxPlace(false);}
@@ -27350,7 +27350,7 @@ function _hsxSetCells(fn){   /* fn(row,col,r,c) → 새 값(undefined면 그대�
   for(var r=R.r0;r<=R.r1;r++)for(var c=R.c0;c<=R.c1;c++){
     var col=HS_COLS[c],row=homeshoppingDB[r];if(!row||col.type==="calc")continue;
     var v=fn(row,col,r,c);if(v===undefined)continue;
-    if(String(row[col.key]==null?"":row[col.key])!==v){row[col.key]=v;_hsHand(row,col.key);ch=true;}
+    if(String(row[col.key]==null?"":row[col.key])!==v){row[col.key]=v;ch=true;}
   }
   if(ch){_hsxStamp();_hsx.undo.push(snap);if(_hsx.undo.length>60)_hsx.undo.shift();_hsx.redo=[];_hsxKeep();saveHomeshopping();renderHomeshopping();}
   return ch;
@@ -27404,7 +27404,7 @@ function _hsxPasteText(txt){
   var put=function(row,col,v){
     if(col.type==="calc")return;
     if(col.type==="img"){v=String(v).trim();if(/^(https?:|data:image)/.test(v))row.img=v;return;}
-    var nv=_hsxNorm(col,v);if(String(row[col.key]==null?"":row[col.key])!==nv){row[col.key]=nv;_hsHand(row,col.key);}
+    row[col.key]=_hsxNorm(col,v);
   };
   _hsxSnap();
   if(g.length===1&&g[0].length===1&&(R.r0!==R.r1||R.c0!==R.c1)){   /* 한 칸을 범위에 붙이면 범위 전체에 */
@@ -27432,7 +27432,7 @@ function _hsxStagePick(){
   var wr=wrap.getBoundingClientRect(),tr=td.getBoundingClientRect(),z=_hsZ(wrap);   /* 확대 배율로 나눔(_hsZ) */
   sel.style.cssText="position:absolute;z-index:6;left:"+((tr.left-wr.left)/z+wrap.scrollLeft)+"px;top:"+((tr.bottom-wr.top)/z+wrap.scrollTop)+"px;min-width:"+td.offsetWidth+"px;font-size:13px;border:2px solid #2563eb;border-radius:4px;background:#fff";
   var done=false,fin=function(ok){if(done)return;done=true;var v=sel.value;sel.remove();
-    if(ok){var row=homeshoppingDB[S.r];if(row&&String(row[col.key]||"")!==v){_hsxSnap();row[col.key]=v;_hsHand(row,col.key);saveHomeshopping();}renderHomeshopping();}
+    if(ok){var row=homeshoppingDB[S.r];if(row&&String(row[col.key]||"")!==v){_hsxSnap();row[col.key]=v;saveHomeshopping();}renderHomeshopping();}
     _hsxFocus();};
   sel.addEventListener("mouseup",function(){setTimeout(function(){fin(true);},0);});
   sel.addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();fin(true);}else if(e.key==="Escape"){e.preventDefault();fin(false);}});
