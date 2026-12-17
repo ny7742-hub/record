@@ -31840,6 +31840,7 @@ function _hsrPriceByCode(code,shop){
 function _hsrPriceSameProd(code,shop){
   code=String(code||"").trim();if(!code||typeof hsCodeMatchDB==="undefined")return "";
   var raw=_hsProdRows().find(function(w){return w&&w[7]===code;}),pc=raw?raw[1]:"";
+  if(!pc&&_hsrPList)_hsrPList.some(function(x){if(code.indexOf(x.pc+x.cc)===0){pc=x.pc;return true;}});   /* 상품데이터에 없는 새 상품 — 반품시트 상품 LIST로(2026-12-17) */
   if(!pc)return "";
   var ch=_hsCodeNormChannel(shop),ps={};
   hsCodeMatchDB.forEach(function(e){if(e.price>0&&String(e.colorCode||"").indexOf(pc)===0&&(!ch||!e.normChannel||e.normChannel===ch))ps[e.price]=1;});
@@ -31852,10 +31853,37 @@ function _hsrProcessRows(rows){
   renderHsrTable();
 }
 /* 표(머리글 있거나 없거나) → 반품 줄 목록(코드매칭까지). 표·화면은 건드리지 않는다 — 자동 반품등록(_retCollect)도 쓴다 */
+/* 반품시트 「상품 LIST」 탭(CX팀 상품 목록: 상품코드·상품명·칼라코드·칼라명) — 매칭표·상품데이터에 없는 새 상품 코드 찾기(2026-12-17) */
+var RET_PLIST_GID="1992397616",_hsrPList=null,_hsrPListP=null;
+function _hsrPListLoad(){
+  if(_hsrPList)return Promise.resolve(_hsrPList);
+  if(_hsrPListP)return _hsrPListP;
+  _hsrPListP=_retSheetRows(RET_PLIST_GID).then(function(rows){
+    var out=[];(rows||[]).forEach(function(r){var pc=String(r[5]||"").trim().toUpperCase(),nm=String(r[6]||"").trim(),cc=String(r[14]||"").trim().toUpperCase(),cn=String(r[15]||"").trim();
+      if(/^[A-Z0-9]{6,}$/.test(pc)&&nm&&cc&&pc!=="상품코드")out.push({pc:pc,nm:nm,cc:cc,cn:cn});});
+    _hsrPList=out;return out;}).catch(function(){_hsrPListP=null;return [];});
+  return _hsrPListP;
+}
+function _hsrAltCode(rec){
+  var U=function(v){return String(v||"").trim().toUpperCase();},sc=U(rec.sheetCode);
+  if(/^[A-Z0-9]{8,}$/.test(sc))return {code:sc,from:"시트 상품컬러코드"};
+  var L=_hsrPList;if(!L||!L.length)return null;
+  var N=function(x){return String(x||"").replace(/\s+/g,"").toLowerCase();},C=function(x){return String(x||"").replace(/[\s()&]/g,"").replace(/차콜/g,"챠콜");};
+  var on=N(rec.prod),best=null;
+  L.forEach(function(x){var n=N(x.nm);if(n.length>=8&&on.indexOf(n)===0&&(!best||n.length>N(best.nm).length))best=x;});   /* 주문 상품명이 목록 상품명으로 시작(가장 긴 것) — 뒤는 색 */
+  if(!best)return null;
+  var col=C(String(rec.prod).replace(/\s+/g," ").trim().slice(0)).slice(C(best.nm).length);
+  var rows=L.filter(function(x){return x.pc===best.pc&&x.nm===best.nm;});
+  var hit=rows.filter(function(x){return C(x.cn)===col;});
+  if(hit.length!==1&&col)hit=rows.filter(function(x){var c=C(x.cn);return c&&(c.indexOf(col)>=0||col.indexOf(c)>=0);});
+  if(hit.length!==1)return null;   /* 색을 하나로 못 정하면 비워 둔다(예: 목록에 없는 '크림') */
+  var h=hit[0],raw=_hsProdRows().find(function(w){return w&&U(w[1])===h.pc&&C(w[4])===C(h.cn);});
+  return {code:raw&&raw[7]?U(raw[7]):h.pc+h.cc+"X",from:"반품시트 상품 LIST"};
+}
 function _hsrMapRows(rows){
   var out=[];
   var FIELDS=[["결과","status"],["처리상태","status"],["입고일","in"],["처리일","proc"],["해체일","open"],["쇼핑몰","shop"],
-              ["주문번호(사방넷)","orderNo"],["상품명","prod"],["수량","qty"],["불량","bad"]];   /* 불량 = 물류답변 TRUE → 창고간이동 대상 */
+              ["주문번호(사방넷)","orderNo"],["상품명","prod"],["수량","qty"],["불량","bad"],["상품컬러코드","sheetCode"]];   /* 상품컬러코드 = 시트에 적힌 코드(2026-12-17) */   /* 불량 = 물류답변 TRUE → 창고간이동 대상 */
   var col={},hRow=-1;
   for(var r=0;r<Math.min(6,rows.length);r++){
     var row=rows[r]||[],found={};
@@ -31894,14 +31922,18 @@ function _hsrMapRows(rows){
         prod:prod,
         qty:(qty>0?qty:1),
         colorCode:"",price:"",matched:false,
-        bad:col.bad!==undefined&&/^true$/i.test(String(row2[col.bad]==null?"":row2[col.bad]).trim())
+        bad:col.bad!==undefined&&/^true$/i.test(String(row2[col.bad]==null?"":row2[col.bad]).trim()),
+        sheetCode:col.sheetCode!==undefined?String(row2[col.sheetCode]==null?"":row2[col.sheetCode]).trim().toUpperCase():""
       };
     }
     /* 사입출고등록과 같은 매칭 경로 — 바코드=상품컬러코드, 공급가=매칭가(현재가) */
     var hm=(typeof _hsFindMatch==="function")?_hsFindMatch(rec.shop,rec.prod):null;
-    if(hm&&hm.bad)rec.matchBad=hm.bad;   /* 매칭표 코드가 다른 상품·색 — 왜 코드를 못 찾았는지 AUTO 반품 칸에 보여 준다(2026-12-17) */
+    /* 매칭표·상품데이터에서 못 찾으면 ① 시트 상품컬러코드 칸 ② 반품시트 「상품 LIST」 탭(상품명+칼라명)에서 찾는다(2026-12-17 영업2팀 "상품컬러코드 반품시트에 없어도 가져오고" — 12/14 루시에 31줄이 처리보류) */
+    if(!(hm&&hm.colorCode)){var alt=_hsrAltCode(rec);if(alt)hm={colorCode:alt.code,codeFrom:alt.from,bad:hm&&hm.bad};}
+    if(hm&&hm.bad&&!hm.colorCode)rec.matchBad=hm.bad;   /* 매칭표 코드가 다른 상품·색 — 왜 코드를 못 찾았는지 AUTO 반품 칸에 보여 준다(2026-12-17) */
     if(hm&&hm.colorCode){rec.colorCode=hm.colorCode;rec.matched=true;rec.price=hm.price||_hsrPriceByCode(hm.colorCode,rec.shop);
-      if(!rec.price){var sp=_hsrPriceSameProd(hm.colorCode,rec.shop);if(sp){rec.price=sp;rec.priceFrom="같은 상품 다른 색";}}}
+      if(!rec.price){var sp=_hsrPriceSameProd(hm.colorCode,rec.shop);if(sp){rec.price=sp;rec.priceFrom="같은 상품 다른 색";}}
+      if(hm.codeFrom)rec.codeFrom=hm.codeFrom;}
     out.push(rec);added++;
   }
   return out;
@@ -32172,7 +32204,7 @@ function _retCcStore(){return String((document.getElementById("ccrStoreCode")||{
 function _retCcWh(){return String((document.getElementById("ccrWhCode")||{}).value||"NH").trim();}
 /* 시트 → 등록 대상 줄(처리완료 + 날짜 3개). 표·화면은 건드리지 않는다. Promise<{rows,skip,at}> */
 function _retCollect(kind){
-  return _retSheetRows(RET_SHEET_GID[RET_KINDS[kind].gid]).then(function(rows){
+  return (kind==="hr"?_hsrPListLoad():Promise.resolve()).then(function(){return _retSheetRows(RET_SHEET_GID[RET_KINDS[kind].gid]);}).then(function(rows){
     var list=[],skip={};
     var add=function(k){skip[k]=(skip[k]||0)+1;};
     if(kind==="hr"){var kk=_hsrSheetKeep(rows);skip=kk.skip;list=kk.keep.length>1?_hsrMapRows(kk.keep):[];}
