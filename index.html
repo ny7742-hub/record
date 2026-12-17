@@ -13937,8 +13937,11 @@ function _a2rHrWsPlan(days){
   var go=[],skip=[];
   days.forEach(function(d){var X=_a2rX("hr",d),md=_a2rMd(d);
     if(X.ws.st==="ok"){skip.push(md+" 세매에 이미 반품 있음("+X.ws.txt+") — 세매는 안 올림");return;}
-    if(X.ws.st!=="bad"){skip.push(md+" 세매 확인 못 함("+X.ws.txt+") — 🔄 최신화 뒤 다시");return;}   /* 중복 검사 필수: 세매를 읽어 없음으로 확인된 날만 */
-    var L=_a2rWsTodo("hr",d);if(!L.length){skip.push(md+" 세매에 올릴 반품 줄 없음");return;}
+    if(X.ws.st!=="bad"&&!X.ws.part){skip.push(md+" 세매 확인 못 함("+X.ws.txt+") — 🔄 최신화 뒤 다시");return;}   /* 중복 검사 필수: 세매를 읽어 없음으로 확인된 날만 */
+    var L=_a2rWsTodo("hr",d);
+    /* ⚠ 세매 전 줄이 남은 날(X.ws.part)도 올린다 — 세매 금액이 기록과 맞아 빠진 것으로 확인된 홈쇼핑사 줄만(2026-12-18 영업2팀 "중복 검사부터 고쳐 줘" — 11/30 루시에 크림 11·12/1 아이보리 3이 '확인 못 함'으로 막혔다) */
+    if(X.ws.part){var BS=_a2rWsLeftBy("hr",d);L=L.filter(function(x){var n=((A2R_WS_STORE||{})[x.store]||[])[1]||x.store;return BS[n]&&!BS[n].cov;});}
+    if(!L.length){skip.push(md+" 세매에 올릴 반품 줄 없음");return;}
     var ok=L.filter(_a2rWsOk),bad=L.filter(function(x){return !_a2rWsOk(x);});
     if(bad.length)skip.push(md+" 못 올리는 줄 "+bad.length+"개"+bad.slice(0,3).map(_a2rWsWhy).join(""));
     if(ok.length)go.push({day:d,rows:ok});});
@@ -13959,7 +13962,7 @@ function a2rHrSelGo(){
   var id=RK+Date.now().toString(36),rows=[];
   P.go.forEach(function(g){g.rows.forEach(function(x){rows.push(Object.assign({key:x.key,prod:x.prod,ord:"",cells:_a2rWsCells(x,g.day,by,stamp)},_a2rRetSheetInfo("hr",x.key)));});});
   var days=P.go.map(function(g){return g.day;});
-  fbDB.ref("ws/drWsJob/"+id).set(JSON.stringify({id:id,by:by,at:now.toISOString(),src:"hr",label:"홈쇼핑 반품",day:days[0],days:days,rows:rows})).then(function(){
+  fbDB.ref("ws/drWsJob/"+id).set(JSON.stringify({id:id,by:by,at:now.toISOString(),src:"hr",label:"홈쇼핑 반품",day:days[0],days:days,rows:rows,held:_a2rWsHeld("hr",days)})).then(function(){
     _saipReqSet(RK,{id:id,by:by,at:new Date().toISOString(),state:"요청",n:rows.length,a2r:"hr",day:days[0],days:days});
     days.forEach(function(d){delete _a2rHrSel[d];});a2rRender();
     if(!_saipWatchOk())alert("요청을 남겼습니다.\n\n다만 자동화 PC 신호가 없습니다. 켜지면 이어서 등록합니다.");
@@ -14017,6 +14020,13 @@ function _a2rWsRows(k,day){
 function _a2rWsOk(x){return !!(A2R_WS_STORE[x.store]&&x.code&&typeof _wdsRawOf==="function"&&_wdsRawOf(x.code)&&x.price>0);}
 function _a2rWsWhy(x){return " · "+(x.prod||x.code||x.key)+(x.code?"":" (코드 없음)")+(x.price>0?"":" (공급가 없음)")+(A2R_WS_STORE[x.store]?"":x.store?" (세매 매장 모름: "+x.store+")":" (매장 모름 — 예전 기록)");}
 function _a2rWsTodo(k,day){var WL=_a2rWsLogOf(k);return _a2rWsRows(k,day).filter(function(x){return !WL[x.key];});}
+/* 이미 세매 등록 기록(retWsLog)이 있는 줄의 세매 열쇠(날짜|매장명|상품코드|칼라명|금액) — 자동화 PC(dr-ws-upload.mjs held)가 세매 반품 수에서 먼저 빼고 견준다.
+   (2026-12-18 영업2팀 "중복 검사부터 고쳐 줘") 백화점몰 반품만 하던 것을 홈쇼핑·코스트코에도 — 루시에 크림·아이보리는 모두 오프화이트 49,900원이라
+   그 날 이미 올린 오프화이트 줄을 '이미 있음'으로 잘못 보고 빼 버렸다(12/2 롯데 12/1 19줄 948,100원이 같은 이유로 세매에 없음) */
+function _a2rWsHeld(k,days){var WL=_a2rWsLogOf(k),D={},out=[];(days||[]).forEach(function(d){D[d]=1;});
+  Object.keys(WL).forEach(function(key){var w=WL[key];if(!w||!D[w.d])return;var SN=A2R_WS_STORE[w.s],p=w.c&&typeof _wdsRawOf==="function"?_wdsRawOf(w.c):null;if(!SN||!p)return;
+    out.push([w.d,SN[1],String(p[1]||"").trim().toUpperCase(),String(p[4]||"").replace(/\s/g,""),Math.round(+w.a||0)].join("|"));});
+  return out;}
 /* 영수증번호 = 반품리스트 줄 열쇠(2026-12-02) — 세매 DB는 (날짜·영수증번호·상품코드·금액)이 같으면 한 줄만 받는다. 예전엔 모두 '0002'라 같은 날 같은 홈쇼핑사·상품·금액 반품이 여러 개면 첫 줄만 들어갔다(11/19~11/30 215줄 중 107줄). 줄마다 늘 같은 값이라 다시 올려도 두 번 안 들어간다 */
 function _a2rWsReceipt(x){var k=String((x&&x.key)||"").replace(/[^0-9A-Za-z-]/g,"");return k?("R"+k).slice(0,16):"0002";}
 function _a2rWsCells(x,day,by,stamp){var p=_wdsRawOf(x.code)||[],q=-x.qty,unit=x.price,amt=unit*q,tag=_drNum(p[10])||unit,cost=_drNum(p[12]),SN=A2R_WS_STORE[x.store];
@@ -14039,7 +14049,7 @@ function a2rWsFirstGo(k,day){
   var now=new Date(),p2=function(n){return (n<10?"0":"")+n;},stamp=now.getFullYear()+"-"+p2(now.getMonth()+1)+"-"+p2(now.getDate())+" "+p2(now.getHours())+":"+p2(now.getMinutes())+":"+p2(now.getSeconds()),by=_saipMe()||"";
   var id=RK+Date.now().toString(36);
   var rows=L.map(function(x){return Object.assign({key:x.key,prod:x.prod,ord:"",cells:_a2rWsCells(x,day,by,stamp)},_a2rRetSheetInfo(k,x.key));});
-  fbDB.ref("ws/drWsJob/"+id).set(JSON.stringify({id:id,by:by,at:now.toISOString(),src:k,label:LB,day:day,rows:rows})).then(function(){
+  fbDB.ref("ws/drWsJob/"+id).set(JSON.stringify({id:id,by:by,at:now.toISOString(),src:k,label:LB,day:day,rows:rows,held:_a2rWsHeld(k,[day])})).then(function(){
     _saipReqSet(RK,{id:id,by:by,at:new Date().toISOString(),state:"요청",n:rows.length,a2r:k,day:day});a2rRender();
     if(!_saipWatchOk())alert("요청을 남겼습니다.\n\n다만 자동화 PC 신호가 없습니다. 켜지면 이어서 등록합니다.");
   }).catch(function(e){alert("팀 공유에 올리지 못했습니다: "+e.message);});
