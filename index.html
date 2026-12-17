@@ -13962,7 +13962,10 @@ function _a2rHrBtns(){
 }
 function _a2rRefLine(){var h="";try{h=_a2sRefInfoHtml();}catch(e){}return h?'<div style="flex-basis:100%;font-size:12px;line-height:1.6;margin-top:2px">'+h+'</div>':"";}
 /* 홈쇼핑 반품 끝난 날 = 100%이고 이카운트도 확인됨(세매는 됐는데 이카운트 ❌면 아직 보임) · 관련 없는 회색 날 · 할 것 없는 날(세매 없음 100%) */
-function _a2rRetSoloDone(k,d){var X=_a2rX(k,d);if(X.gray!=null)return true;if(X.ws.st==="ok")return true;   /* 세매에 등록된 날은 끝 — 표엔 세매에 안 올라간 날만(2026-12-01 영업2팀 "세매에 등록 안된거만 날짜별로 보이게") */
+/* 우리 상품인데 코드를 못 찾아 처리보류가 된 줄(2026-12-17 영업2팀 "홈쇼핑 반품등록건이 있는데 안뜹니다" — 12/14 롯데홈쇼핑 루시에 31줄이
+   코드매칭표·상품데이터에서 코드를 못 찾아 처리보류 → 등록할 줄 없는 날로 보고 표에서 숨겼다). 타사 제품 보류(11/23 "18일자는 없습니다")는 그대로 숨김 */
+function _a2rHrHoldOurs(k,d8){if(k!=="hr")return [];return (_retPendingOf(k)||[]).filter(function(r){return (!d8||r.ymd===d8)&&_retIsHold(k,r)&&/화이트\s*샌즈|white\s*sands/i.test(r.prod||"");});}
+function _a2rRetSoloDone(k,d){if(_a2rHrHoldOurs(k,d.replace(/-/g,"")).length)return false;var X=_a2rX(k,d);if(X.gray!=null)return true;if(X.ws.st==="ok")return true;   /* 세매에 등록된 날은 끝 — 표엔 세매에 안 올라간 날만(2026-12-01 영업2팀 "세매에 등록 안된거만 날짜별로 보이게") */
   var P=_a2rDayPct(k,d);return !!(P&&P.all);}   /* 할 것 없는 날(100%)도 숨김 */
 var A2R_WS_STORE={COSO:["코스트코","코스트코 온라인"],IMALL:["홈쇼핑","롯데 홈쇼핑"],HHOME:["홈쇼핑","현대 홈쇼핑"],GSH:["홈쇼핑","GS 홈쇼핑"],HNSH:["홈쇼핑","홈앤쇼핑"]};
 function _a2rWsLogOf(k){return (retWsLog||{})[k]||{};}
@@ -14426,8 +14429,12 @@ function _a2rRet(k){
   var s1="",b1="";
   if(E&&E.err){s1="bad";b1='<span style="color:#b91c1c">반품리스트를 못 읽었습니다 — '+e(E.err)+'</span>';}
   else if(!E){s1="run";b1="반품리스트 확인 중…";}
-  else{s1="ok";b1=(n?'<b>'+md+' 등록 대상 '+f(n)+'건</b> ('+(k==="hr"?'홈쇼핑 탭 · 해체일 있는 건':'온라인 탭 · 코스트코')+')':md+' 반품리스트에 새로 등록할 줄 없음')
+  else{s1=_a2rHrHoldOurs(k,d8).length?"warn":"ok";b1=(n?'<b>'+md+' 등록 대상 '+f(n)+'건</b> ('+(k==="hr"?'홈쇼핑 탭 · 해체일 있는 건':'온라인 탭 · 코스트코')+')':md+' 반품리스트에 새로 등록할 줄 없음')
     +(HN?' · <span style="color:#b45309">처리보류 '+HN+'건(등록 안 함)</span>':'')
+    +(function(){var HO=_a2rHrHoldOurs(k,d8);if(!HO.length)return '';var nm={};HO.forEach(function(r){var t=String(r.prod||"").replace(/^\s*\[[^\]]*\]\s*/,"").replace(/^\d{2}(SS|FW)\s+/,"");nm[t]=(nm[t]||0)+(+r.qty||1);});
+      var why=HO.filter(function(r){return r.matchBad;}).map(function(r){return r.matchBad;})[0]||"";
+      return '<div style="color:#b91c1c;font-weight:700;margin-top:2px">⚠ 우리 상품인데 코드를 못 찾아 등록 못 한 줄 '+HO.length+'건 — '+Object.keys(nm).slice(0,4).map(function(t){return e(t)+' '+nm[t]+'개';}).join(', ')+(Object.keys(nm).length>4?' 외':'')+'</div>'
+        +'<div style="color:#5b6675">'+(why?'('+e(why)+') ':'')+'아래 🏷️ 홈쇼핑 코드매칭표에 이 상품·색 코드를 넣거나 ② 미리보기 표에서 코드를 넣으면 등록됩니다</div>';})()
     +(MV||LF?'<div style="color:#5b6675">날짜 상관없이: '+[MV?'불량 창고간이동 대기 '+MV+'건':'',LF?'시트 정리 대기 '+LF+'건':''].filter(Boolean).join(' · ')+' — [🔍 전체 미리보기]로 처리</div>':'');}
   /* ② 미리보기 */
   var s2="",b2="";
@@ -31892,6 +31899,7 @@ function _hsrMapRows(rows){
     }
     /* 사입출고등록과 같은 매칭 경로 — 바코드=상품컬러코드, 공급가=매칭가(현재가) */
     var hm=(typeof _hsFindMatch==="function")?_hsFindMatch(rec.shop,rec.prod):null;
+    if(hm&&hm.bad)rec.matchBad=hm.bad;   /* 매칭표 코드가 다른 상품·색 — 왜 코드를 못 찾았는지 AUTO 반품 칸에 보여 준다(2026-12-17) */
     if(hm&&hm.colorCode){rec.colorCode=hm.colorCode;rec.matched=true;rec.price=hm.price||_hsrPriceByCode(hm.colorCode,rec.shop);
       if(!rec.price){var sp=_hsrPriceSameProd(hm.colorCode,rec.shop);if(sp){rec.price=sp;rec.priceFrom="같은 상품 다른 색";}}}
     out.push(rec);added++;
@@ -32181,7 +32189,7 @@ function _retCollect(kind){
       var w=kind==="hr"?_ccoWhStoreCode(r.shop):{store:_retCcStore(),wh:_retCcWh()};
       return {key:_retFnv(base)+(n>1?"-"+n:""),ymd:ymd,shop:r.shop||"",orderNo:r.orderNo||"",prod:r.prod||"",qty:r.qty,
               code:r.colorCode||"",price:(r.price===""||r.price==null||isNaN(Number(r.price)))?"":Number(r.price),
-              store:w.store||"",wh:w.wh||"",unknown:!!w.unknown,bad:!!r.bad,priceFrom:r.priceFrom||""};
+              store:w.store||"",wh:w.wh||"",unknown:!!w.unknown,bad:!!r.bad,priceFrom:r.priceFrom||"",matchBad:r.matchBad||""};
     });
     return {rows:out,skip:skip,at:new Date().toISOString()};
   });
