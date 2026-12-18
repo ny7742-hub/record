@@ -20708,8 +20708,10 @@ function _hsSiteCell(r,NUM,bd){
   if(!x)return '<td style="'+NUM+bd+';color:#b45309;font-weight:800" title="사이트 표에서 이 색을 못 찾았습니다(판매상품코드·색 이름 확인)">?</td>';
   var stop=_hsStStop(site,x),stNm=_hsStNm(site,x);
   var tip=site==="hns"?x.n+" / "+x.c+" · 주문가능 "+x.q+" · "+stNm+" · 실재고 "+x.real+" · 접수 "+x.ord+" ("+k+")":site==="lotte"?x.n+" / "+x.c+" · 주문가능 "+x.q+" · "+stNm+" · 판매가능 "+x.max+" · 판매누적 "+x.sold+" ("+k+")":x.n+" / "+x.c+" · 남은수량 "+x.q+" · "+stNm+" · 최대판매가능 "+x.max+" · 지금까지 판매 "+x.sold+" ("+k+")";
-  return '<td style="'+NUM+bd+';color:'+(x.q<=0?'#dc2626':'#0f172a')+'" title="'+_escX(tip)+'">'
-    +(Number(x.q)||0).toLocaleString()+(stop?'<div class="hsStopTag" style="display:inline-block;margin-top:1px;font-size:9.5px;font-weight:800;color:#fff;background:#dc2626;border-radius:4px;padding:0 5px;white-space:nowrap">'+_escX(stNm)+'</div>':'')+'</td>';
+  /* 현대 일시중단은 0으로(2026-12-18 영업2팀 "현대도 0 넣으면 사이트 재고 0으로") — 현대는 수량 0을 안 받아 0을 넣으면 일시중단만 되고 남은수량은 그대로 남는다. 팔 수 없으니 0, 사이트 남은수량은 풍선 도움말 */
+  var qv=site==="hmall"&&stop?0:(Number(x.q)||0);if(qv!==(Number(x.q)||0))tip+=" · 일시중단이라 0으로 표시(사이트 남은수량 "+x.q+")";
+  return '<td style="'+NUM+bd+';color:'+(qv<=0?'#dc2626':'#0f172a')+'" title="'+_escX(tip)+'">'
+    +qv.toLocaleString()+(stop?'<div class="hsStopTag" style="display:inline-block;margin-top:1px;font-size:9.5px;font-weight:800;color:#fff;background:#dc2626;border-radius:4px;padding:0 5px;white-space:nowrap">'+_escX(stNm)+'</div>':'')+'</td>';
 }
 /* 사이트 입력 → [📤 넣기](2026-12-11 영업2팀 "수량을 기재하면 홈쇼핑에도 수정") — ws/hsSiteSetReq {id,by,at,site,items:[{key,qty,name,color}],save:true}
    → 자동화 PC saip-watch hsSiteSetReqTick → automation/hs-site-stock-set.mjs가 현대홈쇼핑 상품속성별 재고 현황에서 그 색만 바꿔 저장(F2) → 다시 읽어 확인 → {doneAt,note,results} · ws/hsSiteStock도 새로.
@@ -20757,7 +20759,7 @@ function _hsSiteInCell(r,TD,bd){
   /* 홈앤 저장 시험(2026-12-11) — 사이트가 "쇼핑몰 상품만 수정가능합니다"로 거절: 방송상품(소싱매체 01)은 협력사가 수량을 못 바꾼다. 지금 상품은 모두 방송상품이라 입력칸 닫음 */
   if(site==="hns")return '<td style="'+TD+bd+';text-align:center;color:#5b6675;font-size:10px;font-weight:700" title="홈앤쇼핑은 확인만 — 사이트 재고는 읽어 오지만, 방송상품은 협력사가 수량을 바꿀 수 없습니다(사이트 답: 쇼핑몰 상품만 수정가능). 바꿀 일은 홈앤 담당 MD에게 요청">확인만</td>';
   if(site==="hns"&&S.rows[k].st&&S.rows[k].st!=="진행")return '<td style="'+TD+bd+';text-align:center;color:#5b6675" title="'+_escX(S.rows[k].st)+' — 진행으로 되돌리기는 홈앤 담당 MD만 할 수 있어 넣지 않습니다">–</td>';
-  return '<td style="'+TD+bd+';text-align:center;padding:2px 4px"><input type="text" inputmode="numeric" data-k="'+_escX(sk)+'" value="'+v+'" oninput="hsSiteInInput(this)" placeholder="'+(Number(S.rows[k].q)||0)+'" title="'+(site==="hns"?"홈앤쇼핑 주문가능수량을 이 수로 (판매구분은 그대로)":site==="lotte"?"롯데홈쇼핑 판매가능수량을 이 수로 · 0 = 일시중단(품절), 1 이상 = 판매진행":"현대홈쇼핑 남은수량을 이 수로 (0 = 일시중단)")+' — 다 적고 머리글 📤 넣기" style="width:54px;padding:2px 4px;border:1px solid #cbd5e1;border-radius:5px;font-size:12px;text-align:right"></td>';
+  return '<td style="'+TD+bd+';text-align:center;padding:2px 4px"><input type="text" inputmode="numeric" data-k="'+_escX(sk)+'" value="'+v+'" oninput="hsSiteInInput(this)" placeholder="'+(site==="hmall"&&_hsStStop(site,S.rows[k])?0:(Number(S.rows[k].q)||0))+'" title="'+(site==="hns"?"홈앤쇼핑 주문가능수량을 이 수로 (판매구분은 그대로)":site==="lotte"?"롯데홈쇼핑 판매가능수량을 이 수로 · 0 = 일시중단(품절), 1 이상 = 판매진행":"현대홈쇼핑 남은수량을 이 수로 (0 = 일시중단)")+' — 다 적고 머리글 📤 넣기" style="width:54px;padding:2px 4px;border:1px solid #cbd5e1;border-radius:5px;font-size:12px;text-align:right"></td>';
 }
 /* 상품명 줄이기(2026-12-11 영업2팀 "[화이트샌즈] 25SS 린넨 퍼퓰러 라운드 버킷햇 케디리(Kediri) → 케디리, 화이트샌즈 내맘대로 썬캡 UV차단 숏 카멜라 → 숏 카멜라")
    [..]·★·화이트샌즈·시즌(25SS)·괄호(영문)·"- 손목형" 같은 꼬리를 떼고 마지막 낱말(모델 이름). 앞 낱말이 숏·롱·뉴·미니·빅이면 붙이고, 마지막이 색이면 앞 낱말과 같이. 전체 이름은 풍선 도움말 */
