@@ -1,7 +1,7 @@
 // 엔화(100엔) 환율 수집 — GitHub Actions(trader-quotes.yml)가 trader 시세와 같이 돌린다.
 // 사용: node fx/fetch.mjs <출력 폴더>  → <출력>/JPY.json
 // 출처: 네이버 증권 시장지표(하나은행 고시) — 일별 매매기준율·현찰 살 때/팔 때·송금 보낼 때/받을 때, 약 3년치
-import { writeFile, mkdir } from 'node:fs/promises';
+import { writeFile, mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const out = process.argv[2] || 'out/fx';
@@ -37,3 +37,33 @@ try {
 await mkdir(out, { recursive: true });
 await writeFile(join(out, 'JPY.json'), JSON.stringify({ code: CODE, unit: '100엔', src: '네이버 증권(하나은행 고시)', updated: new Date().toISOString(), now, rows }));
 console.log('JPY', rows.length, rows[0][0], '~', rows.at(-1).join(','), now && now.at);
+
+// 시간 단위(2026-12-18): 네이버는 '오늘' 회차만 주므로 매번 받아 날짜별로 쌓는다 → JPYH.json
+// days: { 'YYYY-MM-DD': [['HH:MM', 기준율], ...] } — 10분마다 그 칸의 마지막 회차, 최근 40일만
+try {
+  const HF = join(out, 'JPYH.json');
+  let H = { days: {} };
+  try { H = JSON.parse(await readFile(HF, 'utf8')); if (!H.days) H.days = {}; } catch {}
+  const r = await fetch(`https://m.stock.naver.com/front-api/chart/pricesByPeriod?reutersCode=${CODE}&category=exchange&chartInfoType=marketindex&scriptChartType=day`, { headers: UA });
+  const res = (await r.json()).result || {};
+  const tb = String(res.tradeBaseAt || '');
+  const pi = Array.isArray(res.priceInfos) ? res.priceInfos : [];
+  if (/^\d{8}$/.test(tb) && pi.length) {
+    const day = `${tb.slice(0, 4)}-${tb.slice(4, 6)}-${tb.slice(6)}`;
+    const slot = new Map();
+    for (const x of pi) {
+      const t = String(x.localDateTime || ''), v = num(x.currentPrice);
+      if (t.length < 12 || !v || t.slice(0, 8) !== tb) continue;
+      const hh = t.slice(8, 10), mm = t.slice(10, 12);
+      slot.set(hh + Math.floor(+mm / 10), [`${hh}:${mm}`, v]);
+    }
+    const pts = [...slot.values()].sort((a, b) => a[0] < b[0] ? -1 : 1);
+    // 이미 받은 것보다 적으면(늦은 밤 조회 누락 등) 덮지 않는다
+    if (pts.length >= (H.days[day] || []).length) H.days[day] = pts;
+    const keep = Object.keys(H.days).sort().slice(-40);
+    H.days = Object.fromEntries(keep.map(k => [k, H.days[k]]));
+    H.updated = new Date().toISOString();
+    await writeFile(HF, JSON.stringify(H));
+    console.log('JPYH', day, pts.length, '칸 ·', keep.length, '일');
+  }
+} catch (e) { console.error('JPYH', e.message); }

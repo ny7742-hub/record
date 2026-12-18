@@ -47,6 +47,8 @@ h2{font-size:21px;margin-bottom:10px}
 @media(max-width:600px){.pbk{grid-column:1/-1;margin-top:-4px}}
 svg#ch{width:100%;height:340px;display:block}
 @media(max-width:600px){svg#ch{height:250px}}
+svg#chH{width:100%;height:260px;display:block}.dl{stroke:var(--line);stroke-width:1;stroke-dasharray:2 3}
+@media(max-width:600px){svg#chH{height:210px}}
 .gl{stroke:var(--line);stroke-width:1}.ax{fill:var(--mut);font-size:12px}
 .pl{fill:none;stroke:var(--ink);stroke-width:1.8}.ma{fill:none;stroke:var(--mut);stroke-width:1.3;stroke-dasharray:4 3}
 .bb{fill:var(--acc);opacity:.08}
@@ -115,6 +117,11 @@ footer{font-size:12px;color:var(--mut)}
     <span class="note">파란 점선 = 사기 목표 · 빨간 점선 = 팔기 목표 · 초록 = 내가 산 값 · 옅은 띠 = 볼린저 밴드(20일, 2σ)</span>
   </div>
   <svg id="ch" role="img" aria-label="100엔 환율 차트"></svg>
+  <div class="row" style="justify-content:space-between;margin-top:18px">
+    <div class="row" style="margin-top:0"><b style="font-size:16px">시간 단위</b><div class="tabs" id="rngH" aria-label="시간 차트 기간" style="margin:0"></div></div>
+    <span class="note" id="hNote"></span>
+  </div>
+  <svg id="chH" role="img" aria-label="100엔 환율 시간 단위 차트"></svg>
 </div></div>
 
 <div class="band" style="padding-top:0"><div class="wrap grid">
@@ -208,6 +215,7 @@ const fmt=(v,d=2)=>v==null||!isFinite(v)?'-':v.toLocaleString('ko-KR',{minimumFr
 const won=v=>v==null||!isFinite(v)?'-':Math.round(v).toLocaleString('ko-KR')+'원';
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let D=null, RNG=250, lastNoti='';
+const RAWH=RAW.replace('JPY.json','JPYH.json');let DH=null, RNGH=1;
 const BANKS0=[
   {n:'토스뱅크 외화통장',k:'acct',b:100,s:100},
   {n:'트래블월렛',k:'acct',b:100,s:0,tw:1},
@@ -257,6 +265,10 @@ async function load(){
     try{const r=await fetch(u,{cache:'no-store'});if(r.ok){j=await r.json();from=u.startsWith('http')?'자동 수집':'저장된 사본';break}}catch(e){}
   }
   if(!j||!j.rows||j.rows.length<60){$('err').style.display='block';$('err').textContent='시세를 불러오지 못했어요. 잠시 뒤 새로고침해 주세요.';return}
+  // 시간 단위(JPYH.json) — 없어도 일별 화면은 그대로
+  for(const u of [RAWH+'?t='+Math.floor(Date.now()/300000),'fx/JPYH.json?t='+Date.now()]){
+    try{const r=await fetch(u,{cache:'no-store'});if(r.ok){const h=await r.json();if(h&&h.days){DH=h;break}}}catch(e){}
+  }
   D=j;D.from=from;render();
 }
 
@@ -332,7 +344,7 @@ function render(){
   if(!$('aR').value)$('aR').placeholder=fmt(effBuy(nowRow)).replace(/,/g,'');
   if(!$('aD').value)$('aD').value=new Date(Date.now()+9*3600e3).toISOString().slice(0,10);
 
-  renderHold(nowRow);renderChart(bt,st,avgRate);backtest();renderBanks(nowRow);renderEvents();
+  renderHold(nowRow);renderChart(bt,st,avgRate);renderChartH(bt,st,avgRate);backtest();renderBanks(nowRow);renderEvents();
   // 알림
   if(+S.noti&&'Notification' in window&&Notification.permission==='granted'){
     const key=now<=bt?'b'+last[0]:now>=st?'s'+last[0]:'';
@@ -364,6 +376,41 @@ function renderChart(bt,st,avgRate){
   for(const h of S.hold){let i=di.get(h.d);if(i==null){i=R.findIndex(r=>r[0]>=h.d);if(i<0)i=R.length-1}if(i>=off)g+=`<circle class="mk" cx="${X(i)}" cy="${Y(h.r)}" r="5"><title>${h.d} ¥${h.y.toLocaleString()} @${h.r}</title></circle>`}
   g+=`<circle cx="${X(R.length-1)}" cy="${Y(base.at(-1))}" r="4" fill="currentColor"/>`;
   svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.innerHTML=g;
+}
+
+// 시간 단위 차트(2026-12-18): 오늘 = 10분마다, 1주·1개월 = 1시간마다(그 시간 마지막 회차). 밤·주말은 건너뛰고 이어 그린다.
+function renderChartH(bt,st,avgRate){
+  const svg=$('chH'),W=svg.clientWidth||900,H=svg.clientHeight||260,pl=W<500?38:52,pr=W<500?62:82,pt=12,pb=26;
+  const days=DH?Object.keys(DH.days).sort():[];
+  if(!days.length){svg.innerHTML='';$('hNote').textContent='시간 자료가 아직 없어요 — 자동 수집이 돌면 쌓입니다.';return}
+  const sel=days.slice(-RNGH),pts=[];
+  for(const d of sel){let a=DH.days[d]||[];
+    if(RNGH>1){const m=new Map();for(const p of a)m.set(p[0].slice(0,2),p);a=[...m.values()]}
+    for(const p of a)pts.push({d,t:p[0],v:p[1]})}
+  // 수집 뒤 새로 들어온 지금 회차 덧붙이기
+  if(D.now&&D.now.base&&D.now.at){const nd=D.now.at.slice(0,10),nt=D.now.at.slice(11,16),l=pts.at(-1);
+    if(l&&nd===l.d&&nt>l.t)pts.push({d:nd,t:nt,v:D.now.base});else if(l&&nd>l.d&&RNGH===1){pts.length=0;pts.push({d:nd,t:nt,v:D.now.base})}}
+  if(!pts.length){svg.innerHTML='';return}
+  const d0=pts[0].d,pr0=D.rows.filter(r=>r[0]<d0).at(-1),prevC=RNGH===1&&pr0?pr0[1]:null;
+  const vs=pts.map(p=>p.v);let lo=Math.min(...vs,...(prevC?[prevC]:[])),hi=Math.max(...vs,...(prevC?[prevC]:[]));
+  const span=Math.max(hi-lo,lo*0.004),lines=[[bt,'b','사기 '+bt.toFixed(0)],[st,'s','팔기 '+st.toFixed(0)],...(avgRate?[[avgRate,'h','내 평균 '+avgRate.toFixed(0)]]:[])].filter(([v])=>v>lo-span*0.6&&v<hi+span*0.6);
+  for(const [v] of lines){lo=Math.min(lo,v);hi=Math.max(hi,v)}
+  if(hi-lo<lo*0.004){const c=(hi+lo)/2;lo=c-c*0.002;hi=c+c*0.002}
+  const pad=(hi-lo)*0.06;lo-=pad;hi+=pad;
+  const n=pts.length,X=i=>pl+i/(n-1||1)*(W-pl-pr),Y=v=>pt+(hi-v)/(hi-lo)*(H-pt-pb);
+  let g='';const step=(hi-lo)/4;
+  for(let k=0;k<=4;k++){const v=lo+step*k;g+=`<line class="gl" x1="${pl}" x2="${W-pr}" y1="${Y(v)}" y2="${Y(v)}"/><text class="ax" x="${pl-6}" y="${Y(v)+4}" text-anchor="end">${v.toFixed(hi-lo<8?1:0)}</text>`}
+  let lastX=-99;
+  pts.forEach((p,i)=>{const nd=i===0||p.d!==pts[i-1].d;
+    if(RNGH===1){const hh=+p.t.slice(0,2);if((i===0||p.t.slice(0,2)!==pts[i-1].t.slice(0,2))&&X(i)-lastX>=40){lastX=X(i);g+=`<text class="ax" x="${X(i)}" y="${H-6}" text-anchor="middle">${hh}시</text>`}}
+    else if(nd){if(i>0)g+=`<line class="dl" x1="${X(i)}" x2="${X(i)}" y1="${pt}" y2="${H-pb}"/>`;if(X(i)-lastX>=40){lastX=X(i);g+=`<text class="ax" x="${X(i)}" y="${H-6}" text-anchor="${i===0?'start':'middle'}">${+p.d.slice(5,7)}/${+p.d.slice(8)}</text>`}}});
+  if(prevC)g+=`<line class="ma" x1="${pl}" x2="${W-pr}" y1="${Y(prevC)}" y2="${Y(prevC)}"/><text class="ax" x="${W-pr+4}" y="${Y(prevC)+4}">어제 ${prevC.toFixed(0)}</text>`;
+  g+=`<path class="pl" d="M${pts.map((p,i)=>X(i)+','+Y(p.v)).join('L')}"/>`;
+  for(const [v,c,t] of lines)g+=`<line class="l${c}" x1="${pl}" x2="${W-pr}" y1="${Y(v)}" y2="${Y(v)}"/><text class="t${c}" x="${W-pr+4}" y="${Y(v)+4}">${t}</text>`;
+  g+=`<circle cx="${X(n-1)}" cy="${Y(pts.at(-1).v)}" r="4" fill="currentColor"><title>${pts.at(-1).d} ${pts.at(-1).t} ${fmt(pts.at(-1).v)}</title></circle>`;
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.innerHTML=g;
+  const mn=Math.min(...vs),mx=Math.max(...vs),f=p=>`${+p.d.slice(5,7)}/${+p.d.slice(8)}`;
+  $('hNote').textContent=(RNGH===1?`${f(pts[0])} ${pts[0].t}~${pts.at(-1).t} · 10분마다`:`${f(pts[0])}~${f(pts.at(-1))} · 1시간마다`)+` · 최저 ${fmt(mn)} · 최고 ${fmt(mx)}`+(prevC?` · 어제 마감 대비 ${pts.at(-1).v-prevC>=0?'+':''}${fmt(pts.at(-1).v-prevC)}`:'')+(RNGH>1&&days.length<RNGH?` · 아직 ${days.length}일치만 쌓였어요(${f({d:days[0]})}부터)`:'');
 }
 
 function renderHold(nowRow){
@@ -459,6 +506,9 @@ document.addEventListener('click',e=>{const t=e.target;if(t.dataset&&t.dataset.b
 const RG=[['3개월',63],['6개월',125],['1년',250],['2년',500],['3년',800]];
 $('rng').innerHTML=RG.map(([t,v])=>`<button data-r="${v}" aria-pressed="${v===RNG}">${t}</button>`).join('');
 $('rng').addEventListener('click',e=>{const v=+e.target.dataset.r;if(!v)return;RNG=v;[...$('rng').children].forEach(b=>b.setAttribute('aria-pressed',+b.dataset.r===v));D&&render()});
+const RGH=[['오늘',1],['1주',5],['1개월',22]];
+$('rngH').innerHTML=RGH.map(([t,v])=>`<button data-r="${v}" aria-pressed="${v===RNGH}">${t}</button>`).join('');
+$('rngH').addEventListener('click',e=>{const v=+e.target.dataset.r;if(!v)return;RNGH=v;[...$('rngH').children].forEach(b=>b.setAttribute('aria-pressed',+b.dataset.r===v));D&&render()});
 addEventListener('resize',()=>{clearTimeout(window._rt);window._rt=setTimeout(()=>D&&render(),150)});
 load();setInterval(load,5*60e3);
 </script>
