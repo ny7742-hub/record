@@ -383,16 +383,20 @@ function renderChartH(bt,st,avgRate){
   const svg=$('chH'),W=svg.clientWidth||900,H=svg.clientHeight||260,pl=W<500?38:52,pr=W<500?62:82,pt=12,pb=26;
   const days=DH?Object.keys(DH.days).sort():[];
   if(!days.length){svg.innerHTML='';$('hNote').textContent='시간 자료가 아직 없어요 — 자동 수집이 돌면 쌓입니다.';return}
-  const sel=days.slice(-RNGH),pts=[];
-  for(const d of sel){let a=DH.days[d]||[];
+  // 쌓인 날 전부를 같은 간격으로 이어 붙여 볼린저 밴드(20칸, 2σ)를 계산한 뒤, 고른 기간만 그린다(앞날 자료로 밴드 시작이 비지 않게)
+  const all=[];
+  for(const d of days){let a=DH.days[d]||[];
     if(RNGH>1){const m=new Map();for(const p of a)m.set(p[0].slice(0,2),p);a=[...m.values()]}
-    for(const p of a)pts.push({d,t:p[0],v:p[1]})}
+    for(const p of a)all.push({d,t:p[0],v:p[1]})}
   // 수집 뒤 새로 들어온 지금 회차 덧붙이기
-  if(D.now&&D.now.base&&D.now.at){const nd=D.now.at.slice(0,10),nt=D.now.at.slice(11,16),l=pts.at(-1);
-    if(l&&nd===l.d&&nt>l.t)pts.push({d:nd,t:nt,v:D.now.base});else if(l&&nd>l.d&&RNGH===1){pts.length=0;pts.push({d:nd,t:nt,v:D.now.base})}}
+  if(D.now&&D.now.base&&D.now.at){const nd=D.now.at.slice(0,10),nt=D.now.at.slice(11,16),l=all.at(-1);
+    if(l&&(nd>l.d||(nd===l.d&&nt>l.t))){if(RNGH>1&&nd===l.d&&nt.slice(0,2)===l.t.slice(0,2))all.pop();all.push({d:nd,t:nt,v:D.now.base})}}
+  const sd0=[...new Set(all.map(p=>p.d))].slice(-RNGH)[0],off=Math.max(0,all.findIndex(p=>p.d>=sd0));
+  const av=all.map(p=>p.v),pts=all.slice(off),bands=[];
+  for(let i=off;i<all.length;i++){const m=sma(av,20,i);if(m!=null){const s=sd(av,20,i);bands.push([i-off,m-2*s,m+2*s,m])}}
   if(!pts.length){svg.innerHTML='';return}
   const d0=pts[0].d,pr0=D.rows.filter(r=>r[0]<d0).at(-1),prevC=RNGH===1&&pr0?pr0[1]:null;
-  const vs=pts.map(p=>p.v);let lo=Math.min(...vs,...(prevC?[prevC]:[])),hi=Math.max(...vs,...(prevC?[prevC]:[]));
+  const vs=pts.map(p=>p.v),bx=[...bands.map(b=>b[1]),...bands.map(b=>b[2])];let lo=Math.min(...vs,...bx,...(prevC?[prevC]:[])),hi=Math.max(...vs,...bx,...(prevC?[prevC]:[]));
   const span=Math.max(hi-lo,lo*0.004),lines=[[bt,'b','사기 '+bt.toFixed(0)],[st,'s','팔기 '+st.toFixed(0)],...(avgRate?[[avgRate,'h','내 평균 '+avgRate.toFixed(0)]]:[])].filter(([v])=>v>lo-span*0.6&&v<hi+span*0.6);
   for(const [v] of lines){lo=Math.min(lo,v);hi=Math.max(hi,v)}
   if(hi-lo<lo*0.004){const c=(hi+lo)/2;lo=c-c*0.002;hi=c+c*0.002}
@@ -404,13 +408,15 @@ function renderChartH(bt,st,avgRate){
   pts.forEach((p,i)=>{const nd=i===0||p.d!==pts[i-1].d;
     if(RNGH===1){const hh=+p.t.slice(0,2);if((i===0||p.t.slice(0,2)!==pts[i-1].t.slice(0,2))&&X(i)-lastX>=40){lastX=X(i);g+=`<text class="ax" x="${X(i)}" y="${H-6}" text-anchor="middle">${hh}시</text>`}}
     else if(nd){if(i>0)g+=`<line class="dl" x1="${X(i)}" x2="${X(i)}" y1="${pt}" y2="${H-pb}"/>`;if(X(i)-lastX>=40){lastX=X(i);g+=`<text class="ax" x="${X(i)}" y="${H-6}" text-anchor="${i===0?'start':'middle'}">${+p.d.slice(5,7)}/${+p.d.slice(8)}</text>`}}});
+  if(bands.length>1){g+=`<path class="bb" d="M${bands.map(b=>X(b[0])+','+Y(b[2])).join('L')}L${bands.slice().reverse().map(b=>X(b[0])+','+Y(b[1])).join('L')}Z"/>`;
+    g+=`<path class="ma" style="opacity:.6" d="M${bands.map(b=>X(b[0])+','+Y(b[3])).join('L')}"/>`}
   if(prevC)g+=`<line class="ma" x1="${pl}" x2="${W-pr}" y1="${Y(prevC)}" y2="${Y(prevC)}"/><text class="ax" x="${W-pr+4}" y="${Y(prevC)+4}">어제 ${prevC.toFixed(0)}</text>`;
   g+=`<path class="pl" d="M${pts.map((p,i)=>X(i)+','+Y(p.v)).join('L')}"/>`;
   for(const [v,c,t] of lines)g+=`<line class="l${c}" x1="${pl}" x2="${W-pr}" y1="${Y(v)}" y2="${Y(v)}"/><text class="t${c}" x="${W-pr+4}" y="${Y(v)+4}">${t}</text>`;
   g+=`<circle cx="${X(n-1)}" cy="${Y(pts.at(-1).v)}" r="4" fill="currentColor"><title>${pts.at(-1).d} ${pts.at(-1).t} ${fmt(pts.at(-1).v)}</title></circle>`;
   svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.innerHTML=g;
   const mn=Math.min(...vs),mx=Math.max(...vs),f=p=>`${+p.d.slice(5,7)}/${+p.d.slice(8)}`;
-  $('hNote').textContent=(RNGH===1?`${f(pts[0])} ${pts[0].t}~${pts.at(-1).t} · 10분마다`:`${f(pts[0])}~${f(pts.at(-1))} · 1시간마다`)+` · 최저 ${fmt(mn)} · 최고 ${fmt(mx)}`+(prevC?` · 어제 마감 대비 ${pts.at(-1).v-prevC>=0?'+':''}${fmt(pts.at(-1).v-prevC)}`:'')+(RNGH>1&&days.length<RNGH?` · 아직 ${days.length}일치만 쌓였어요(${f({d:days[0]})}부터)`:'');
+  $('hNote').textContent=(RNGH===1?`${f(pts[0])} ${pts[0].t}~${pts.at(-1).t} · 10분마다`:`${f(pts[0])}~${f(pts.at(-1))} · 1시간마다`)+` · 최저 ${fmt(mn)} · 최고 ${fmt(mx)}`+(prevC?` · 어제 마감 대비 ${pts.at(-1).v-prevC>=0?'+':''}${fmt(pts.at(-1).v-prevC)}`:'')+(bands.length<2?' · 볼린저 밴드(20칸)는 칸이 더 쌓이면 보여요':' · 띠 = 볼린저 밴드(20칸, 2σ)')+(RNGH>1&&days.length<RNGH?` · 아직 ${days.length}일치만 쌓였어요(${f({d:days[0]})}부터)`:'');
 }
 
 function renderHold(nowRow){
