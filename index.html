@@ -1895,6 +1895,7 @@ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",
       <select id="dsYear" onchange="renderDaily()" style="padding:5px 8px;border:1px solid #d1d5db;border-radius:8px;font-size:13px;color:#374151;background:white"></select>
       <select id="dsMonth" onchange="renderDaily()" style="padding:5px 8px;border:1px solid #d1d5db;border-radius:8px;font-size:13px;color:#374151;background:white"></select>
       <button onclick="dsAddStore()" class="bs" style="padding:5px 12px;font-size:12px">+ 매장</button>
+      <button id="dsOrderResetBtn" onclick="dsOrderReset()" class="bs" style="padding:5px 12px;font-size:12px;display:none" title="◀▶로 바꾼 이 달 매장 순서를 백화점 탭 순서로 되돌립니다">↺ 백화점 순서로</button>
       <button onclick="openDsFocusModal()" class="bs" style="padding:5px 12px;font-size:12px;background:#fef3c7;border-color:#fbbf24;color:#92400e" title="기간·매장을 지정하면 온라인 칸이 노랗게 표시됩니다">🟡 온라인 주력주차</button>
       <span id="dsFocusBadges" style="display:flex;gap:5px;flex-wrap:wrap;align-items:center"></span>
       <button onclick="dsEdiRun()" class="bg" style="padding:5px 12px;font-size:12px;font-weight:700" title="롯데 파트너포탈·현대 H-Partners에서 이번 달 1일~어제 매출을 받아 백화점·온라인·EDI 칸(수량 포함)을 채웁니다 — 자동화가 설치된 PC에서만 동작">📥 일별매출 등록</button>
@@ -22196,7 +22197,7 @@ function dsSyncOrderFromDept(){
   }
   reorder(dailySalesDB.stores);
   if(dailySalesDB.monthStores){
-    Object.keys(dailySalesDB.monthStores).forEach(function(mk){reorder(dailySalesDB.monthStores[mk]);});
+    Object.keys(dailySalesDB.monthStores).forEach(function(mk){if(!(dailySalesDB.orderFix||{})[mk])reorder(dailySalesDB.monthStores[mk]);});   /* ◀▶로 순서를 바꾼 달은 그대로(2026-12-18) */
   }
   if(changed)saveDaily();
 }
@@ -22333,6 +22334,18 @@ function dsAddStore(){
   if(dailySalesDB.stores&&!dailySalesDB.stores.some(function(s){return s.name===nm;}))dailySalesDB.stores.push({name:nm,target:"",prevYear:"",period:"",code:cd});
   _dsAutoFill();
   saveDaily();renderDaily();
+}
+/* 매장 순서 바꾸기(2026-12-18 영업2팀 "일별매출 매장간 순서 바꿀수있게") — 그 달만, 바꾼 달은 백화점 탭 순서 맞춤(dsSyncOrderFromDept)을 건너뛴다 */
+function dsMoveStore(i,dir){
+  var mk=dsKey(),list=dsStores(mk),j=i+dir;if(!list[i]||!list[j])return;
+  var t=list[i];list[i]=list[j];list[j]=t;
+  if(!dailySalesDB.orderFix)dailySalesDB.orderFix={};dailySalesDB.orderFix[mk]=true;
+  saveDaily();renderDaily();
+}
+function dsOrderReset(){
+  var mk=dsKey();if(!(dailySalesDB.orderFix||{})[mk])return;
+  if(!confirm("["+mk+"] 매장 순서를 백화점 탭 순서로 되돌릴까요?"))return;
+  delete dailySalesDB.orderFix[mk];saveDaily();renderDaily();
 }
 function dsDelStore(i){
   var mk=dsKey(),list=dsStores(mk),st=list[i];if(!st)return;var nm=st.name;
@@ -22632,6 +22645,7 @@ function renderDaily(){
     _pb.textContent="📥 이카운트 판매조회";_pb.style.display=_ec?"":"none";
     _pb.title=_ec?"자동화 PC가 이카운트 판매조회를 이 달 1일~오늘로 다시 읽어(3~6분) 매장코드(=이카운트 거래처)가 같은 매장의 이카운트 칸을 채웁니다 — 손으로 고친 칸은 그대로":"";}}catch(e){}
   dsSyncOrderFromDept();
+  try{var _orb=document.getElementById("dsOrderResetBtn");if(_orb)_orb.style.display=(dailySalesDB.orderFix||{})[dsKey()]?"":"none";}catch(e){}
   try{_dsAddPopStores(dsKey());}catch(e){}   /* 그 달 팝업 매장 자동 추가(2026-12-08) */
   dsFillSelectors();
   var wrap=document.getElementById("dailyTableWrap");if(!wrap)return;
@@ -22653,7 +22667,7 @@ function renderDaily(){
       :(s.period?'<span style="font-size:12px;color:#ea580c;font-weight:700;white-space:nowrap" title="팝업기간(손으로 적은 값)">🎪'+_esc(s.period)+'</span>':'');
     var _dsUpBtn='<label title="파일 업로드 (판매수량·총매출) — 매장 이름칸에 파일을 끌어다 놓아도 됩니다" style="cursor:pointer;font-size:12px;line-height:1;user-select:none">📁<input type="file" accept=".xlsx,.xls" style="display:none" onchange="dsLoadStoreFile(event,'+si+')"></label>';
     /* 삭제(✕)는 업로드(📁) 바로 옆이면 잘못 눌러 매장이 지워지므로, 헤더 오른쪽 끝으로 떼어 놓는다 */
-    h+='<div style="position:relative;display:flex;align-items:center;gap:4px;justify-content:center;margin-bottom:3px;padding:0 18px"><span contenteditable="true" onblur="dsRenameStore('+si+',this.textContent)" style="outline:none;min-width:40px;font-weight:700;font-size:13px">'+_esc(s.name)+'</span>'
+    h+='<div style="position:relative;display:flex;align-items:center;gap:4px;justify-content:center;margin-bottom:3px;padding:0 18px 0 34px"><span style="position:absolute;left:0;top:50%;transform:translateY(-50%);display:flex;gap:1px">'+(si>0?'<button onclick="dsMoveStore('+si+',-1)" title="왼쪽으로 옮기기" style="border:none;background:none;color:#1b6e82;cursor:pointer;font-size:11px;padding:0 2px;line-height:1">◀</button>':'<span style="width:15px"></span>')+(si<stores.length-1?'<button onclick="dsMoveStore('+si+',1)" title="오른쪽으로 옮기기" style="border:none;background:none;color:#1b6e82;cursor:pointer;font-size:11px;padding:0 2px;line-height:1">▶</button>':'')+'</span><span contenteditable="true" onblur="dsRenameStore('+si+',this.textContent)" style="outline:none;min-width:40px;font-weight:700;font-size:13px">'+_esc(s.name)+'</span>'
       +'<input value="'+_esc(s.code||"")+'" list="dsCodeList" placeholder="'+_esc(_dsStoreCode(s)||"코드")+'" onblur="dsMeta('+si+',\'code\',this.value)" title="매장코드(이카운트 거래처) — 이 코드로 맞춰 EDI·이카운트 칸을 채웁니다" style="width:56px;border:1px solid '+(_dsStoreCode(s)?"#93c5fd":"#e2b980")+';background:'+(_dsStoreCode(s)?"#eff6ff":"#fffbeb")+';border-radius:4px;font-size:10.5px;text-align:center;padding:1px 2px;outline:none;font-weight:700;color:#1b6e82">'
       +_dsPopupBanner+(_dsPP.length?'':_dsFeeBox(s,si))+_dsUpBtn+'<button onclick="dsDelStore('+si+')" title="매장 삭제" style="position:absolute;right:0;top:50%;transform:translateY(-50%);border:none;background:none;color:#dc2626;cursor:pointer;font-size:11px;padding:0 2px;line-height:1">✕</button></div>';
     h+='<div class="ds-meta">';
