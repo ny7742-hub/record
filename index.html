@@ -12778,9 +12778,10 @@ function _a2PlLine(){
   var box=document.getElementById("auto2PlSites");if(!box||typeof PL_SITES==="undefined")return;
   var P=portalLogin,age=P&&P.at?Math.round((Date.now()-new Date(P.at).getTime())/60000):null,stale=age==null||age>15;
   var ck=typeof _plCheckState==="function"?_plCheckState():"",S=(P&&P.sites)||{};
-  var portal=typeof _qcPortalMode==="function"&&_qcPortalMode();
+  var portal=typeof _qcPortalMode==="function"&&_qcPortalMode(),ccRest=_ccDssRestWhy();
   box.innerHTML=PL_SITES.map(function(x){
     var v=S[x.k]||{},st=ck==="wait"?"chk":stale?"?":(v.state||"?");
+    if(ccRest&&/^dss[12]$/.test(x.k)&&st!=="in"&&st!=="chk"){st="rest";v={why:ccRest+" — 오늘은 로그인 안 해도 됩니다"};}
     var nm=_escX(x.name.replace("코스트코 ","")),tip=x.name+(x.win?" "+x.win:"")+" — "+x.use;
     if(st==="in")return '<span class="pl1 in" data-st="in" title="'+_escX(tip)+' · 로그인됨">✅ '+nm+'</span>';
     if(st==="chk")return '<span class="pl1 chk" data-st="chk">🔄 '+nm+'</span>';
@@ -12802,8 +12803,25 @@ function _a2PlLine(){
     var href=portal&&!hsOtp?"portalopen:"+x.open:"#";
     return '<a class="pl1 out" data-st="out" href="'+_escX(href)+'" onclick="'+(hsOtp?"return hsLtLoginGo(this,'"+x.open+"')":portal?'setTimeout(renderPortalLogin,500)':"return a2PortalOpen('"+x.open+"',this)")+'"'
       +' title="'+_escX(tip+" · "+why+" — 눌러서 자동화 창"+(portal?"":"(자동화 PC)")+"에서 로그인"+(x.want?" ("+_ccTeamNm(x.want)+" 아이디)":""))+'">❌ '+nm+' ↗</a>';
-  }).join("")+'<a class="pl1" id="slackOtpChip" href="#" onclick="return slackOtpGo(this)" title="슬랙 2단계 인증번호(Google OTP와 같은 번호)를 자동화 PC가 만들어 슬랙 #인증번호 방에 한 번 올립니다">🔑 슬랙 인증번호</a>';
-  _slackOtpShow();
+  }).join("");
+  /* 🔑 슬랙 인증번호 칩은 2026-12-18 뺐다(영업2팀 "안 되면 삭제" — 자동화 PC에 slack-totp.json 열쇠가 없어 한 번도 못 올림). 아래 함수는 남김 */
+}
+/* 코스트코 오늘 발주가 끝났으면 DSS 두 칩은 💤 쉼(2026-12-18 영업2팀 "당일 자동발주 완료 후 베이직팀·스포츠용품팀 off, 당일 로그인 안 해도") —
+   ② 발주 + ③ 메일 보냄 + ⑤ DSS 송장까지 끝(DSS가 필요한 마지막 단계), 또는 오늘 ① 새 주문 0건. 아니면 "" */
+function _ccDssRestWhy(){
+  try{
+    var gd=_ccToday(),gmd=gd.slice(5,7)+gd.slice(8,10),L=(ccOrderLog||{})[gd],Q=ccOrderReady;
+    if(!L){
+      var qd=Q&&Q.at?new Date(Q.at):null,qday=qd?qd.getFullYear()+"-"+_ord2(qd.getMonth()+1)+"-"+_ord2(qd.getDate()):"";
+      return qday===gd&&!Q.total&&!(Q.accounts||[]).some(function(a){return +a.orders>0;})?"오늘 코스트코 새 주문 0건":"";
+    }
+    if(L.state!=="sent")return "";
+    var Rc=(saipReq||{}).cc;if(typeof _saipReqActive==="function"&&_saipReqActive(Rc)&&Rc.mmdd===gmd)return "";
+    var DD=ccDssStatus&&ccDssStatus.mmdd===gmd&&ccDssStatus.mode!=="preview"?ccDssStatus:_ccDssSaveOf(gmd);
+    if(!DD||!DD.ok||(DD.errors||[]).length)return "";
+    if((DD.accounts||[]).some(function(a){return !a.same&&+a.still>0;}))return "";
+    return "오늘 코스트코 발주·DSS 송장 끝";
+  }catch(e){return "";}
 }
 /* 슬랙 2단계 인증번호 → 슬랙 #인증번호 방(2026-12-17 영업2팀 "억지로라도 해주세요") — ws/slackOtpReq {id,by,at} →
    자동화 PC saip-watch → automation/slack-totp.mjs가 그 PC의 slack-totp.json 열쇠로 번호를 만들어 웹훅으로 올리고 {doneAt,ok,msg}만 적는다(번호는 ws에 안 남김) */
@@ -15101,11 +15119,13 @@ function renderPortalLogin(){
     +(age==null?"자동화 PC에서 아직 확인한 적이 없습니다":stale?'<span style="color:#b91c1c;font-weight:700">⚠ '+age+'분 전 확인 — 자동화 PC가 꺼져 있거나 요청 받기 프로그램이 안 돌고 있습니다</span>':(age<1?"방금":age+"분 전")+" 확인 · 자동화 PC 창 기준(1분마다)");
   ["plCheckBtn","autoPlCheckBtn","auto2PlCheckBtn"].forEach(function(id){var b=document.getElementById(id);if(b){b.disabled=ck==="wait";b.textContent=ck==="wait"?"🔄 확인 중…":"🔄 상태 다시 확인";   /* 예전 이름 '초기화'는 다시 로그인하는 단추로 오해(2026-10-26 영업2팀) */}});
   var S=(P&&P.sites)||{};
-  var portal=typeof _qcPortalMode==="function"&&_qcPortalMode();
+  var portal=typeof _qcPortalMode==="function"&&_qcPortalMode(),ccRest=_ccDssRestWhy();
   box.innerHTML=PL_SITES.map(function(x){
     var v=S[x.k]||{},st=ck==="wait"?"chk":stale?"?":(v.state||"?");
+    if(ccRest&&/^dss[12]$/.test(x.k)&&st!=="in"&&st!=="chk"){st="rest";v={ccRest:ccRest};}   /* 코스트코 오늘 발주 끝 → DSS 쉼(2026-12-18, _ccDssRestWhy) */
     /* 'wrong' = DSS 창에 그 창 아이디가 아닌 아이디로 로그인(2026-10-21 영업2팀 — 2번 창이 DSS26이라 발주가 멈췄다, portal-status DSS_ID) */
     var c={in:["#ecfdf5","#86efac","#047857","✅ 로그인됨"],wrong:["#fef2f2","#dc2626","#b91c1c","⚠ 다른 아이디로 로그인됨"],out:["#fef2f2","#fca5a5","#b91c1c","❌ 로그인 필요"],none:["#fff7ed","#fdba74","#c2410c","➖ 탭 없음"],nowin:["#fff7ed","#fdba74","#c2410c","➖ 창 없음"],chk:["#f0f9ff","#7dd3fc","#1b6e82","🔄 확인 중…"],rest:["#f1f5f9","#cbd5e1","#5b6675","💤 창 닫음(오늘 기재 끝)"],"?":["#f8fafc","#cbd5e1","#5b6675","… 확인 안 됨"]}[st]||["#f8fafc","#cbd5e1","#5b6675",st];
+    if(v.ccRest)c=c.slice(0,3).concat(["💤 쉼 — "+v.ccRest+"(오늘은 로그인 안 해도 됨)"]);
     var go=portal?'<a href="portalopen:'+x.open+'" onclick="setTimeout(renderPortalLogin,500)" style="display:inline-block;margin-top:4px;font-size:12px;font-weight:800;color:#fff;background:#b91c1c;border-radius:6px;padding:3px 10px;text-decoration:none">🔑 로그인하러 가기</a>'
           :'<div style="margin-top:3px;font-size:11px;color:#b91c1c">자동화 PC에서 로그인해 주세요</div>';
     return '<div style="border:'+(st==="wrong"?2:1)+'px solid '+c[1]+';background:'+c[0]+';border-radius:8px;padding:6px 10px;flex:1 1 170px;min-width:150px">'
