@@ -27138,7 +27138,7 @@ function hsLowOpen(i){var r=homeshoppingDB[i];if(!r)return;var box=document.getE
     +'<div style="display:flex;gap:6px;justify-content:flex-end;margin-top:8px;flex-wrap:wrap">'
     +'<span id="hsLowBtns" style="display:none;gap:6px"><button onclick="_hsLowAuto()" style="'+B+'">번호 자동으로 다시</button><button onclick="hsLowClear()" style="'+B+'">번호 모두 빼기</button></span>'
     +(r.preChkLow?'<button onclick="hsLowDel('+i+')" style="'+B+'">캡처 빼기</button>':'')
-    +'<button onclick="hsPreOpen('+i+')" style="'+B+'">취소</button>'
+    +'<button onclick="'+(r.preChk||r.preChkLow?'hsPreOpen('+i+')':'document.getElementById(\'hsPreModal\').remove()')+'" style="'+B+'">취소</button>'
     +'<button id="hsLowSaveBtn" onclick="hsLowSave('+i+')" style="background:#b85f3e;color:#fff;border:0;border-radius:7px;padding:6px 14px;font-weight:700;cursor:pointer;font-size:13px">저장</button></div>';
   var dz=document.getElementById("hsLowDrop");
   dz.ondragover=function(ev){ev.preventDefault();};dz.ondrop=function(ev){ev.preventDefault();_hsLowFile(ev.dataTransfer&&ev.dataTransfer.files&&ev.dataTransfer.files[0]);};
@@ -27180,13 +27180,16 @@ function hsLowSave(i){var r=_hsLow.row||homeshoppingDB[i];if(!r)return;if(!_hsLo
   Promise.all([geo,_hsLowPut(id,data)]).then(function(){
     var k=_hsRowIdx(r,-1);if(k<0)throw new Error("방송관리 표에서 이 줄을 찾지 못했습니다");i=k;r=homeshoppingDB[k];
     r.preChkLow=id;r.preChkLowAt=new Date(Date.now()+9*36e5).toISOString().slice(0,16).replace("T"," ");if(box)r.preChkLowBox=box;else delete r.preChkLowBox;
-    saveHomeshopping();_hsLow.i=-1;hsPreOpen(i);})
+    if(!r.preChk)r.preChkReq=r.preChkLowAt;   /* 체크리스트 작성 요청 — hs-prechk-daily가 본다 */
+    saveHomeshopping();try{renderHomeshopping();}catch(_){}_hsLow.i=-1;hsPreOpen(_hsRowIdx(r,i));})
   .catch(function(e){if(btn){btn.disabled=false;btn.textContent="저장";}_hsLowMsg("저장 실패: "+(e&&e.message||e),true);});}
 function hsLowDel(i){var r=homeshoppingDB[i];if(!r||!r.preChkLow)return;if(!confirm("넣어 둔 네이버 최저가 캡처를 뺄까요?"))return;
-  var id=r.preChkLow;delete r.preChkLow;delete r.preChkLowAt;delete r.preChkLowBox;saveHomeshopping();_hsLowPut(id,null).catch(function(){});_hsLow.i=-1;hsPreOpen(i);}
+  var id=r.preChkLow;delete r.preChkLow;delete r.preChkLowAt;delete r.preChkLowBox;delete r.preChkReq;saveHomeshopping();try{renderHomeshopping();}catch(_){}_hsLowPut(id,null).catch(function(){});_hsLow.i=-1;
+  if(r.preChk)hsPreOpen(_hsRowIdx(r,i));else{var mo=document.getElementById("hsPreModal");if(mo)mo.remove();}}
 /* ✅ 창 미리보기 — 처음 만든 그림 위 최저가 칸에 캡처를 얹어 보여 준다 */
 function _hsPreCompose(i){var r=homeshoppingDB[i],cv=document.getElementById("hsPreCv");if(!r||!cv||!r.preChkLow)return;
   var bx=r.preChkLowBox;
+  if(!bx&&r.preChkImg&&r.preChk)return;   /* 캡처를 넣어 만든 체크리스트(preChkReq로 요청) — 미리보기 그림에 이미 들어 있다 */
   Promise.all([_hsLowGet(r.preChkLow),r.preChkImg&&bx?new Promise(function(ok){var im=new Image();im.onload=function(){ok(im);};im.onerror=function(){ok(null);};im.src=r.preChkImg;}):Promise.resolve(null)])
   .then(function(a){var low=new Image();low.onload=function(){var base=a[1],g=cv.getContext("2d");
       if(base&&bx){cv.width=base.naturalWidth;cv.height=base.naturalHeight;g.drawImage(base,0,0);var W=cv.width,H=cv.height;
@@ -27194,9 +27197,29 @@ function _hsPreCompose(i){var r=homeshoppingDB[i],cv=document.getElementById("hs
       else{cv.width=low.naturalWidth;cv.height=low.naturalHeight;g.drawImage(low,0,0);}
       cv.style.display="block";var st=document.getElementById("hsPreImgStatic");if(st&&base&&bx)st.style.display="none";};low.src=a[0];})
   .catch(function(e){var m=document.getElementById("hsPreLowErr");if(m)m.textContent="캡처를 불러오지 못했습니다: "+(e&&e.message||e);});}
+/* 체크리스트 없는 줄의 창(2026-12-18 영업2팀 "네이버 최저가 캡쳐 넣는 공간 · 캡쳐 넣어주면 체크리스트 작성")
+   캡처가 없으면 바로 캡처 넣기, 있으면 넣은 캡처 + 작성 요청 상태. 저장 때 preChkReq(요청 시각)가 들어가고
+   Claude 예약 작업 hs-prechk-daily가 방송일과 상관없이 그 줄을 만들어 최저가 칸에 이 캡처를 넣는다 */
+function _hsLowReqOpen(i){var r=homeshoppingDB[i];if(!r)return;
+  var old=document.getElementById("hsPreModal");if(old)old.remove();
+  var ttl=(String(r.date||"").slice(5).replace("-","/"))+" "+(r.company||"")+" "+(r.name||"");
+  var B='border:1px solid #cbd5e1;background:#fff;border-radius:7px;padding:6px 12px;cursor:pointer;font-size:13px';
+  var m=document.createElement("div");m.id="hsPreModal";
+  m.style.cssText="position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px";
+  m.onclick=function(ev){if(ev.target===m)m.remove();};
+  m.innerHTML='<div style="background:#fff;border-radius:12px;max-width:1200px;width:100%;max-height:95vh;overflow:auto;padding:14px 16px">'
+    +'<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px"><b style="font-size:15px">🖼 네이버 최저가 캡처 · '+_escX(ttl)+'</b>'
+    +'<span style="color:#5b6675;font-size:12px">'+(r.preChkLow?'⏳ 캡처 넣음 '+_escX(String(r.preChkLowAt||"").slice(5))+' — 사전체크리스트 작성 기다리는 중(만들면 ✅로 바뀝니다)':'캡처를 넣으면 사전체크리스트를 만들어 드립니다')+'</span>'
+    +'<span style="margin-left:auto;display:flex;gap:6px">'
+    +(r.preChkLow?'<button onclick="hsLowOpen('+i+')" style="'+B+'">캡처 바꾸기</button>':'')
+    +'<button onclick="document.getElementById(\'hsPreModal\').remove()" style="'+B+'">닫기</button></span></div>'
+    +'<div id="hsPreBody">'+(r.preChkLow?'<div id="hsPreLowErr" style="color:#b85f3e;font-size:12px"></div><canvas id="hsPreCv" style="display:none;width:100%;border:1px solid #e1e6ee;border-radius:6px"></canvas>':'')+'</div></div>';
+  document.body.appendChild(m);
+  if(r.preChkLow)_hsPreCompose(i);else hsLowOpen(i);}
 function hsPreOpen(i,e){if(e){e.preventDefault();e.stopPropagation();}
   _hsLow.i=-1;
-  var r=homeshoppingDB[i];if(!r||!r.preChk)return;
+  var r=homeshoppingDB[i];if(!r)return;
+  if(!r.preChk)return _hsLowReqOpen(i);
   /* 한 번 열어 보면 확인한 것 — 깜빡임 멈춤(2026-12-09 "확인된거는 깜빡이 사라지게") */
   try{var td=e&&e.target&&e.target.closest&&e.target.closest("td");if(td)td.classList.remove("hsPreChk");}catch(_){}   /* 누른 칸은 바로 멈춤 */
   if(!r.preChkOk){r.preChkOk=new Date(Date.now()+9*36e5).toISOString().slice(0,16).replace("T"," ");saveHomeshopping();try{renderHomeshopping();}catch(_){}}
@@ -27257,6 +27280,8 @@ function renderHomeshopping(){setTimeout(_hsxBtns,0);
     +'@keyframes hsPreBlink{0%,100%{background:#fff}50%{background:#15803d;color:#fff}}'
     +'#hsTableWrap td.hsPreChk{animation:hsPreBlink 1.2s ease-in-out infinite;font-weight:700}'
     +'#hsTableWrap button.hsPreBtn{border:1px solid #15803d;background:#fff;border-radius:5px;padding:0 4px;cursor:pointer;font-size:12px;line-height:18px;margin-right:2px}'
+    +'#hsTableWrap button.hsLowAdd{border-color:#b85f3e;color:#b85f3e;font-weight:700;font-size:11px}'
+    +'#hsTableWrap button.hsLowWait{border-color:#b85f3e}'
     +'#hsTableWrap textarea.hsxTa{position:absolute;z-index:4;margin:0;resize:none;overflow:hidden;font:inherit;font-size:13px;padding:4px 7px;box-sizing:border-box;border:2px solid #2563eb;outline:none;background:#fff;color:#000;white-space:pre;line-height:1.35}'
     +'#hsTableWrap textarea.hsxTa.ready{opacity:0;pointer-events:none;caret-color:transparent}'
     +'</style>';
@@ -27287,9 +27312,14 @@ function renderHomeshopping(){setTimeout(_hsxBtns,0);
         if(col.wrap)sty+="white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere;max-width:"+(col.w+120)+"px;";
         /* 사전체크리스트 작성완료(row.preChk = 'YYYY-MM-DD') — 방송 전까지 상품명 깜빡임 (2026-12-09 영업2팀) */
         var pc=(col.key==="name"&&row.preChk&&!past&&!row.preChkOk),pb=(col.key==="name"&&row.preChk);
+        /* 체크리스트 없는 줄 = 네이버 최저가 캡처 넣는 단추(2026-12-18 영업2팀 "캡쳐 넣어주면 체크리스트 작성") — 넣으면 preChkReq, ⏳ */
+        var pl=(col.key==="name"&&!row.preChk&&!past&&!/탈락|취소/.test(String(row.stage||"")));
         /* ✅ 단추 = 체크리스트 보기·PPT 받기(hsPreOpen) — 방송이 지나도 단추는 남고 깜빡임만 멈춘다 */
         h+='<td'+at+(pc?' class="hsPreChk"':'')+(pb?' title="사전체크리스트 작성완료 '+_escX(String(row.preChk).slice(5).replace("-","/"))+' — ✅ 누르면 보기·PPT 받기"':(col.type==="sel"?' title="더블클릭·Alt+↓ = 목록에서 고르기"':''))+' style="'+sty+'">'
-          +(pb?'<button class="hsPreBtn" onclick="hsPreOpen('+i+',event)" title="사전체크리스트 보기·PPT 받기">✅</button> ':'')+_escX(_hsxShow(col,row))+'</td>';
+          +(pb?'<button class="hsPreBtn" onclick="hsPreOpen('+i+',event)" title="사전체크리스트 보기·PPT 받기">✅</button> ':'')
+          +(pl?(row.preChkLow?'<button class="hsPreBtn hsLowWait" onclick="hsPreOpen('+i+',event)" title="네이버 최저가 캡처 넣음 '+_escX(String(row.preChkLowAt||"").slice(5))+' — 사전체크리스트 작성 기다리는 중(Claude가 만들면 ✅로 바뀜)">⏳</button> '
+            :'<button class="hsPreBtn hsLowAdd" onclick="hsPreOpen('+i+',event)" title="네이버 최저가 캡처 넣기 — 넣으면 사전체크리스트를 만들어 드립니다">＋최저가</button> '):'')
+          +_escX(_hsxShow(col,row))+'</td>';
       }
     });
     h+='<td style="'+bd+'text-align:center"><button onclick="hsDelRow('+i+')" style="background:#fee2e2;border:1px solid #fca5a5;color:#dc2626;border-radius:5px;font-size:12px;font-weight:700;cursor:pointer;padding:3px 8px">✕</button></td></tr>';
