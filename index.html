@@ -4763,6 +4763,7 @@ function fbListen(){
   apply("ws/epHist","epHist",function(d){epHist=d&&typeof d==="object"?d:{};},function(){if(typeof epRender==="function")epRender();});
   apply("ws/epReply","epReply",function(d){if(d&&typeof d==="object")epReply=d;},function(){if(typeof epRender==="function")epRender();});
   apply("ws/epMoveLog","epMoveLog",function(d){epMoveLog=d&&typeof d==="object"?d:{};},function(){if(typeof epRender==="function")epRender();});
+  apply("ws/epMvUn","epMvUnDB",function(d){epMvUnDB=d&&typeof d==="object"?d:{};},function(){if(typeof epRender==="function")epRender();});
   /* 🏨 아난티 발주 메일(2026-12-07) — 자동화 PC ananti-mail.mjs가 쓴다 · 보낸 메일 기록은 자비스가 */
   apply("ws/anMail","anMail",function(d){if(d&&typeof d==="object")anMail=d;},function(){if(typeof epAnMailApply==="function")epAnMailApply();});
   apply("ws/anMailUsed","anMailUsed",function(d){anMailUsed=d&&typeof d==="object"?d:{};},function(){if(typeof epAnMailApply==="function")epAnMailApply();});
@@ -10028,6 +10029,8 @@ var epStatus=(function(){try{return JSON.parse(localStorage.getItem("epStatus")|
 /* ⑤ 회신 → 이카운트 창고이동(2026-12-18) — 자동화 PC ep-reply.mjs가 ws/epReply, ecount-move.mjs가 ws/epMoveLog/{메일번호} */
 var epReply=(function(){try{return JSON.parse(localStorage.getItem("epReply")||"null");}catch(e){return null;}})();
 var epMoveLog=(function(){try{return JSON.parse(localStorage.getItem("epMoveLog")||"null");}catch(e){return null;}})()||{};
+/* ⑤ 손으로 고친 미출고(2026-12-18 영업2팀 "고친 미출고 팀 공유에 저장") — ws/epMvUn/{메일번호}/{줄} = {v, by, at} */
+var epMvUnDB=(function(){try{return JSON.parse(localStorage.getItem("epMvUnDB")||"null");}catch(e){return null;}})()||{};
 var _epSel={},_epOpen={},_epShowSent=false,_epEdit={};
 /* 품목 줄 빼기 · 보낸 내역(2026-11-25 영업2팀 "내역 보여주고, 이카운트 재고와 매장재고 · 이카운트 재고 10개 미만이면 삭제 · 일괄 삭제").
    epDel = ws/epDel {발주key:{품목코드:{by,at}}} — 뺀 줄은 도매발주서·메일에 안 나간다(세매 발주 자체는 그대로, 메일 뒤 '처리 완료'는 발주 단위).
@@ -11075,9 +11078,25 @@ function epRender(){
    사람이 ⑤에서 미출고를 확인(고칠 수 있음)하고 [✅ 승인]을 누르면 오늘 날짜로 NH → 매장 창고 전표(창고마다 1장)를 ws/ecMoveJob {kind:'ep', epNo, chk}에 올린다
    → saip-watch em → ecount-move.mjs --save(넣기 전 이카운트 같은 날·같은 경로 중복 검사) → ws/epMoveLog/{메일번호}.
    EP_MV_FROM 전 회신은 보이지 않는다(그 전엔 손으로 넣었을 수 있어 두 번 넣지 않게) */
-var EP_MV_FROM="2026-12-18",_epMvUn={},_epMvOpen={};
+var EP_MV_FROM="2026-12-18",_epMvOpen={};
 function _epMvList(){return ((epReply&&epReply.replies)||[]).filter(function(x){return x&&x.no&&String(x.recv||"").slice(0,10)>=EP_MV_FROM;});}
-function _epMvRows(x){return (x.rows||[]).map(function(r,i){var k=x.no+"|"+i,u=_epMvUn.hasOwnProperty(k)?_epMvUn[k]:(+r.un||0);u=Math.max(0,Math.min(+r.qty||0,+u||0));return Object.assign({},r,{i:i,u:u,mv:(+r.qty||0)-u});});}
+/* 줄마다 미출고 u = 손으로 고친 값(팀 공유 ws/epMvUn) → 회신에서 읽은 값. ed = 고친 기록, chk = 자동으로 못 맞춘 미출고가 걸린 줄(같은 운송장·품목) */
+function _epMvEd(no,i){var o=(epMvUnDB[no]||{})[i];return o&&typeof o==="object"&&o.v!=null?o:null;}
+/* 못 맞춘 미출고가 걸린 줄 — 같은 운송장(숫자가 아니면 차수=매장)에서 품목 낱말이 모두 든 줄, 없으면 낱말 하나라도 든 줄(컬러 낱말만으로는 안 고름) */
+function _epMvCand(x,z){
+  var nz=function(v){return String(v||"").replace(/\s+/g,"");},R=x.rows||[];
+  var pool=R.map(function(r,i){return i;}).filter(function(i){var r=R[i];return /^\d{10,15}$/.test(z.inv||"")?r.inv===z.inv:(z.grp&&nz(r.store).indexOf(nz(z.grp))>=0);});
+  var tk=String(z.item||"").split(/\s+/).map(nz).filter(Boolean);if(!tk.length)return [];
+  var all=pool.filter(function(i){var n=nz(R[i].name);return tk.every(function(t){return n.indexOf(t)>=0;});});if(all.length)return all;
+  var head=tk.length>1?tk.slice(0,-1):tk;
+  return pool.filter(function(i){var n=nz(R[i].name);return head.some(function(t){return n.indexOf(t)>=0;});});
+}
+function _epMvRows(x){
+  var U=x.unres||[];
+  return (x.rows||[]).map(function(r,i){var ed=_epMvEd(x.no,i),u=ed?+ed.v:(+r.un||0);u=Math.max(0,Math.min(+r.qty||0,+u||0));
+    var ck=U.filter(function(z){return z.code?z.code===r.code:_epMvCand(x,z).indexOf(i)>=0;});
+    return Object.assign({},r,{i:i,u:u,mv:(+r.qty||0)-u,ed:ed,chk:ck});});
+}
 function _epMvReqOf(no){var R=(saipReq||{}).em;return R&&R.epNo===no?R:null;}
 /* 한 회신의 상태 — done(넣음·이미 있음) / run(넣는 중) / bad(실패) / wait(승인 차례) */
 function _epMvSt(x){
@@ -11086,7 +11105,13 @@ function _epMvSt(x){
   if(R&&ecMoveStatus&&ecMoveStatus.id===R.id&&ecMoveStatus.state!=="진행 중")return "bad";
   return "wait";
 }
-function epMvUn(no,i,v){_epMvUn[no+"|"+i]=Math.max(0,Number(String(v).replace(/[^\d]/g,""))||0);epRender();}
+function epMvUn(no,i,v){
+  var n=Math.max(0,Number(String(v).replace(/[^\d]/g,""))||0),o={v:n,by:_saipMe(),at:new Date().toISOString()};
+  if(!epMvUnDB[no])epMvUnDB[no]={};epMvUnDB[no][i]=o;
+  try{localStorage.setItem("epMvUnDB",JSON.stringify(epMvUnDB));}catch(e){}
+  if(!WS_LOCAL_ONLY&&(_authState==="member"||_authState==="open"))try{fbDB.ref("ws/epMvUn/"+no+"/"+i).set(o);}catch(e){alert("팀 공유에 저장하지 못했습니다: "+e.message);}
+  epRender();
+}
 function epMvToggle(no){var x=_epMvList().filter(function(y){return y.no===no;})[0],cur=_epMvOpen.hasOwnProperty(no)?_epMvOpen[no]:!!x&&_epMvSt(x)!=="done";_epMvOpen[no]=!cur;epRender();}
 function epMvGo(no){
   var x=_epMvList().filter(function(y){return y.no===no;})[0];if(!x){alert("회신을 찾지 못했습니다.");return;}
@@ -11100,7 +11125,7 @@ function epMvGo(no){
   var unL=rows.filter(function(r){return r.u>0;}),ures=(x.unres||[]).length;
   if(!confirm(md+" 도매 발주 회신을 이카운트 창고이동으로 넣습니다(일자 = 오늘 "+_ecToday()+")."
     +"\n미출고 빼는 줄: "+(unL.length?unL.map(function(r){return r.wh+" "+r.name+" "+r.u+"개";}).join(", "):"없음")
-    +(ures?"\n\n⚠ 자동으로 못 맞춘 미출고가 "+ures+"건 있습니다 — 위 표에서 미출고 칸을 고쳤는지 확인해 주세요.":"")
+    +(ures?"\n\n⚠ 자동으로 못 맞춘 미출고가 "+ures+"건 있습니다 — 표에서 색칠된 '확인' 줄의 미출고 칸을 고쳤는지 확인해 주세요.":"")
     +(x.noSheet?"\n\n⚠ 회신에 미출고가 있다고 했는데 미출고 파일의 그 날 시트를 못 찾았습니다 — 메일을 직접 확인해 주세요.":"")
     +_ecMoveConfirmTxt(MV,"")+"\n\n넣기 전 이카운트에 오늘 같은 경로로 이미 있는 품목·수량은 빼고 넣습니다. 진행할까요?"))return;
   var hqN=(EC_WHS.filter(function(w){return w[0]===_ecHq();})[0]||[])[1]||"";
@@ -11125,7 +11150,7 @@ function _epS5Html(){
     h+='<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><a href="javascript:void(0)" onclick="epMvToggle(\''+x.no+'\')" style="color:#1b6e82;font-weight:800">'+E(md)+' 발주 회신 '+(op?'▴':'▾')+'</a>'
       +'<span style="color:#5b6675">'+E(_saipFmtAt(x.recv))+' 받음 · '+rows.length+'줄 '+tq+'개 · 매장 '+Object.keys(whs).length+'곳</span>'
       +(uq?'<span style="color:#b91c1c;font-weight:700">미출고 '+uq+'개 뺌</span>':'<span style="color:#047857;font-weight:700">미출고 없음</span>')
-      +((x.unres||[]).length?'<span style="color:#b91c1c;font-weight:700">⚠ 못 맞춘 미출고 '+x.unres.length+'건</span>':'')
+      +((x.unres||[]).length?'<span style="font-weight:700;background:rgba(184,95,62,.10);box-shadow:inset 0 0 0 2px rgba(184,95,62,.85);border-radius:6px;padding:1px 7px">확인할 미출고 '+x.unres.length+'건</span>':'')
       +(x.noSheet?'<span style="color:#b91c1c;font-weight:700">⚠ 미출고 시트 없음 — 메일 확인</span>':'');
     if(st==="done")h+='<span style="color:#047857;font-weight:700">✅ 이카운트 '+(L.found?'이미 있음':'넣음 '+E(L.n||0)+'장 '+E(L.qty||0)+'개')+' · '+E(L.by||"")+' '+E(_saipFmtAt(L.at))+'</span>';
     else if(st==="run")h+='<span style="color:#1d4ed8;font-weight:700">⏳ 이카운트 창고이동 '+E(R.state||"")+(R.progress?' — '+E(R.progress):'')+'</span>';
@@ -11133,12 +11158,16 @@ function _epS5Html(){
       +'<button class="a2-btn a2-turn" style="font-size:12.5px;padding:4px 12px" onclick="epMvGo(\''+x.no+'\')" title="오늘 날짜로 주희물류 '+E(_ecHq())+' → 매장 창고 창고이동입력(미출고 뺀 '+mq+'개)">✅ 승인 · 이카운트 창고이동 '+mq+'개</button>';
     h+='</div>';
     if(x.body)h+='<div style="font-size:12px;color:#5b6675;margin-top:2px">회신: '+E(x.body)+(x.unFile?' · 미출고 파일 '+E(x.unFile)+(x.unSheet?' ('+E(x.unSheet)+' 시트)':' (그 날 시트 없음)'):'')+'</div>';
-    if((x.unres||[]).length)h+='<div style="font-size:12px;color:#b91c1c;margin-top:2px">못 맞춘 미출고: '+x.unres.map(function(u){return E((u.grp?u.grp+' ':'')+u.inv+' '+(u.item||'')+' '+(u.qty==null?'':u.qty)+'개 — '+u.why);}).join(' / ')+' → 아래 표의 미출고 칸에 직접 넣어 주세요</div>';
+    /* 못 맞춘 미출고는 빨간 글 대신 그 줄 전체를 색칠(2026-12-18 영업2팀) — 표에 걸린 줄이 없는 것만 한 줄로 */
+    var _nr=(x.unres||[]).filter(function(z){return !rows.some(function(r){return r.chk.indexOf(z)>=0;});});
+    if(_nr.length)h+='<div style="font-size:12px;margin-top:2px;background:rgba(184,95,62,.10);box-shadow:inset 0 0 0 2px rgba(184,95,62,.85);border-radius:6px;padding:3px 8px">확인할 미출고(표에서 못 찾음): '+_nr.map(function(u){return E((u.grp?u.grp+' ':'')+u.inv+' '+(u.item||'')+' '+(u.qty==null?'':u.qty+'개'));}).join(' / ')+' — 해당 줄의 미출고 칸에 넣어 주세요</div>';
     if(op){
       h+='<div style="max-height:360px;overflow:auto;margin-top:4px"><table class="xl-off" style="width:100%;border-collapse:collapse;font-size:12px"><tr style="color:#5b6675;background:#f1f5f9;position:sticky;top:0"><td style="padding:2px 6px">받는 창고</td><td style="padding:2px 6px">운송장</td><td style="padding:2px 6px">품목코드</td><td style="padding:2px 6px">품목명</td><td style="padding:2px 6px;text-align:right">발주</td><td style="padding:2px 6px;text-align:right">미출고</td><td style="padding:2px 6px;text-align:right">넣을 수량</td></tr>';
       rows.forEach(function(r){var ok=EC_WHS.some(function(w){return w[0]===_ecWh(r.wh);});
-        h+='<tr style="border-top:1px dashed #e2e8f0;'+(r.u?'background:#fef2f2;':'')+'"><td style="padding:2px 6px;white-space:nowrap">'+E(r.store)+' <b>'+E(r.wh)+'</b>'+(ok?'':' <span style="color:#b91c1c;font-weight:700">이카운트 창고 없음</span>')+'</td><td style="padding:2px 6px;font-family:monospace">'+E(r.inv)+'</td><td style="padding:2px 6px;font-family:monospace">'+E(r.code)+'</td><td style="padding:2px 6px">'+E(r.name)+'</td><td style="padding:2px 6px;text-align:right">'+E(r.qty)+'</td>'
-          +'<td style="padding:2px 6px;text-align:right">'+(st==="wait"||st==="bad"?'<input id="epMvU_'+x.no+'_'+r.i+'" value="'+(r.u||"")+'" placeholder="0" inputmode="numeric" onchange="epMvUn(\''+x.no+'\','+r.i+',this.value)" style="width:44px;text-align:right;border:1px solid #e2e8f0;border-radius:4px;padding:1px 4px;font-size:12px">':(r.u||''))+'</td>'
+        /* 줄 전체 색(2026-12-18 영업2팀 "빨간 글로 하지말고 줄칸 전체") — 미출고 있는 줄 코랄 바탕, 못 맞춘 미출고가 걸린 줄(고치기 전) 코랄 테두리 — 5색 보정(dsCLjs)이 옅은 색은 크림으로 바꿔 rgba로 */
+        var _ck=r.chk.length&&!r.ed,_tt=r.chk.map(function(z){return '미출고 파일: '+(z.grp?z.grp+' ':'')+(z.item||'')+' '+(z.qty==null?'':z.qty+'개')+' — '+z.why;}).join(' / ');
+        h+='<tr title="'+E(_tt)+'" style="border-top:1px dashed #e2e8f0;'+(r.u?'background:rgba(184,95,62,.28);font-weight:700;':_ck?'background:rgba(184,95,62,.10);box-shadow:inset 0 0 0 2px rgba(184,95,62,.85);font-weight:700;':'')+'"><td style="padding:2px 6px;white-space:nowrap">'+E(r.store)+' <b>'+E(r.wh)+'</b>'+(ok?'':' <span style="color:#b91c1c;font-weight:700">이카운트 창고 없음</span>')+'</td><td style="padding:2px 6px;font-family:monospace">'+E(r.inv)+'</td><td style="padding:2px 6px;font-family:monospace">'+E(r.code)+'</td><td style="padding:2px 6px">'+E(r.name)+'</td><td style="padding:2px 6px;text-align:right">'+E(r.qty)+'</td>'
+          +'<td style="padding:2px 6px;text-align:right">'+(st==="wait"||st==="bad"?'<input id="epMvU_'+x.no+'_'+r.i+'" value="'+(r.u||"")+'" placeholder="0" inputmode="numeric" onchange="epMvUn(\''+x.no+'\','+r.i+',this.value)" style="width:44px;text-align:right;border:1px solid #e2e8f0;border-radius:4px;padding:1px 4px;font-size:12px">':(r.u||''))+(r.ed?' <span title="손으로 고침 · '+E(r.ed.by||"")+' '+E(_saipFmtAt(r.ed.at))+' (회신에서 읽은 값 '+(+r.un||0)+')" style="font-size:11px">고침</span>':_ck?' <span style="font-size:11px">확인</span>':'')+'</td>'
           +'<td style="padding:2px 6px;text-align:right;font-weight:700">'+r.mv+'</td></tr>';});
       h+='</table></div>';
     }
