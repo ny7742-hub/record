@@ -49,6 +49,8 @@ svg#ch{width:100%;height:340px;display:block}
 @media(max-width:600px){svg#ch{height:250px}}
 svg#chH{width:100%;height:260px;display:block}.dl{stroke:var(--line);stroke-width:1;stroke-dasharray:2 3}
 @media(max-width:600px){svg#chH{height:210px}}
+svg#chHR{width:100%;height:96px;display:block;margin-top:4px}
+.rz{opacity:.07}.rzb{fill:var(--buy)}.rzs{fill:var(--sell)}.rl{fill:none;stroke:var(--acc);stroke-width:1.6}
 .gl{stroke:var(--line);stroke-width:1}.ax{fill:var(--mut);font-size:12px}
 .pl{fill:none;stroke:var(--ink);stroke-width:1.8}.ma{fill:none;stroke:var(--mut);stroke-width:1.3;stroke-dasharray:4 3}
 .bb{fill:var(--acc);opacity:.08}
@@ -122,6 +124,7 @@ footer{font-size:12px;color:var(--mut)}
     <span class="note" id="hNote"></span>
   </div>
   <svg id="chH" role="img" aria-label="100엔 환율 시간 단위 차트"></svg>
+  <svg id="chHR" role="img" aria-label="시간 단위 RSI(14)"></svg>
 </div></div>
 
 <div class="band" style="padding-top:0"><div class="wrap grid">
@@ -382,7 +385,7 @@ function renderChart(bt,st,avgRate){
 function renderChartH(bt,st,avgRate){
   const svg=$('chH'),W=svg.clientWidth||900,H=svg.clientHeight||260,pl=W<500?38:52,pr=W<500?62:82,pt=12,pb=26;
   const days=DH?Object.keys(DH.days).sort():[];
-  if(!days.length){svg.innerHTML='';$('hNote').textContent='시간 자료가 아직 없어요 — 자동 수집이 돌면 쌓입니다.';return}
+  if(!days.length){svg.innerHTML='';$('chHR').innerHTML='';$('hNote').textContent='시간 자료가 아직 없어요 — 자동 수집이 돌면 쌓입니다.';return}
   // 쌓인 날 전부를 같은 간격으로 이어 붙여 볼린저 밴드(20칸, 2σ)를 계산한 뒤, 고른 기간만 그린다(앞날 자료로 밴드 시작이 비지 않게)
   const all=[];
   for(const d of days){let a=DH.days[d]||[];
@@ -415,6 +418,16 @@ function renderChartH(bt,st,avgRate){
   for(const [v,c,t] of lines)g+=`<line class="l${c}" x1="${pl}" x2="${W-pr}" y1="${Y(v)}" y2="${Y(v)}"/><text class="t${c}" x="${W-pr+4}" y="${Y(v)+4}">${t}</text>`;
   g+=`<circle cx="${X(n-1)}" cy="${Y(pts.at(-1).v)}" r="4" fill="currentColor"><title>${pts.at(-1).d} ${pts.at(-1).t} ${fmt(pts.at(-1).v)}</title></circle>`;
   svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.innerHTML=g;
+  // RSI(14) — 같은 칸 간격, 35 아래 과매도(파랑) · 65 위 과매수(빨강)(일별 판정 신호와 같은 기준)
+  {const rv=$('chHR'),RH=rv.clientHeight||96,rt=6,rb=6,YR=v=>rt+(100-v)/100*(RH-rt-rb),rs=rsi(av,14).slice(off);
+   let r=`<rect class="rz rzs" x="${pl}" width="${W-pl-pr}" y="${YR(100)}" height="${YR(65)-YR(100)}"/><rect class="rz rzb" x="${pl}" width="${W-pl-pr}" y="${YR(35)}" height="${YR(0)-YR(35)}"/>`;
+   for(const [v,c] of [[65,'s'],[35,'b']])r+=`<line class="l${c}" style="stroke-width:1" x1="${pl}" x2="${W-pr}" y1="${YR(v)}" y2="${YR(v)}"/><text class="ax" x="${pl-6}" y="${YR(v)+4}" text-anchor="end">${v}</text>`;
+   const ok=rs.map((v,i)=>[i,v]).filter(x=>x[1]!=null);
+   if(ok.length>1)r+=`<path class="rl" d="M${ok.map(([i,v])=>X(i)+','+YR(v)).join('L')}"/>`;
+   const lr=ok.length?ok.at(-1)[1]:null;
+   r+=`<text class="${lr==null?'ax':lr<35?'tb':lr>65?'ts':'ax'}" x="${W-pr+4}" y="${lr==null?RH/2+4:Math.max(14,Math.min(RH-4,YR(lr)+4))}">RSI ${lr==null?'-':lr.toFixed(0)}</text>`;
+   if(lr==null)r+=`<text class="ax" x="${(pl+W-pr)/2}" y="${RH/2+4}" text-anchor="middle">RSI(14)는 15칸 쌓이면 보여요</text>`;
+   rv.setAttribute('viewBox',`0 0 ${W} ${RH}`);rv.innerHTML=r;}
   const mn=Math.min(...vs),mx=Math.max(...vs),f=p=>`${+p.d.slice(5,7)}/${+p.d.slice(8)}`;
   $('hNote').textContent=(RNGH===1?`${f(pts[0])} ${pts[0].t}~${pts.at(-1).t} · 10분마다`:`${f(pts[0])}~${f(pts.at(-1))} · 1시간마다`)+` · 최저 ${fmt(mn)} · 최고 ${fmt(mx)}`+(prevC?` · 어제 마감 대비 ${pts.at(-1).v-prevC>=0?'+':''}${fmt(pts.at(-1).v-prevC)}`:'')+(bands.length<2?' · 볼린저 밴드(20칸)는 칸이 더 쌓이면 보여요':' · 띠 = 볼린저 밴드(20칸, 2σ)')+(RNGH>1&&days.length<RNGH?` · 아직 ${days.length}일치만 쌓였어요(${f({d:days[0]})}부터)`:'');
 }
