@@ -14005,7 +14005,13 @@ function _a2rHrHoldOurs(k,d8){if(k!=="hr")return [];return (_retPendingOf(k)||[]
 function _a2rRetSoloDone(k,d){if(_a2rHrHoldOurs(k,d.replace(/-/g,"")).length)return false;var X=_a2rX(k,d);if(X.gray!=null)return true;if(X.ws.st==="ok")return true;   /* 세매에 등록된 날은 끝 — 표엔 세매에 안 올라간 날만(2026-12-01 영업2팀 "세매에 등록 안된거만 날짜별로 보이게") */
   var P=_a2rDayPct(k,d);return !!(P&&P.all);}   /* 할 것 없는 날(100%)도 숨김 */
 var A2R_WS_STORE={COSO:["코스트코","코스트코 온라인"],IMALL:["홈쇼핑","롯데 홈쇼핑"],HHOME:["홈쇼핑","현대 홈쇼핑"],GSH:["홈쇼핑","GS 홈쇼핑"],HNSH:["홈쇼핑","홈앤쇼핑"]};
-function _a2rWsLogOf(k){return (retWsLog||{})[k]||{};}
+/* ws "redo" = 세매 등록 기록이 있지만 세매에 없다고 확인돼 다시 올릴 줄(2026-12-18 영업2팀 "19줄도 찾아 줘" — 12/2 등록 때 12/1 롯데 19줄이 '이미 있음'으로 잘못 기록).
+   기록에서 빼고 보며, _a2rWsRows가 기록(날짜·매장·바코드·수량·금액)으로 줄을 되살린다. 세매에 올리면 dr-ws-upload가 up/already로 덮어쓴다 */
+var _a2rWsLogMemo={};
+function _a2rWsLogOf(k){var L=(retWsLog||{})[k]||{},M=_a2rWsLogMemo[k];if(M&&M.src===L)return M.out;
+  var out={},redo={};Object.keys(L).forEach(function(key){var w=L[key];if(w&&w.ws==="redo")redo[key]=w;else out[key]=w;});
+  _a2rWsLogMemo[k]={src:L,out:out,redo:redo};return out;}
+function _a2rWsRedoOf(k){_a2rWsLogOf(k);return (_a2rWsLogMemo[k]||{}).redo||{};}
 function _a2rWsRows(k,day){
   var d8=day.replace(/-/g,""),FX=(retFix||{})[k]||{},out=[],skipped=[],seen={},L=_retLogOf(k),S=_retStatusOf(k),SM=k==="hr"?_a2rRetStoreMap(k,day):{};
   out.skipped=skipped;   /* ② 표에서 🗑로 뺀 줄(2026-12-02 영업2팀 "등록건이 아니면 상품별 삭제 — 구글시트 삭제는 아님") — 세매에 안 올림, 되돌리기 가능 */
@@ -14018,6 +14024,7 @@ function _a2rWsRows(k,day){
   Object.keys(L).forEach(function(key){var e=L[key];if(e&&e.d===d8&&(e.s==="saved"||e.s==="savecheck"||e.s==="found"))add(key,e.c,e.q,e.p,"","pm",e.b,e.st);});
   var fresh=!!(S&&S.at&&Date.now()-new Date(S.at).getTime()<2*3600*1000);
   (_retPendingOf(k)||[]).forEach(function(r){if(r.ymd===d8&&!_retIsHold(k,r))add(r.key,r.code,r.qty,r.price,r.prod,"list",r.bad,r.store);});
+  var RD=_a2rWsRedoOf(k);Object.keys(RD).forEach(function(key){var w=RD[key];if(!w||w.d!==day)return;var q=Math.abs(Math.round(+w.q||0))||1;add(key,w.c,q,Math.round(Math.abs(+w.a||0)/q),w.prod||"","list",w.b,w.s);});   /* 다시 올릴 줄(redo) */
   return out;
 }
 function _a2rWsOk(x){return !!(A2R_WS_STORE[x.store]&&x.code&&typeof _wdsRawOf==="function"&&_wdsRawOf(x.code)&&x.price>0);}
