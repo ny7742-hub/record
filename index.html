@@ -1029,7 +1029,7 @@ try{if(localStorage.getItem("fxkOnly")==="1")document.body.classList.add("fxk-on
   </div>
 </div>
 <div id="authAdminModal" style="display:none;position:fixed;inset:0;z-index:100001;background:rgba(15,23,42,.55);align-items:center;justify-content:center;padding:20px" onclick="if(event.target===this)authCloseAdmin()">
-  <div style="background:#fff;border-radius:14px;width:100%;max-width:720px;max-height:86vh;overflow:auto;padding:20px 22px">
+  <div style="background:#fff;border-radius:14px;width:100%;max-width:1060px;max-height:90vh;overflow:auto;padding:20px 22px"><!-- 2026-12-18 720→1060px: 단추 4개가 잘렸다 -->
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
       <div style="font-size:16px;font-weight:800;color:#154f5e">👥 사용자 관리</div>
       <button class="bs" style="margin-left:auto;padding:5px 12px;font-size:12px" onclick="authCloseAdmin()">닫기</button>
@@ -4189,14 +4189,16 @@ function _authRenderChip(){
   }
 }
 /* ── 관리자: 승인 · 거절 · 삭제 · 관리자 지정 ── */
-var _authAdm={pending:{},members:{},admins:{},limited:{}},_authAdmRefs=[];
+var _authAdm={pending:{},members:{},admins:{},limited:{}},_authAdmRefs=[],_authAdmGot={},_authAdmErr={};
 function authOpenAdmin(){
   if(!_authIsAdmin)return;
   document.getElementById("authAdminModal").style.display="flex";
+  /* 네 목록을 다 받기 전엔 '사용자 0명' 대신 불러오는 중(2026-12-18 영업2팀 "아무도 안 뜹니다" — 늦게 떴다) · 실패는 다른 목록이 덮지 않게 남김 */
+  _authAdmGot={};_authAdmErr={};document.getElementById("authAdminBody").innerHTML="불러오는 중...";
   ["pending","members","admins","limited"].forEach(function(k){
     var r=fbDB.ref("access/"+k);
-    r.on("value",function(s){_authAdm[k]=s.val()||{};_authRenderAdmin();},function(e){
-      document.getElementById("authAdminBody").innerHTML='<div style="color:#dc2626">불러오기 실패: '+_authEsc(e&&e.code||e)+'</div>';
+    r.on("value",function(s){_authAdm[k]=s.val()||{};_authAdmGot[k]=1;delete _authAdmErr[k];_authRenderAdmin();},function(e){
+      _authAdmErr[k]=e&&e.code||String(e);_authAdmGot[k]=1;_authRenderAdmin();
     });
     _authAdmRefs.push(r);
   });
@@ -4208,6 +4210,9 @@ function authCloseAdmin(){
 function _authWhen(t){if(!t)return "";var d=new Date(t);return (d.getMonth()+1)+"/"+d.getDate()+" "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");}
 function _authRenderAdmin(){
   var box=document.getElementById("authAdminBody");if(!box)return;
+  var ek=Object.keys(_authAdmErr);
+  if(ek.length){box.innerHTML='<div style="color:#dc2626">불러오기 실패: '+ek.map(function(k){return _authEsc(k+" "+_authAdmErr[k]);}).join(" · ")+'</div>';return;}
+  var gn=Object.keys(_authAdmGot).length;if(gn<4){box.innerHTML="불러오는 중... ("+gn+"/4)";return;}
   var TD="border-bottom:1px solid #e5e7eb;padding:8px 6px;";
   var BTN="cursor:pointer;border-radius:6px;font-size:12px;font-weight:700;padding:4px 10px;margin-left:4px;";
   var P=_authAdm.pending,M=_authAdm.members,A=_authAdm.admins,L=_authAdm.limited||{};
