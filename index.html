@@ -10880,14 +10880,22 @@ function _epExtraRows(){
 function _epExtraTable(){
   var _sid=_epExtraSent();
   if(_sid){try{_epAnMailMarkUsed(_sid);}catch(e){}_epExtra=_epExtra.filter(function(r){return r.sentReq!==_sid;});_epExtraSave();}
-  if(!_epExtra.length)return "";
-  var E=_esc,q=0;_epExtra.forEach(function(r){q+=+r.qty||0;});
+  /* 창고재고 부족 줄은 표시 대신 뺀다(2026-12-21 영업2팀 "추가 줄도 창고재고 부족이면 발주불가 표시 말고 삭제") —
+     기준은 위 세매 발주 줄과 같은 이카운트 주희물류 NH 재고 EP_LOW(10)개 미만(_epEcQ, 예전 whQty는 12/2 옛 창고재고라 안 씀). 재고 자료가 없으면 빼지 않는다.
+     ↩ 되돌리기로 다시 넣은 줄(keepLow)은 남긴다 */
+  var gone=_epExtra.filter(_epXLow);
+  if(gone.length){_epExtra=_epExtra.filter(function(r){return !_epXLow(r);});_epXGone=gone.concat(_epXGone).slice(0,60);_epExtraSave();}
+  var E=_esc,gH=_epXGone.length?'<div style="font-size:12px;color:#b91c1c;margin:0 0 6px">🗑 이카운트 '+E(_ecHq())+' 재고 '+EP_LOW+'개 미만이라 뺀 추가 줄 '+_epXGone.length+'줄: '
+    +_epXGone.slice(0,8).map(function(r){return E(r.name||r.code)+' '+E(r.qty)+'개(재고 '+E(_epEcQ(r.code))+')';}).join(', ')+(_epXGone.length>8?' 외 '+(_epXGone.length-8)+'줄':'')
+    +' <a href="javascript:void(0)" onclick="epXGoneUndo()" style="color:#1b6e82;font-weight:700;white-space:nowrap">↩ 모두 다시 넣기</a> <a href="javascript:void(0)" onclick="_epXGone=[];epRender()" style="color:#5b6675;white-space:nowrap">닫기</a></div>':'';
+  if(!_epExtra.length)return gH?'<div style="margin:0 0 10px">'+gH+'</div>':"";
+  var q=0;_epExtra.forEach(function(r){q+=+r.qty||0;});
   var h='<div style="margin:0 0 10px"><div style="display:flex;align-items:center;gap:8px;font-size:12.5px;margin-bottom:4px"><b style="color:#6d28d9">＋ 추가·🏨 아난티 줄 '+_epExtra.length+'줄 '+q+'개</b><span style="color:#5b6675">— 도매발주서·발주 메일에 이카운트 발주서와 같이 나갑니다(팀 공유) · 수량 칸을 눌러 고치고(0이면 뺌) 🗑 삭제로 뺍니다</span>'
     +'<a href="javascript:void(0)" onclick="epExtraClear()" style="margin-left:auto;color:#b91c1c;font-size:12px">모두 빼기</a></div>'
     +'<div style="border:1px solid #e9d5ff;border-radius:8px;overflow:auto;max-height:320px"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr style="background:#faf5ff">'
-    +'<th style="padding:4px 6px;text-align:left">구분</th><th style="padding:4px 6px;text-align:left">매장</th><th style="padding:4px 6px;text-align:left">상품명</th><th style="padding:4px 6px;text-align:left">자사코드</th><th style="padding:4px 6px;text-align:right">수량</th><th style="padding:4px 6px;text-align:right">창고재고</th><th style="padding:4px 6px;text-align:left">수령인·주소</th><th style="padding:4px 6px"></th></tr></thead><tbody>';
+    +'<th style="padding:4px 6px;text-align:left">구분</th><th style="padding:4px 6px;text-align:left">매장</th><th style="padding:4px 6px;text-align:left">상품명</th><th style="padding:4px 6px;text-align:left">자사코드</th><th style="padding:4px 6px;text-align:right">수량</th><th style="padding:4px 6px;text-align:right">'+E("주희물류 "+_ecHq())+'</th><th style="padding:4px 6px;text-align:left">수령인·주소</th><th style="padding:4px 6px"></th></tr></thead><tbody>';
   _epExtra.forEach(function(r){
-    var st=_epStore({wh:r.store,date:_epToday()})||{},wq=r.code&&typeof whQty==="function"?whQty(r.code):null,low=wq!==null&&typeof WH_MIN_ORDER!=="undefined"&&wq<=WH_MIN_ORDER;
+    var st=_epStore({wh:r.store,date:_epToday()})||{},wq=r.code?_epEcQ(r.code):null,low=wq!==null&&wq<EP_LOW;
     var bg=r.noSku?"#fef2f2":r.anWarn?"#fff7ed":"";
     h+='<tr style="border-top:1px solid #f3e8ff;'+(bg?'background:'+bg:'')+'">'
       +'<td style="padding:4px 6px;white-space:nowrap">'+(r.an?'🏨 아난티':'＋ 추가')+'</td>'
@@ -10895,7 +10903,7 @@ function _epExtraTable(){
       +'<td style="padding:4px 6px">'+E(r.name||"")+(r.anWarn?'<div style="color:#c2410c;font-size:11.5px">⚠ '+E(r.anWarn)+'</div>':'')+(r.noSku?'<div style="color:#b91c1c;font-size:11.5px">❗코드없음 — '+E(r.src||"")+' (보내지 않음)</div>':'')+'</td>'
       +'<td style="padding:4px 6px;font-family:monospace">'+E(r.code||"")+'</td>'
       +'<td style="padding:4px 6px;text-align:right"><input id="epQx_'+String(r.id).replace(/[^\w]/g,'_')+'" value="'+E(r.qty)+'" inputmode="numeric" onchange="epExtraQty(\''+r.id+'\',this.value)" title="수량 고치기 — 0이면 뺌" style="width:52px;text-align:right;font-weight:700;padding:2px 4px;border:1px solid '+(r.qtyOrig!==undefined?'#b45309':'#cbd5e1')+';border-radius:5px;font-size:12.5px;margin:0">'+(r.qtyOrig!==undefined?'<div style="font-size:10.5px;color:#b45309;white-space:nowrap">원래 '+E(r.qtyOrig)+'</div>':'')+'</td>'
-      +'<td style="padding:4px 6px;text-align:right;'+(low?'color:#b91c1c;font-weight:700':'')+'">'+(wq===null?'-':wq)+(low?' 발주불가':'')+'</td>'
+      +'<td style="padding:4px 6px;text-align:right;'+(low?'color:#b91c1c;font-weight:700':'')+'">'+(wq===null?'-':wq)+(low?'<div style="font-size:10.5px;white-space:nowrap">부족 · 다시 넣음</div>':'')+'</td>'
       +'<td style="padding:4px 6px;font-size:12px;max-width:260px;overflow-wrap:anywhere">'+(st.recv&&st.tel&&st.addr?E(st.recv)+' · '+E(st.addr):'<span style="color:#b45309;font-weight:700">⚠ 매장 정보 비어 있음</span>')+'</td>'
       +'<td style="padding:4px 6px;text-align:center"><a href="javascript:void(0)" onclick="epExtraDel(\''+r.id+'\')" title="이 줄을 도매발주서·메일에서 뺍니다" style="color:#b91c1c;font-weight:700;white-space:nowrap">🗑 삭제</a></td></tr>';
   });
@@ -11071,7 +11079,7 @@ function epMail(){
   var noAddr={};rows.forEach(function(r){if(!r[4]||!r[7]||!r[9])noAddr[r[3]||r[2]]=1;});noAddr=Object.keys(noAddr);
   var noSku=_epExtra.filter(function(r){return r.noSku;}).length,anW=X.filter(function(r){return r.anWarn;}).length;
   /* 2026-11-23 영업2팀 "모두 이카운트 등록은 빼주세요" — 백화점 발주 메일 뒤 창고이동도 하지 않는다(mv를 싣지 않음) */
-  var low=X.filter(function(r){var w=typeof whQty==="function"?whQty(r.code):null;return w!==null&&typeof WH_MIN_ORDER!=="undefined"&&w<=WH_MIN_ORDER;}).length;
+  var low=X.filter(function(r){var w=_epEcQ(r.code);return w!==null&&w<EP_LOW;}).length;   /* 남은 것은 ↩ 다시 넣은 줄뿐 */
   var d=new Date(),subj="[도매] 발주서 - "+(d.getMonth()+1)+"/"+d.getDate()+"("+"일월화수목금토".charAt(d.getDay())+")";
   if(!confirm((dup.length?"⚠ 이미 보낸 발주서가 있습니다: "+dup.map(function(x){var y=_epSentOf(x.key);return _epKeyLab(x)+"("+(y.by||"")+" "+_saipFmtAt(y.at)+")";}).join(", ")+"\n자동화 PC는 이미 보낸 발주서가 섞여 있으면 보내지 않습니다 — 취소 후 체크를 빼 주세요.\n\n":"")
     +"김구남 센터장(gnkim72@daum.net)께 도매 발주 메일을 보냅니다.\n\n제목: "+subj+"\n참조: 강민준·이유진·이다겸·김민희\n첨부: "+_wholesaleFileName()+" ("+rows.length+"줄 "+qty+"개 · "+sl+")"
@@ -11080,7 +11088,7 @@ function epMail(){
     +(noAddr.length?"\n\n⚠ 수령인·연락처·주소가 비어 있는 매장: "+noAddr.join(", ")+" — 물류에서 보낼 곳을 모릅니다. 취소 후 매장 정보를 채워 주세요.":"")
     +(noSku?"\n\n⚠ 아난티 바코드를 못 찾은 줄(❗코드없음) "+noSku+"줄은 빼고 보냅니다.":"")
     +(anW?"\n\n⚠ 아난티 품목명과 바코드 상품이 다른 줄이 "+anW+"줄 있습니다. 아난티에 확인했는지 다시 봐 주세요.":"")
-    +(low?"\n\n⚠ 창고재고 부족(발주불가) 추가 줄이 "+low+"줄 있습니다. 빼려면 취소 후 ✕를 누르세요.":"")
+    +(low?"\n\n⚠ 이카운트 "+_ecHq()+" 재고 "+EP_LOW+"개 미만인데 다시 넣은 추가 줄이 "+low+"줄 있습니다. 빼려면 취소 후 삭제를 누르세요.":"")
     +"\n\n보낸 메일은 되돌릴 수 없습니다. 보낼까요?"))return;
   var b64=XLSX.write(_wholesaleWorkbook(rows),{type:"base64",bookType:"xlsx"});
   var R={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),by:_saipMe(),at:new Date().toISOString(),state:"요청",mode:"send",
