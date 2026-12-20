@@ -10848,7 +10848,9 @@ function epExtraDel(id){
 function epExtraQty(id,v){
   var r=_epExtra.filter(function(x){return x.id===id;})[0];if(!r)return;
   var n=parseInt(String(v).replace(/[^0-9]/g,""),10);
-  if(!(n>0)){alert("수량은 1 이상이어야 합니다. 이 줄을 빼려면 ✕로 삭제해 주세요.");epRender();return;}
+  if(isNaN(n)){epRender();return;}
+  if(n<=0){epExtraDel(id);epRender();return;}   /* 0이면 빼기(2026-12-21 — 세매 발주 품목 줄과 같게) */
+  if(r.qtyOrig===undefined)r.qtyOrig=r.qty;if(+r.qtyOrig===n)delete r.qtyOrig;
   r.qty=n;_epExtraSave();epRender();
 }
 function epExtraClear(){if(!_epExtra.length)return;if(!confirm("추가한 줄 "+_epExtra.length+"개를 모두 뺄까요?"))return;_epExtra=[];_epExtraSave();epRender();}
@@ -10864,7 +10866,7 @@ function _epExtraTable(){
   if(_epExtraSent()){try{_epAnMailMarkUsed();}catch(e){}_epExtra=[];_epExtraSave();try{localStorage.removeItem("epExtraSent");}catch(e){}}
   if(!_epExtra.length)return "";
   var E=_esc,q=0;_epExtra.forEach(function(r){q+=+r.qty||0;});
-  var h='<div style="margin:0 0 10px"><div style="display:flex;align-items:center;gap:8px;font-size:12.5px;margin-bottom:4px"><b style="color:#6d28d9">＋ 추가·🏨 아난티 줄 '+_epExtra.length+'줄 '+q+'개</b><span style="color:#5b6675">— 도매발주서·발주 메일에 이카운트 발주서와 같이 나갑니다(이 브라우저에만 저장)</span>'
+  var h='<div style="margin:0 0 10px"><div style="display:flex;align-items:center;gap:8px;font-size:12.5px;margin-bottom:4px"><b style="color:#6d28d9">＋ 추가·🏨 아난티 줄 '+_epExtra.length+'줄 '+q+'개</b><span style="color:#5b6675">— 도매발주서·발주 메일에 이카운트 발주서와 같이 나갑니다(이 브라우저에만 저장) · 수량 칸을 눌러 고치고(0이면 뺌) 🗑 삭제로 뺍니다</span>'
     +'<a href="javascript:void(0)" onclick="epExtraClear()" style="margin-left:auto;color:#b91c1c;font-size:12px">모두 빼기</a></div>'
     +'<div style="border:1px solid #e9d5ff;border-radius:8px;overflow:auto;max-height:320px"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr style="background:#faf5ff">'
     +'<th style="padding:4px 6px;text-align:left">구분</th><th style="padding:4px 6px;text-align:left">매장</th><th style="padding:4px 6px;text-align:left">상품명</th><th style="padding:4px 6px;text-align:left">자사코드</th><th style="padding:4px 6px;text-align:right">수량</th><th style="padding:4px 6px;text-align:right">창고재고</th><th style="padding:4px 6px;text-align:left">수령인·주소</th><th style="padding:4px 6px"></th></tr></thead><tbody>';
@@ -10876,10 +10878,10 @@ function _epExtraTable(){
       +'<td style="padding:4px 6px">'+E(st.name||r.store)+' <span style="color:#5b6675">'+E(r.store)+'</span></td>'
       +'<td style="padding:4px 6px">'+E(r.name||"")+(r.anWarn?'<div style="color:#c2410c;font-size:11.5px">⚠ '+E(r.anWarn)+'</div>':'')+(r.noSku?'<div style="color:#b91c1c;font-size:11.5px">❗코드없음 — '+E(r.src||"")+' (보내지 않음)</div>':'')+'</td>'
       +'<td style="padding:4px 6px;font-family:monospace">'+E(r.code||"")+'</td>'
-      +'<td style="padding:4px 6px;text-align:right"><input value="'+E(r.qty)+'" inputmode="numeric" onchange="epExtraQty(\''+r.id+'\',this.value)" style="width:52px;text-align:right;padding:2px 4px;border:1px solid #cbd5e1;border-radius:5px;font-size:12.5px;margin:0"></td>'
+      +'<td style="padding:4px 6px;text-align:right"><input id="epQx_'+String(r.id).replace(/[^\w]/g,'_')+'" value="'+E(r.qty)+'" inputmode="numeric" onchange="epExtraQty(\''+r.id+'\',this.value)" title="수량 고치기 — 0이면 뺌" style="width:52px;text-align:right;font-weight:700;padding:2px 4px;border:1px solid '+(r.qtyOrig!==undefined?'#b45309':'#cbd5e1')+';border-radius:5px;font-size:12.5px;margin:0">'+(r.qtyOrig!==undefined?'<div style="font-size:10.5px;color:#b45309;white-space:nowrap">원래 '+E(r.qtyOrig)+'</div>':'')+'</td>'
       +'<td style="padding:4px 6px;text-align:right;'+(low?'color:#b91c1c;font-weight:700':'')+'">'+(wq===null?'-':wq)+(low?' 발주불가':'')+'</td>'
-      +'<td style="padding:4px 6px;font-size:12px">'+(st.recv&&st.tel&&st.addr?E(st.recv)+' · '+E(st.addr):'<span style="color:#b45309;font-weight:700">⚠ 매장 정보 비어 있음</span>')+'</td>'
-      +'<td style="padding:4px 6px;text-align:center"><a href="javascript:void(0)" onclick="epExtraDel(\''+r.id+'\')" style="color:#b91c1c;font-weight:700">✕</a></td></tr>';
+      +'<td style="padding:4px 6px;font-size:12px;max-width:260px;overflow-wrap:anywhere">'+(st.recv&&st.tel&&st.addr?E(st.recv)+' · '+E(st.addr):'<span style="color:#b45309;font-weight:700">⚠ 매장 정보 비어 있음</span>')+'</td>'
+      +'<td style="padding:4px 6px;text-align:center"><a href="javascript:void(0)" onclick="epExtraDel(\''+r.id+'\')" title="이 줄을 도매발주서·메일에서 뺍니다" style="color:#b91c1c;font-weight:700;white-space:nowrap">🗑 삭제</a></td></tr>';
   });
   return h+'</tbody></table></div></div>';
 }
@@ -11085,7 +11087,7 @@ function epMail(){
 function epRender(){
   var box=document.getElementById("epBox");if(!box)return;
   var keep={},ae=document.activeElement,foc=ae&&box.contains(ae)&&ae.id?{id:ae.id,a:ae.selectionStart,b:ae.selectionEnd}:null;
-  box.querySelectorAll("input[id^=epNd_],input[id^=epInf_],input[id^=epQ_]").forEach(function(el){if(el.value!==el.defaultValue)keep[el.id]=el.value;});
+  box.querySelectorAll("input[id^=epNd_],input[id^=epInf_],input[id^=epQ_],input[id^=epQx_]").forEach(function(el){if(el.value!==el.defaultValue)keep[el.id]=el.value;});
   _epRender0();
   try{_epBlink();}catch(e){}
   try{if(!_epAnMailBusy)_epAnMailPaint();}catch(e){}
