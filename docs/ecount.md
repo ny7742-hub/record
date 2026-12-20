@@ -292,6 +292,7 @@
   자비스 `epAnMailApply`(ws/anMail·anMailUsed가 올 때·🏨 칸을 그릴 때)가 cancel·replied·보낸 것이 아닌 새 메일을 하나씩 `_anProcessFiles` → `epAnMerge(fn,{mail})`로 **묻지 않고 붙인다**(품목명 다른 줄은 주황, 경고 창은 막고 목록에 이유) — 매장은 파일 내용·이름, 없으면 메일 제목(`_epAnGuessText`), 그래도 없으면 '못 붙임'.
   **이미 메일로 보낸 아난티 메일은 뺌**(2026-12-08): 우리가 답장한 메일(`replied`)·발주 메일로 보낸 메일(`anMailUsed`)의 줄은 `epAnMailApply`가 추가 줄에서 빼고, `📧 메일에서 온 아난티 발주` 목록에서도 숨긴다(`이미 메일로 보낸 N건은 뺐습니다`).
   붙인 줄에 `mailNo`. 이 브라우저에서 한 번 처리한 메일은 다시 붙이지 않는다(localStorage `epAnMailSeen` — ✕로 뺀 줄이 되살아나지 않게). 🏨 칸 아래 `📧 메일에서 온 아난티 발주` 목록(`#epAnMailBox`, `_epAnMailPaint`) — 상태(✔ 붙임·⚠ 못 붙임·↩ 이미 답장함·🚫 취소요청·✉️ 보냄)와 `＋ 넣기`/`↻ 다시 넣기`(`epAnMailPut`, 🏨 칸 매장 칸을 씀, 답장·취소 메일은 확인창).
+  7~10시인데 `pullAt`이 30분 넘게 지났으면 목록 위에 빨간 `⚠ 자동화 PC가 30분 넘게 메일을 확인하지 못했습니다`(2026-12-21 — 12/18 저녁 PC 꺼짐 뒤 12/21 자비스 로그인(jarvis-state.json 토큰 TOKEN_EXPIRED)이 만료돼 `ecPoTick`이 아난티까지 못 가는데 화면엔 `12/18 확인`만 보였다. 고치기: 자동화 PC에서 `node jarvis-login.mjs`).
   발주 메일이 나가 추가 줄을 비울 때(`_epExtraTable`) `_epAnMailMarkUsed`가 팀 공유 `ws/anMailUsed[메일번호] {by,at,id,store,lines,qty}` → 다른 브라우저도 그 메일 줄을 빼고 다시 안 붙인다.
   첫 실행(12/7): 12/5 빌라쥬 리오더(ANV 12줄 25개 — 저절로 붙음) · 12/1 코드·남해 방한마스크(제안리스트 모양, 12/2 답장함 → 붙이지 않음). 제안리스트 모양(바코드 없음·매장 여러 곳)은 `_anParse`가 못 읽는다 — 메일에서 받아 직접.
   넣은 줄 `_epExtra`(이 브라우저 localStorage `epExtra`, 팀 공유 안 함) → 칸 안 `＋ 추가·🏨 아난티 줄` 표(수량 고치기·✕·창고재고·수령인) → `⬇ 도매발주서`·`✉️ 발주 메일`에 이카운트 발주서 줄 뒤로 같이(`_epExtraRows`, 매장 정보는 `_epStore`로 만들 때 다시 찾음).
