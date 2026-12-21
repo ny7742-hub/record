@@ -312,7 +312,7 @@
     미출고 품목(`엘부르 크림`) 낱말이 모두 상품명에 있고 상품명이 마지막 낱말(컬러)로 끝나는 줄 하나에 맞춰 수량을 뺀다. 못 맞추면 `unres`(⑤에 빨간 글 — 미출고 칸에 사람이 넣음).
     첨부가 없는데 본문에 미출고가 있다고 하면 카톡 받은 파일의 최근 `미출고*.xlsx`. 결과 `ws/epReply {at, err, replies:[{no, recv, day, rows:[{wh,store,inv,code,name,qty,un}], unres, unFile, unSheet, noSheet}]}`(최근 7일, 읽은 메일은 다시 안 읽음).
   · 자비스 ⑤ 칸(`_epS5Html`, 제목 칩 `창고이동`): 회신마다 표(받는 창고·운송장·품목·발주·**미출고 입력칸**·넣을 수량) → `✅ 승인 · 이카운트 창고이동 N개`(`epMvGo`) →
-    `_ecMoveFromRows`로 창고마다 1장(NH → C, 일자 = 누른 날 `_ecToday()`) → `ws/ecMoveJob {kind:'ep', epId:'reply', epNo:메일번호, epDay, chk:true}` + `saipReq.em {epNo}` → `ecount-move.mjs --save`
+    `_ecMoveFromRows`로 창고마다 1장(NH → C, 일자 = **회신 날짜 `x.day`**(2026-12-22 영업2팀 "어제건이니 오늘 들어가면 안되죠" — 전엔 누른 날 `_ecToday()`, 중복 검사 `ecDupTrim`도 그 날짜로)) → `ws/ecMoveJob {kind:'ep', epId:'reply', epNo:메일번호, epDay, chk:true}` + `saipReq.em {epNo}` → `ecount-move.mjs --save`
     (chk = 넣기 전 창고이동조회로 그 날 같은 경로에 이미 있는 품목·수량은 뺌) → **`ws/epMoveLog/{메일번호}` {at, by, n, qty, found}**(모두 이미 있으면 found). 기록이 있는 회신은 ✅.
   · **손으로 고친 미출고는 팀 공유**(2026-12-18 영업2팀): 미출고 칸을 바꾸면 `ws/epMvUn/{메일번호}/{줄}` {v, by, at} — 누가 열어도 같은 값, 칸 옆 `고침`(마우스 → 누가·언제·회신에서 읽은 값). 승인은 이 값으로 넣는다.
   · **줄 전체 색**(같은 날 "빨간 글로 하지말고 줄칸 전체"): 미출고가 있는 줄 = 코랄 바탕(rgba .28) · 자동으로 못 맞춘 미출고가 걸린 줄(같은 운송장에서 품목 낱말이 든 줄, `_epMvCand`) = 코랄 테두리 + `확인`(고치면 사라짐, 마우스 → 미출고 파일 글).

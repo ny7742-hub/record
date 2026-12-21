@@ -11167,16 +11167,17 @@ function epMvGo(no){
   var cur=(saipReq||{}).em;
   if(_saipReqActive(cur)){alert("다른 이카운트 창고이동 등록이 "+(cur.state==="처리중"?"진행 중":"대기 중")+"입니다("+(cur.by||"?")+") — 끝나면 다시 눌러 주세요.");return;}
   var rows=_epMvRows(x),md=(+x.day.slice(5,7))+"/"+(+x.day.slice(8,10));
+  var mvDay=/^\d{4}-\d{2}-\d{2}$/.test(x.day||"")?x.day:_ecToday();   /* 2026-12-22 영업2팀 "어제건이니 오늘 들어가면 안되죠" — 일자·중복 검사 모두 회신 날짜(전엔 누른 날) */
   var MV=_ecMoveFromRows(rows.map(function(r){return {wh:_ecWh(r.wh),nm:r.store||r.wh,code:r.code,name:r.name,qty:r.mv,tag:md+" 발주 회신"};}));
   if(!MV.slips.length){alert("넣을 줄이 없습니다(모두 미출고이거나 이카운트 창고가 없음)."+(MV.skip.length?"\n\n이카운트 창고가 없는 매장: "+MV.skip.join(", "):""));return;}
   var unL=rows.filter(function(r){return r.u>0;}),ures=(x.unres||[]).length;
-  if(!confirm(md+" 도매 발주 회신을 이카운트 창고이동으로 넣습니다(일자 = 오늘 "+_ecToday()+")."
+  if(!confirm(md+" 도매 발주 회신을 이카운트 창고이동으로 넣습니다(일자 = 회신 날짜 "+mvDay+")."
     +"\n미출고 빼는 줄: "+(unL.length?unL.map(function(r){return r.wh+" "+r.name+" "+r.u+"개";}).join(", "):"없음")
     +(ures?"\n\n⚠ 자동으로 못 맞춘 미출고가 "+ures+"건 있습니다 — 표에서 색칠된 '확인' 줄의 미출고 칸을 고쳤는지 확인해 주세요.":"")
     +(x.noSheet?"\n\n⚠ 회신에 미출고가 있다고 했는데 미출고 파일의 그 날 시트를 못 찾았습니다 — 메일을 직접 확인해 주세요.":"")
-    +_ecMoveConfirmTxt(MV,"")+"\n\n넣기 전 이카운트에 오늘 같은 경로로 이미 있는 품목·수량은 빼고 넣습니다. 진행할까요?"))return;
+    +_ecMoveConfirmTxt(MV,"")+"\n\n넣기 전 이카운트에 "+mvDay+" 같은 경로로 이미 있는 품목·수량은 빼고 넣습니다. 진행할까요?"))return;
   var hqN=(EC_WHS.filter(function(w){return w[0]===_ecHq();})[0]||[])[1]||"";
-  var id="em"+Date.now().toString(36)+"r",by=_saipMe(),today=_ecToday();
+  var id="em"+Date.now().toString(36)+"r",by=_saipMe(),today=mvDay;
   var slips=MV.slips.map(function(s){var tn=(EC_WHS.filter(function(w){return w[0]===s.to;})[0]||[])[1]||"";return Object.assign({oid:"",date:today,fromName:hqN,toName:tn,lab:""},s);});
   try{fbDB.ref("ws/ecMoveJob/"+id).set({id:id,by:by,at:new Date().toISOString(),kind:"ep",epId:"reply",epNo:no,epDay:x.day,date:today,chk:true,slips:slips});}catch(e){alert("전표를 팀 공유에 올리지 못했습니다: "+e.message);return;}
   _saipReqSet("em",{id:id,by:by,at:new Date().toISOString(),state:"요청",mode:"save",n:slips.length,oids:[],epNo:no});
@@ -11202,7 +11203,7 @@ function _epS5Html(){
     if(st==="done")h+='<span style="color:#047857;font-weight:700">✅ 이카운트 '+(L.found?'이미 있음':'넣음 '+E(L.n||0)+'장 '+E(L.qty||0)+'개')+' · '+E(L.by||"")+' '+E(_saipFmtAt(L.at))+'</span>';
     else if(st==="run")h+='<span style="color:#1d4ed8;font-weight:700">⏳ 이카운트 창고이동 '+E(R.state||"")+(R.progress?' — '+E(R.progress):'')+'</span>';
     else h+=(st==="bad"?'<span style="color:#b91c1c;font-weight:700">❌ '+E(ecMoveStatus.msg||ecMoveStatus.state||"실패")+'</span>':'')
-      +'<button class="a2-btn a2-turn" style="font-size:12.5px;padding:4px 12px" onclick="epMvGo(\''+x.no+'\')" title="오늘 날짜로 주희물류 '+E(_ecHq())+' → 매장 창고 창고이동입력(미출고 뺀 '+mq+'개)">✅ 승인 · 이카운트 창고이동 '+mq+'개</button>';
+      +'<button class="a2-btn a2-turn" style="font-size:12.5px;padding:4px 12px" onclick="epMvGo(\''+x.no+'\')" title="회신 날짜('+E(x.day||"")+')로 주희물류 '+E(_ecHq())+' → 매장 창고 창고이동입력(미출고 뺀 '+mq+'개)">✅ 승인 · 이카운트 창고이동 '+mq+'개</button>';
     h+='</div>';
     if(x.body)h+='<div style="font-size:12px;color:#5b6675;margin-top:2px">회신: '+E(x.body)+(x.unFile?' · 미출고 파일 '+E(x.unFile)+(x.unSheet?' ('+E(x.unSheet)+' 시트)':' (그 날 시트 없음)'):'')+'</div>';
     /* 못 맞춘 미출고는 빨간 글 대신 그 줄 전체를 색칠(2026-12-18 영업2팀) — 표에 걸린 줄이 없는 것만 한 줄로 */
