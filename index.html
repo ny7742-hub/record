@@ -11159,28 +11159,6 @@ function epMvUn(no,i,v){
   if(!WS_LOCAL_ONLY&&(_authState==="member"||_authState==="open"))try{fbDB.ref("ws/epMvUn/"+no+"/"+i).set(o);}catch(e){alert("팀 공유에 저장하지 못했습니다: "+e.message);}
   epRender();
 }
-/* 수기등록(2026-12-21 영업2팀 "수기로도 할 수 있으니 수기등록도 체크") — 사람이 이카운트에 손으로 넣었으면 표시만 남긴다(자동으로 넣지 않음) */
-function epMvManual(no,undo){
-  var x=_epMvList().filter(function(y){return y.no===no;})[0];if(!x){alert("회신을 찾지 못했습니다.");return;}
-  var L=epMoveLog[no],md=(+x.day.slice(5,7))+"/"+(+x.day.slice(8,10));
-  if(undo){
-    if(!L||!L.manual)return;
-    if(!confirm(md+" 발주 회신의 수기등록 표시를 지울까요?\n\n지우면 다시 [✅ 승인] 차례로 돌아갑니다(이카운트 전표는 그대로)."))return;
-    delete epMoveLog[no];
-    try{localStorage.setItem("epMoveLog",JSON.stringify(epMoveLog));}catch(e){}
-    if(!WS_LOCAL_ONLY&&(_authState==="member"||_authState==="open"))try{fbDB.ref("ws/epMoveLog/"+no).remove();}catch(e){alert("팀 공유에서 지우지 못했습니다: "+e.message);}
-    epRender();return;
-  }
-  if(L){alert("이 회신은 이미 이카운트에 넣었습니다("+(L.by||"")+" "+_saipFmtAt(L.at)+").");return;}
-  if(_epMvSt(x)==="run"){alert("자동화 PC가 지금 넣는 중입니다 — 끝난 뒤에 확인해 주세요.");return;}
-  var rows=_epMvRows(x),mq=0,whs={};rows.forEach(function(r){mq+=r.mv;if(r.mv>0)whs[r.wh]=1;});
-  if(!confirm(md+" 발주 회신을 이카운트에 손으로 넣었다고 표시할까요?\n\n(미출고 뺀 "+mq+"개 · 매장 "+Object.keys(whs).length+"곳)\n\n표시만 남기고 이카운트에는 아무것도 넣지 않습니다."))return;
-  var o={at:new Date().toISOString(),by:_saipMe(),manual:true,n:Object.keys(whs).length,qty:mq,day:x.day||""};
-  epMoveLog[no]=o;
-  try{localStorage.setItem("epMoveLog",JSON.stringify(epMoveLog));}catch(e){}
-  if(!WS_LOCAL_ONLY&&(_authState==="member"||_authState==="open"))try{fbDB.ref("ws/epMoveLog/"+no).set(o);}catch(e){alert("팀 공유에 저장하지 못했습니다: "+e.message);}
-  epRender();
-}
 function epMvToggle(no){var x=_epMvList().filter(function(y){return y.no===no;})[0],cur=_epMvOpen.hasOwnProperty(no)?_epMvOpen[no]:!!x&&_epMvSt(x)!=="done";_epMvOpen[no]=!cur;epRender();}
 function epMvGo(no){
   var x=_epMvList().filter(function(y){return y.no===no;})[0];if(!x){alert("회신을 찾지 못했습니다.");return;}
@@ -11221,12 +11199,10 @@ function _epS5Html(){
       +(uq?'<span style="color:#b91c1c;font-weight:700">미출고 '+uq+'개 뺌</span>':'<span style="color:#047857;font-weight:700">미출고 없음</span>')
       +((x.unres||[]).length?'<span style="font-weight:700;background:rgba(184,95,62,.10);box-shadow:inset 0 0 0 2px rgba(184,95,62,.85);border-radius:6px;padding:1px 7px">확인할 미출고 '+x.unres.length+'건</span>':'')
       +(x.noSheet?'<span style="color:#b91c1c;font-weight:700">⚠ 미출고 시트 없음 — 메일 확인</span>':'');
-    if(st==="done")h+='<span style="color:#047857;font-weight:700">✅ 이카운트 '+(L.manual?'수기등록 '+E(L.qty||0)+'개':L.found?'이미 있음':'넣음 '+E(L.n||0)+'장 '+E(L.qty||0)+'개')+' · '+E(L.by||"")+' '+E(_saipFmtAt(L.at))+'</span>'
-      +(L.manual?'<a href="javascript:void(0)" onclick="epMvManual(\''+x.no+'\',true)" title="수기등록 표시 지우기" style="color:#5b6675;font-size:11.5px">↩ 표시 취소</a>':'');
+    if(st==="done")h+='<span style="color:#047857;font-weight:700">✅ 이카운트 '+(L.found?'이미 있음':'넣음 '+E(L.n||0)+'장 '+E(L.qty||0)+'개')+' · '+E(L.by||"")+' '+E(_saipFmtAt(L.at))+'</span>';
     else if(st==="run")h+='<span style="color:#1d4ed8;font-weight:700">⏳ 이카운트 창고이동 '+E(R.state||"")+(R.progress?' — '+E(R.progress):'')+'</span>';
     else h+=(st==="bad"?'<span style="color:#b91c1c;font-weight:700">❌ '+E(ecMoveStatus.msg||ecMoveStatus.state||"실패")+'</span>':'')
-      +'<button class="a2-btn a2-turn" style="font-size:12.5px;padding:4px 12px" onclick="epMvGo(\''+x.no+'\')" title="오늘 날짜로 주희물류 '+E(_ecHq())+' → 매장 창고 창고이동입력(미출고 뺀 '+mq+'개)">✅ 승인 · 이카운트 창고이동 '+mq+'개</button>'
-      +'<button class="a2-btn" style="font-size:12.5px;padding:4px 12px" onclick="epMvManual(\''+x.no+'\')" title="이카운트에 손으로 넣었으면 눌러 주세요 — 표시만 남기고 자동으로 넣지 않습니다">✍ 수기등록 완료</button>';
+      +'<button class="a2-btn a2-turn" style="font-size:12.5px;padding:4px 12px" onclick="epMvGo(\''+x.no+'\')" title="오늘 날짜로 주희물류 '+E(_ecHq())+' → 매장 창고 창고이동입력(미출고 뺀 '+mq+'개)">✅ 승인 · 이카운트 창고이동 '+mq+'개</button>';
     h+='</div>';
     if(x.body)h+='<div style="font-size:12px;color:#5b6675;margin-top:2px">회신: '+E(x.body)+(x.unFile?' · 미출고 파일 '+E(x.unFile)+(x.unSheet?' ('+E(x.unSheet)+' 시트)':' (그 날 시트 없음)'):'')+'</div>';
     /* 못 맞춘 미출고는 빨간 글 대신 그 줄 전체를 색칠(2026-12-18 영업2팀) — 표에 걸린 줄이 없는 것만 한 줄로 */
@@ -29243,9 +29219,8 @@ function cdRender(){
   var th='position:sticky;top:0;background:#e3eeee;border:1px solid #cfe0e5;padding:6px 6px;color:#1b6e82;font-weight:700;font-size:12px;white-space:nowrap;text-align:center';
   var h='<table style="border-collapse:collapse;font-size:13px;min-width:100%"><thead><tr>';
   CD_COLS.forEach(function(c){h+='<th style="'+th+';min-width:'+c.w+'px;width:'+c.w+'px">'+c.lab+'</th>';});
-  h+='<th style="'+th+';width:86px"></th></tr></thead><tbody>';
+  h+='<th style="'+th+';width:34px"></th></tr></thead><tbody>';
   if(!cdDB.rows.length)h+='<tr><td colspan="'+(CD_COLS.length+1)+'" style="padding:18px;text-align:center;color:#5b6675;border:1px solid #e1e6ee">＋ 행 추가를 눌러 상품을 넣으세요</td></tr>';
-  var mvB='border:none;background:#e2e8f0;color:#334155;border-radius:6px;padding:3px 6px;cursor:pointer;font-weight:700;font-size:11px';
   cdDB.rows.forEach(function(r,i){
     h+='<tr>';
     CD_COLS.forEach(function(col){
@@ -29261,10 +29236,7 @@ function cdRender(){
         h+='<td id="cd_'+i+'_'+col.k+'" style="border:1px solid #e1e6ee;padding:5px 8px;text-align:right;background:#f1f5f9;font-weight:700;white-space:nowrap"></td>';
       }
     });
-    h+='<td style="border:1px solid #e1e6ee;text-align:center;white-space:nowrap">'   /* ▲▼ 줄 순서 옮기기(2026-12-21 영업2팀 "행추가시 이동도 되게") */
-      +'<button onclick="cdMoveRow('+i+',-1)" title="위로"'+(i?'':' disabled')+' style="'+mvB+(i?'':';opacity:.35;cursor:default')+'">▲</button> '
-      +'<button onclick="cdMoveRow('+i+',1)" title="아래로"'+(i<cdDB.rows.length-1?'':' disabled')+' style="'+mvB+(i<cdDB.rows.length-1?'':';opacity:.35;cursor:default')+'">▼</button> '
-      +'<button onclick="cdDelRow('+i+')" title="삭제" style="border:none;background:#fee2e2;color:#dc2626;border-radius:6px;padding:3px 7px;cursor:pointer;font-weight:700">✕</button></td></tr>';
+    h+='<td style="border:1px solid #e1e6ee;text-align:center"><button onclick="cdDelRow('+i+')" title="삭제" style="border:none;background:#fee2e2;color:#dc2626;border-radius:6px;padding:3px 7px;cursor:pointer;font-weight:700">✕</button></td></tr>';
   });
   h+='</tbody></table>';
   wrap.innerHTML=h;
@@ -29342,10 +29314,7 @@ function cdKey(ev,i,k){
 function cdSet(k,v){cdDB[k]=(k==="vat")?!!v:String(v);
   if(k==="fee")cdDB.rows.forEach(function(r,i){var el=document.getElementById("cdi_"+i+"_fee");if(el)el.placeholder=String(v);});   /* 빈 줄 수수료율 칸의 흐린 값 */
   cdDB.rows.forEach(function(r,i){_cdPaint(i);});}
-/* 행 추가 = 새 줄 상품명 칸으로 바로 이동(2026-12-21 영업2팀 "행추가시 이동도 되게") */
-function _cdFocus(i,k){var t=document.getElementById("cdi_"+i+"_"+(k||"name"));if(!t)return;try{t.scrollIntoView({block:"nearest"});}catch(x){}t.focus();t.dataset.cdEdit="";t.dataset.cdTyped="";try{t.select();}catch(x){}}
-function cdAddRow(){cdDB.rows.push({name:"",qty:"1",sale:"",fee:String(cdDB.fee==null?"":cdDB.fee),won:"",strap:"",pack:"",rrp:"",logi:"",coupon:"",extra:""});saveCd();cdRender();_cdFocus(cdDB.rows.length-1,"name");}
-function cdMoveRow(i,d){var j=i+d,R=cdDB.rows;if(j<0||j>=R.length)return;var t=R[i];R[i]=R[j];R[j]=t;saveCd();cdRender();}
+function cdAddRow(){cdDB.rows.push({name:"",qty:"1",sale:"",fee:String(cdDB.fee==null?"":cdDB.fee),won:"",strap:"",pack:"",rrp:"",logi:"",coupon:"",extra:""});saveCd();cdRender();}
 function cdDelRow(i){if(!confirm("이 행을 삭제할까요?"))return;cdDB.rows.splice(i,1);saveCd();cdRender();}
 /* 기본값(중우산·600AIR)으로 되돌리기 — 팀 공유라 누른 사람이 로그인돼 있으면 전체에 반영된다(2026-10-29 영업2팀) */
 function cdReset(){
