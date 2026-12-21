@@ -34515,10 +34515,12 @@ var saipItemHist=(function(){try{return JSON.parse(localStorage.getItem("saipIte
 function _saipItemOf(k,date){
   var S=_saipStatusOf(k);if(!date)return null;
   var it=S&&(S.items||[]).filter(function(x){return x&&x.date===date;})[0];
-  if(it)return Object.assign({},it,{mode:it.mode||S.mode,at:it.at||S.at});
   /* 결과 카드에 그 날짜가 없으면 날짜별 기록에서(창고간이동·매장출고만, 2026-12-04 영업2팀 "날짜별 검사 기록이 지워지지 않게") */
   var H=(k==="mv"||k==="so")&&saipItemHist&&saipItemHist[k]&&saipItemHist[k][date];
-  return H?Object.assign({},H,{fromHist:true}):null;
+  /* 다시 검사가 실패해(줄 없이 error만) 결과 카드에 남은 날은 앞서 성공한 날짜별 기록을 쓴다(2026-12-21 영업2팀 — 12/18 18:12 매장출고 9일 모두 fetch failed로
+     줄이 비어 '원본 매장을 몰라 대조 못 함'이 떴다) */
+  if(it&&!(it.status==="error"&&!(it.rows||[]).length&&H&&H.status!=="error"))return Object.assign({},it,{mode:it.mode||S.mode,at:it.at||S.at});
+  return H?Object.assign({},H,{fromHist:true}):it?Object.assign({},it,{mode:it.mode||S.mode,at:it.at||S.at}):null;
 }
 function saipConfirmGo(kind,opt){
   var el=_saipDateEl(kind),v=el&&el.value;
