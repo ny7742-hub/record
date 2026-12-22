@@ -12191,7 +12191,13 @@ function _wdsDone(mmdd,date){
   var lastAt=Math.max(_rd(W),_rd((typeof wssalesDayChk==="object"&&wssalesDayChk||{})[rk]),_rd((typeof wssalesDays==="object"&&wssalesDays||{})[rk]));
   var wsStale=!!(mine&&regAt&&lastAt<regAt);
   var L=date&&typeof _saipLogOf==="function"?_saipLogOf("ds",date):null;
-  return {H:H,mine:mine,wd:wd,inWs:inWs,ws:mine||inWs,wsFull:mine||inWs,L:L,wsStale:wsStale,regAmt:regAmt};
+  /* 마크오프·그립(MKOF, 2026-12-22 영업2팀 "백화점몰 판매등록에 뜨게 해주세요") — ① 목록에 마크오프 줄이 있는 날은 마크오프까지 세매에 올린 기록(파일 이름에 '마크오프')이 있어야 끝.
+     세 매장(백화점몰)만 먼저 등록된 날(12/16~18)도 다시 등록할 수 있게 한다 — 백화점몰 줄은 세매가 같은 파일명·같은 영수증으로 건너뛴다 */
+  var IT=date&&typeof _saipItemOf==="function"?_saipItemOf("ds",date):null,moR=IT?(IT.rows||[]).filter(function(r){return r&&r.store==="MKOF";}):[];
+  var moPending=!!(moR.length&&!(mine&&/마크오프/.test(String((H&&H.file)||""))));
+  var moAmt=moR.reduce(function(a,r){return a+(+r.unit||0)*(+r.qty||0);},0),moQty=moR.reduce(function(a,r){return a+(+r.qty||0);},0);
+  if(moPending){mine=false;inWs=false;}
+  return {H:H,mine:mine,wd:wd,inWs:inWs,ws:mine||inWs,wsFull:mine||inWs,L:L,wsStale:wsStale,regAmt:regAmt,moPending:moPending,moQty:moQty,moAmt:moAmt};
 }
 function wdsSaipGo(){var v=_wdsDate();if(!v){alert("날짜를 골라 주세요.");return;}saipAutoGo("ds",{date:v});}
 function wdsGo(opt){
@@ -12399,6 +12405,7 @@ function _wdsSys(v){
   /* 추가분(2026-11-23 영업2팀 "2건 맞나요?" — 11/20 홈쇼핑: 4건은 11/20 등록, 11/23 원본에 현대홈쇼핑 2건이 더 붙음) — 앞 기록·판매일보가 있어도 새로 붙은 줄이 남았으면 등록완료가 아니다(체크 켜짐) */
   if(it&&it.moreOf&&it.status==="preview"&&(it.rows||[]).length)pm={done:false,more:true,txt:"추가분 등록안됨",sub:"새로 붙은 "+it.rows.length+"줄 · "+f(it.amt)+"원"+(L||X.pm>0?" · 앞서 "+(L?f(L.qty)+"개 "+f(L.amt):f(X.pm))+"원 등록됨":"")};
   var ws=D.wsFull||(X.ws>0&&!D.wd)?{done:true,txt:"등록완료",sub:D.wsStale&&D.regAmt?f(D.regAmt)+"원 등록 · 세매 금액 다시 읽는 중":X.ws>0?f(X.ws)+"원":D.wd?f(D.wd.d)+"원":""}:(D.inWs||X.ws>0)?{done:false,part:true,txt:"일부만",sub:f(X.ws||(D.wd&&D.wd.d))+"원"}:{done:false,txt:X.ws==null?"확인 못 함":"등록안됨"};
+  if(D.moPending)ws={done:false,txt:"마크오프 등록안됨",sub:"마크오프 "+f(D.moQty)+"개 · "+f(D.moAmt)+"원"};   /* 2026-12-22 — 백화점몰 세 매장이 세매에 있어도 마크오프는 아직 */
   var S=_wdsEcSlips(v),lg=S.filter(function(s){return s.log;});
   var ec=S.length&&lg.length===S.length?{done:true,txt:"등록완료",sub:f(lg.reduce(function(a,s){return a+(+s.log.amt||0);},0))+"원"}
     :X.ec>0?{done:true,txt:"등록완료",sub:f(X.ec)+"원(이카운트 조회)"}
