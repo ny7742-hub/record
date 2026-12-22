@@ -21349,6 +21349,19 @@ function _onsFindCol(H,keywords){
   return -1;
 }
 function onsLoadFile(input){_onsProcessFile((input.files||[])[0]);input.value="";}
+/* 색이 비면 자사코드를 못 찾아 이카운트 재고와 대조가 안 된다 — 할 일이 0건으로 보여 '이상 없음'처럼 보였다(2026-12-22 롯데고양 374줄 모두 빈 색).
+   절반 이상 비었으면 저장하지 않고 알린다(true = 막음, 올려 둔 자료는 그대로). 몇 줄만 비면 저장하고 개수만 적는다(_onsBlankNote) */
+function _onsBlankColors(rows){return rows.filter(function(r){return !r.color;}).length;}
+function _onsBlankNote(rows){var n=_onsBlankColors(rows);return n?" · ⚠ 색 빈 줄 "+n+"건(대조 안 됨)":"";}
+function _onsBlockNoColor(rows,H,hasOpt,optName,msg){
+  var n=_onsBlankColors(rows);
+  if(!n||n*2<rows.length)return false;
+  if(msg)msg.textContent="❌ 저장 안 함 — "+rows.length+"줄 중 "+n+"줄에 색이 없습니다";
+  alert("저장하지 않았습니다 — 올려 둔 자료는 그대로입니다.\n\n"+rows.length+"줄 중 "+n+"줄에 색이 없어 이카운트 재고와 대조할 수 없습니다.\n"
+    +(hasOpt?"'"+optName+"' 열은 있는데 값이 비어 있습니다.":"'"+optName+"' 열이 파일에 없습니다.")
+    +"\n옵션(색)이 나오게 다시 내려받아 올려 주세요.\n\n파일의 열 이름: "+(H||[]).filter(function(h){return String(h).trim();}).join(", "));
+  return true;
+}
 function _onsProcessFile(file){
   if(!file)return;
   if(!/\.(xlsx|xls)$/i.test(file.name)){alert("엑셀 파일(.xlsx/.xls)만 올릴 수 있습니다.");return;}
@@ -21364,9 +21377,10 @@ function _onsProcessFile(file){
         if(_onsFindCol(rows[hr],["판매상품코드"])>=0&&_onsFindCol(rows[hr],["남은수량"])>=0){
           var hy=_onsParseHyundai(rows,hr);
           if(!hy.rows.length){alert("읽을 수 있는 상품 행이 없습니다.");if(msg)msg.textContent="";return;}
+          if(_onsBlockNoColor(hy.rows,rows[hr],_onsFindCol(rows[hr],["옵션명"])>=0,"옵션명",msg))return;
           var _hm=_onsPutMall(hy.rows,file.name);
           if(msg)msg.textContent="✔ "+_hm.join(" · ")+" "+hy.rows.length+"건 불러옴"
-            +" · 상품 매칭 "+hy.rows.filter(function(x){return x.sku;}).length+"/"+hy.rows.length;
+            +" · 상품 매칭 "+hy.rows.filter(function(x){return x.sku;}).length+"/"+hy.rows.length+_onsBlankNote(hy.rows);
           return;
         }
       }
@@ -21379,7 +21393,7 @@ function _onsProcessFile(file){
       var cQty=_onsFindCol(H,["온라인재고","재고","가용재고"]),
           cStyle=_onsFindCol(H,["스타일코드"]),
           cName=_onsFindCol(H,["상품명"]),
-          cOpt=_onsFindCol(H,["옵션"]),
+          cOpt=_onsFindCol(H,["옵션","옵션명"]),
           cPrice=_onsFindCol(H,["현재가","판매가"]),
           cStat=_onsFindCol(H,["단품판매상태","판매상태"]),
           cCh=_onsFindCol(H,["하위채널명","상위채널명"]),
@@ -21406,8 +21420,9 @@ function _onsProcessFile(file){
         });
       }
       if(!out.length){alert("읽을 수 있는 상품 행이 없습니다.");if(msg)msg.textContent="";return;}
+      if(_onsBlockNoColor(out,H,cOpt>=0,"옵션",msg))return;
       var _ms=_onsPutMall(out,file.name);
-      if(msg)msg.textContent="✔ "+_ms.join(" · ")+" "+out.length+"건 불러옴"+(_onsDateFromName(file.name)?" ("+_onsDateFromName(file.name)+" 기준)":"");
+      if(msg)msg.textContent="✔ "+_ms.join(" · ")+" "+out.length+"건 불러옴"+(_onsDateFromName(file.name)?" ("+_onsDateFromName(file.name)+" 기준)":"")+_onsBlankNote(out);
     }catch(err){alert("파일 오류: "+err.message);if(msg)msg.textContent="";}
   };
   reader.readAsArrayBuffer(file);
