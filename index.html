@@ -3119,11 +3119,13 @@ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",
     <div class="a2-card" style="grid-column:1/-1"><div class="a2-h"><b id="wdsTitle">🏬 백화점몰 판매등록</b><span style="font-size:12.5px;color:#475569">OneDrive 판매자료 · MMDD 백화점몰.xlsx · (백)롯데고양→롯데아울렛 온라인 고양터미널점 LGY · (백)롯데본점→롯데백화점 온라인 본점 LTOA · (백)현대천호→현대백화점 온라인 천호점 HDOC · MMDD 마크오프·그립.xlsx→마크오프 MKOF(금액 = 카톡 방송 발주서 판매단가)</span>
       <a class="a2-btn sub" style="margin-left:auto;font-size:12.5px;padding:5px 11px" href="https://wssales.pages.dev/" target="_blank" rel="noopener" title="세일즈 매니지먼트를 새 탭으로 엽니다 — 직접 올릴 때">↗ 세매 열기</a></div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:6px">
-        <input type="date" id="wdsDate" onchange="wdsRender()" onclick="try{if(this.showPicker)this.showPicker();}catch(e){}" style="cursor:pointer;padding:5px 8px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px" title="OneDrive 판매자료 날짜 폴더(기본 전 영업일)">
+        <!-- 날짜 칸은 숨기고 아래 지난 7일 표(#wdsDays)에서 고른다(2026-12-22 영업2팀 "날짜 빼주고, 지난7일이내 다 보이게") — 값은 다른 함수들이 그대로 읽는다 -->
+        <input type="date" id="wdsDate" onchange="wdsRender()" style="display:none">
         <button class="a2-btn" id="wdsBtn" onclick="wdsBtnGo()">📥 ① 파일 받기</button>
         <a class="a2-btn sub" href="https://onedrive.live.com/?id=FEBA372AF61138D3%21187394&cid=FEBA372AF61138D3&redeem=aHR0cHM6Ly8xZHJ2Lm1zL2YvYy9mZWJhMzcyYWY2MTEzOGQzL1F0TTRFZllxTjdvZ2dQNEMzQUlBQUFBQXhmTllYWVJMUVpZWUt3" target="_blank" rel="noopener" title="원본이 있는 OneDrive 판매자료 폴더를 엽니다">📂 OneDrive ↗</a>
       </div>
       <div style="font-size:12px;color:#5b6675;margin-bottom:6px"><b>① 파일 받기</b>(OneDrive 백화점몰.xlsx) → <b>② 중복 검사</b>(이카운트·세매) → <b>③ 목록에서 수정·삭제 확인 후 [▶ 등록]</b> = 세매 등록 · 이카운트는 등록 여부만 확인. 단추는 위 하나만 누르면 됩니다. 코드·금액이 빈 줄은 빨갛게 표시하고 등록하지 않습니다.</div>
+      <div id="wdsDays" style="margin-bottom:8px"></div>
       <div id="wdsSteps" style="font-size:13px;line-height:1.55"></div></div>
     <!-- 단계 칸(① ② ③)에 같은 단추가 있으면 위 큰 단추는 숨긴다(2026-12-09 영업2팀 "등록 버튼이 두개입니다. 하나만 보이게") — 단계 칸이 없을 때(접힌 완료 화면)만 보인다 -->
     <style>.a2-card:has(#wdsSteps .cc-step) #wdsBtn,.a2-card:has(#whsSteps .cc-step) #whsBtn{display:none!important}</style>
@@ -12568,8 +12570,36 @@ function wdsRegGo(){
   if(pk.ws)wdsGo({auto:true});
   setTimeout(wdsRender,0);
 }
+/* 지난 7일 표(2026-12-22 영업2팀 "날짜 빼주고, 지난7일이내 다 보이게") — 오늘부터 7일 전까지 날마다 원본·세매·이카운트 상태, 줄을 누르면 그 날 단계가 아래에 열린다.
+   처음 열 때는 할 일이 남은 가장 최근 날(원본이 있고 세매가 안 끝난 날), 없으면 전 영업일 */
+var _wdsDayPicked=false;
+function wdsPickDay(d){var el=document.getElementById("wdsDate");if(!el)return;_wdsDayPicked=true;el.value=d;wdsRender();}
+function _wdsDayList(){var out=[],t=new Date();for(var i=0;i<=7;i++){var x=new Date(t.getFullYear(),t.getMonth(),t.getDate()-i);out.push(x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")+"-"+String(x.getDate()).padStart(2,"0"));}return out;}
+function _wdsDayFiles(d){
+  var r=((saipReady||{}).ds||[]).filter(function(x){return x&&x.date===d;})[0];if(r&&r.files&&r.files.length)return r.files;
+  var it=_saipItemOf("ds",d);if(it&&it.src&&it.src.name)return String(it.src.name).split(" + ");
+  return null;
+}
+function _wdsDaysHtml(){
+  var el=document.getElementById("wdsDate"),cur=el&&el.value||"",e=_escX,days=_wdsDayList(),W=["일","월","화","수","목","금","토"];
+  var rows=days.map(function(d){var Y=null;try{Y=_wdsSys(d);}catch(er){}var fl=_wdsDayFiles(d),dt=new Date(d+"T00:00:00"),wk=dt.getDay();
+    return {d:d,Y:Y,fl:fl,wkend:wk===0||wk===6,lbl:(+d.slice(5,7))+"/"+(+d.slice(8,10))+"("+W[wk]+")"};});
+  if(!_wdsDayPicked&&el){var need=rows.filter(function(r){return r.fl&&r.Y&&!r.Y.ws.done;})[0];var pick=need?need.d:(cur||_saipPrevBizDay());if(pick!==cur){el.value=pick;cur=pick;}}
+  var st=function(y){if(!y)return '<span style="color:#5b6675">—</span>';var c=y.done?"#15803d":y.part?"#b45309":"#b91c1c";return '<span style="color:'+c+';font-weight:700">'+e(y.txt)+'</span>'+(y.sub?' <span style="color:#5b6675;font-size:11.5px">'+e(y.sub)+'</span>':'');};
+  var h='<table class="xl-off" style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr style="background:#f5f0e8;text-align:left">'
+    +'<th style="padding:4px 8px;width:90px">날짜</th><th style="padding:4px 8px">원본(OneDrive)</th><th style="padding:4px 8px">세매</th><th style="padding:4px 8px">이카운트</th></tr></thead><tbody>';
+  rows.forEach(function(r){
+    var on=r.d===cur,Y=r.Y,noFile=!r.fl;
+    var fc=noFile?'<span style="color:#5b6675">'+(r.wkend?'주말':'파일 없음')+'</span>':e(r.fl.map(function(n){return n.replace(/^\d{4}\s*/,"").replace(/\.xlsx$/,"");}).join(" · "));
+    h+='<tr onclick="wdsPickDay(\''+r.d+'\')" style="cursor:pointer;border-top:1px solid #e7e2d8;'+(on?'background:#fbf6ec;box-shadow:inset 3px 0 0 #b85f3e;':'')+(noFile?'opacity:.7;':'')+'" title="누르면 이 날 단계가 아래에 열립니다">'
+      +'<td style="padding:4px 8px;font-weight:'+(on?800:600)+'">'+(on?'▶ ':'')+r.lbl+'</td><td style="padding:4px 8px">'+fc+'</td>'
+      +'<td style="padding:4px 8px">'+(noFile&&Y&&!Y.ws.done?'<span style="color:#5b6675">—</span>':st(Y&&Y.ws))+'</td><td style="padding:4px 8px">'+(noFile&&Y&&!Y.ec.done?'<span style="color:#5b6675">—</span>':st(Y&&Y.ec))+'</td></tr>';
+  });
+  return h+'</tbody></table>';
+}
 function wdsRender(){
   var box=document.getElementById("wdsSteps");if(!box)return;
+  var dbx=document.getElementById("wdsDays");if(dbx){try{dbx.innerHTML=_wdsDaysHtml();}catch(er){}}
   if(_saipFixEditing()&&box.contains(document.activeElement))return;   /* 칸에서 코드·금액을 쓰는 중이면 다시 그리지 않는다 */
   var v=_wdsDate(),mmdd=_wdsMmdd();v=_wdsDate();
   var e=_escX,f=function(n){return (Number(n)||0).toLocaleString();},md=v?(+v.slice(5,7))+"/"+(+v.slice(8,10)):"";
