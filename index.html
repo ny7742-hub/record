@@ -12415,8 +12415,10 @@ function _wdsSys(v){
   /* 이카운트 마크오프(MKOF) 등록 여부(2026-12-22 영업2팀 "이카운트에도 마크오프 등록여부 보이게") — 그 날 이카운트 판매조회(ws/ecSalDayChk[날].s)에 거래처 MKOF 판매 전표가 있는지.
      백화점몰 세 매장과 따로 본다 — 둘 다 있어야 등록완료. 확인만(등록은 하지 않음, WDS_EC_CHECK_ONLY) */
   if(D.moQty>0){
-    var EC0=_ecChkOf(v),me=null;if(EC0){me=0;((EC0.s||{}).MKOF||[]).forEach(function(x){me+=Math.max(0,+x[0]||0);});}
-    var mt=me==null?"마크오프 확인 못 함":me>0?"마크오프 "+f(me)+"원 있음":"마크오프 등록안됨";
+    /* 6시간 지난 확인도 쓴다(2026-12-22 영업2팀 "이카운트 마크오프 확인 못 함 고쳐주세요") — 오래된 확인이면 확인 시각을 붙이고, 표가 다시 읽기를 요청한다 */
+    var EC0=_ecChkOf(v),old=false;if(!EC0){var c0=(ecSalDayChk||{})[v];if(c0&&c0.at){EC0=c0;old=true;}}
+    var me=null;if(EC0){me=0;((EC0.s||{}).MKOF||[]).forEach(function(x){me+=Math.max(0,+x[0]||0);});}
+    var mt=(me==null?"마크오프 확인 못 함":me>0?"마크오프 "+f(me)+"원 있음":"마크오프 등록안됨")+(old?"("+_saipFmtAt(EC0.at)+" 확인)":"");
     var dsT=ec.done?"백화점몰 "+(ec.sub||"있음"):ec.txt==="등록안됨"&&X.ec===0?"":"백화점몰 "+ec.txt+(ec.sub?" "+ec.sub:"");
     ec=me>0?{done:ec.done||X.ec===0,part:!(ec.done||X.ec===0),txt:ec.done||X.ec===0?"등록완료":"일부만",sub:[mt,dsT].filter(Boolean).join(" · ")}
       :{done:false,part:!!ec.done,txt:me==null?"마크오프 확인 못 함":"마크오프 등록안됨",sub:dsT};
@@ -12594,6 +12596,8 @@ function _wdsDaysHtml(){
   var el=document.getElementById("wdsDate"),cur=el&&el.value||"",e=_escX,days=_wdsDayList(),W=["일","월","화","수","목","금","토"];
   var rows=days.map(function(d){var Y=null;try{Y=_wdsSys(d);}catch(er){}var fl=_wdsDayFiles(d),dt=new Date(d+"T00:00:00"),wk=dt.getDay();
     return {d:d,Y:Y,fl:fl,wkend:wk===0||wk===6,lbl:(+d.slice(5,7))+"/"+(+d.slice(8,10))+"("+W[wk]+")"};});
+  /* 이카운트·세매 확인이 6시간 지난 날은 차례로 다시 읽기 요청(한 번에 하나, 날마다 10분에 한 번) */
+  try{if(!_saipReqActive((saipReq||{}).wsck)){var so=rows.filter(function(r){return r.fl&&r.Y&&!r.Y.ws.done&&!_ecChkOf(r.d)&&Date.now()-(_wdsReChk[r.d]||0)>10*60000;})[0];if(so){_wdsReChk[so.d]=Date.now();_wsChkReq(so.d,true);}}}catch(er){}
   if(!_wdsDayPicked&&el){var need=rows.filter(function(r){return r.fl&&r.Y&&!r.Y.ws.done;})[0];var pick=need?need.d:(cur||_saipPrevBizDay());if(pick!==cur){el.value=pick;cur=pick;}}
   var st=function(y){if(!y)return '<span style="color:#5b6675">—</span>';var c=y.done?"#15803d":y.part?"#b45309":"#b91c1c";return '<span style="color:'+c+';font-weight:700">'+e(y.txt)+'</span>'+(y.sub?' <span style="color:#5b6675;font-size:11.5px">'+e(y.sub)+'</span>':'');};
   /* 등록 안 된 날만(2026-12-22 영업2팀 "일주일건을 다보이게 해달라고 한게 아니고, 등록안된거만 보이면 되고") — 원본이 있고 세매가 안 끝난 날 */
