@@ -28742,17 +28742,18 @@ function _hpsCountry(code){
 }
 /* 이카운트 컬러별 재고(2026-11-19 영업2팀 "이카운트 재고도 같이") — ws/ecStock(자동화 PC가 7~21시 5분마다)의 본사 창고(_ecHq, NH).
    품목코드 = 자사코드(상품코드+칼라코드+사이즈 한 글자)라 상품코드+칼라코드로 시작하는 품목(+0~1글자)을 더한다. 자료가 없으면 null */
-var _hpsEcIdx=null;
-function _hpsEcColor(code,cc){
+/* wh를 주면 그 창고(2026-12-22 영업2팀 "홈쇼핑 분리 수량도 따로" — HOME 창고 「홈쇼핑 분리」) */
+var _hpsEcIdx={};
+function _hpsEcColor(code,cc,wh){
   if(typeof ecStock==="undefined"||!ecStock||!ecStock.wh||typeof _ecStockKey!=="function")return null;
-  var k=_ecStockKey(_ecHq());if(!k)return null;
-  var m=ecStock.wh[k]||{};
-  if(!_hpsEcIdx||_hpsEcIdx.m!==m){
+  var W=wh||_ecHq(),k=wh?(Object.keys(ecStock.wh).filter(function(x){return x.toUpperCase()===String(wh).toUpperCase();})[0]||null):_ecStockKey(W);if(!k)return null;
+  var m=ecStock.wh[k]||{},I=_hpsEcIdx[W];
+  if(!I||I.m!==m){
     var by={};Object.keys(m).forEach(function(s){var S=s.toUpperCase(),v=+m[s]||0;by[S]=(by[S]||0)+v;var c=S.slice(0,-1);if(c)by["~"+c]=(by["~"+c]||0)+v;});
-    _hpsEcIdx={m:m,by:by};
+    I=_hpsEcIdx[W]={m:m,by:by};
   }
   var p=(String(code||"")+String(cc||"")).trim().toUpperCase();
-  return (_hpsEcIdx.by[p]||0)+(_hpsEcIdx.by["~"+p]||0);
+  return (I.by[p]||0)+(I.by["~"+p]||0);
 }
 function _hpsCard(o){
   var M=((mallLinkDB||{}).codes||{})[o.code]||null;
@@ -28780,9 +28781,12 @@ function _hpsCard(o){
     var ftd='padding:6px 8px;white-space:nowrap;font-weight:800;color:#0f172a;background:#f1f5f9;border-top:2px solid #cbd5e1;position:sticky;bottom:0';
     var ecOn=_hpsEcColor(o.code,"")!==null,ecTot=0;
     if(ecOn)rows.forEach(function(r){r.ec=_hpsEcColor(o.code,r.cc);ecTot+=r.ec;});
+    var hmOn=ecOn&&_hpsEcColor(o.code,"","HOME")!==null,hmTot=0;   /* 홈쇼핑 분리(HOME) 창고 따로(2026-12-22 영업2팀) — NH 재고에는 안 들어 있다 */
+    if(hmOn)rows.forEach(function(r){r.hm=_hpsEcColor(o.code,r.cc,"HOME");hmTot+=r.hm;});
     tbl='<div style="max-height:480px;overflow:auto;border:1px solid #e2e8f0;border-radius:8px"><table style="border-collapse:collapse;width:100%;font-size:14.5px">'
       +'<tr><th style="'+th+'">컬러</th><th style="'+th+'">컬러코드</th><th style="'+th+'">자사코드</th>'
       +(ecOn?'<th style="'+th+';text-align:right;color:#6d28d9" title="이카운트 창고별재고현황 '+_escX(_ecHq())+' 창고(자동화 PC가 5분마다)">이카운트 '+_escX(_ecHq())+' 재고</th>':'')
+      +(hmOn?'<th style="'+th+';text-align:right;color:#6d28d9" title="이카운트 HOME 창고(홈쇼핑 분리) — 위 '+_escX(_ecHq())+' 재고와 따로">홈쇼핑 분리(HOME)</th>':'')
       +(oc?'<th style="'+th+';text-align:right;color:#6d28d9">발주수량</th><th style="'+th+';color:#6d28d9">입고예정</th>':'')+'</tr>'
       +rows.map(function(x){
         var g=oc?oc[String(x.cc).toUpperCase()]:null;
@@ -28790,12 +28794,14 @@ function _hpsCard(o){
           +'<td style="'+tp+';font-family:ui-monospace,Consolas,monospace">'+_escX(x.cc)+'</td>'
           +'<td style="'+tp+';font-family:ui-monospace,Consolas,monospace;color:#475569">'+_escX(_hpsJasa(o.code,x.cc))+'</td>'
           +(ecOn?'<td style="'+tp+';text-align:right;font-weight:800;color:'+(x.ec<=0?'#b91c1c':'#6d28d9')+'">'+x.ec.toLocaleString()+'</td>':'')
+          +(hmOn?'<td style="'+tp+';text-align:right;font-weight:800;color:'+(x.hm>0?'#6d28d9':'#5b6675')+'">'+x.hm.toLocaleString()+'</td>':'')
           +(oc?'<td style="'+tp+';text-align:right;font-weight:800;color:#6d28d9">'+(g?g.qty.toLocaleString():'—')+'</td>'
             +'<td style="'+tp+';font-weight:700;color:#0f172a">'+(g?_hpsOrdArr(g):'')+'</td>':'')+'</tr>';
       }).join("")
       /* 합계는 표 맨 아래 재고 칸 오른쪽 끝에 진하게(2026-10-22 영업2팀 "합계수량 재고수량에 맞게 오른쪽 끝에") — 컬러가 많아 표가 스크롤돼도 보이게 아래에 붙인다 */
       +(ecOn||oc?'<tr><td colspan="3" style="'+ftd+'">합계</td>'
         +(ecOn?'<td style="'+ftd+';text-align:right;font-size:16px;color:#6d28d9">'+ecTot.toLocaleString()+'</td>':'')
+        +(hmOn?'<td style="'+ftd+';text-align:right;font-size:16px;color:#6d28d9">'+hmTot.toLocaleString()+'</td>':'')
         +(oc?'<td style="'+ftd+';text-align:right;font-size:16px;color:#6d28d9">'+ORD.tot.toLocaleString()+'</td><td style="'+ftd+'"></td>':'')+'</tr>':'')
       +'</table></div>'
       +(ecOn&&ecStock.at?'<div style="font-size:13.5px;color:#5b6675;margin-top:4px">이카운트 '+_escX(typeof _saipFmtAt==="function"?_saipFmtAt(ecStock.at):ecStock.at)+' 기준</div>':'')
