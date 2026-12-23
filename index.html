@@ -15728,7 +15728,7 @@ function switchTab(tab){
   if(tab==="homeshopping"){ renderHomeshopping(); renderHsPre(); }
   if(tab==="stock"){ initStockTab(); stockWhDropInit(); try{_ecPullPaint();}catch(e){} }
   whInitSlots();          /* 발주 화면들의 창고재고 불러오기 칸 */
-  if(tab==="onstock"){ try{_ecPullPaint();}catch(e){} (function(){var e=document.getElementById("onsOutMin");if(e&&e.value===""){e.value=onsOutMin();}})(); if(_onsMigrateMalls()){onsSave();_onsSaveMarks();} _onsRefreshMatch(); _onsApplyWh(); _onsFillMallFilter(); renderOnlineStock(); _onsWhMsgRefresh(); onsDropInit(); }
+  if(tab==="onstock"){ try{_ecPullPaint();}catch(e){} (function(){var e=document.getElementById("onsOutMin");if(e&&e.value===""){e.value=onsOutMin();}})(); if(_onsMigrateMalls()&&_onsSynced()){onsSave();_onsSaveMarks();} _onsRefreshMatch(); _onsApplyWh(); _onsFillMallFilter(); renderOnlineStock(); _onsWhMsgRefresh(); onsDropInit(); }
   if(tab==="transfer") initTransferTab();
   if(tab==="order"){ renderOrder(); ordLotteDropInit(); }
   if(tab==="cxorder") renderCxOrder();
@@ -21334,7 +21334,7 @@ function _onsRefreshMatch(){
     var dd=_onsResolve(r.code,r.color);
     if(dd&&dd.sku){r.sku=dd.sku;r.barcode=dd.barcode;r.colorCode=dd.colorCode;if(dd.code)r.code=dd.code;ch++;}
   });
-  if(ch)onsSave();
+  if(ch&&_onsSynced())onsSave();   /* 팀 자료를 받기 전이면 이 PC의 옛 자료로 덮지 않는다 */
   return ch;
 }
 /* 파일명 ExcelExport_20260831153401.xlsx → "2026-08-31 15:34" */
@@ -21381,9 +21381,11 @@ function _onsProcessFile(file){
           var hy=_onsParseHyundai(rows,hr);
           if(!hy.rows.length){alert("읽을 수 있는 상품 행이 없습니다.");if(msg)msg.textContent="";return;}
           if(_onsBlockNoColor(hy.rows,rows[hr],_onsFindCol(rows[hr],["옵션명"])>=0,"옵션명",msg))return;
-          var _hm=_onsPutMall(hy.rows,file.name);
-          if(msg)msg.textContent="✔ "+_hm.join(" · ")+" "+hy.rows.length+"건 불러옴"
-            +" · 상품 매칭 "+hy.rows.filter(function(x){return x.sku;}).length+"/"+hy.rows.length+_onsBlankNote(hy.rows);
+          _onsWithTeam(msg,function(){
+            var _hm=_onsPutMall(hy.rows,file.name);
+            if(msg)msg.textContent="✔ "+_hm.join(" · ")+" "+hy.rows.length+"건 불러옴"
+              +" · 상품 매칭 "+hy.rows.filter(function(x){return x.sku;}).length+"/"+hy.rows.length+_onsBlankNote(hy.rows);
+          });
           return;
         }
       }
@@ -21424,8 +21426,10 @@ function _onsProcessFile(file){
       }
       if(!out.length){alert("읽을 수 있는 상품 행이 없습니다.");if(msg)msg.textContent="";return;}
       if(_onsBlockNoColor(out,H,cOpt>=0,"옵션",msg))return;
-      var _ms=_onsPutMall(out,file.name);
-      if(msg)msg.textContent="✔ "+_ms.join(" · ")+" "+out.length+"건 불러옴"+(_onsDateFromName(file.name)?" ("+_onsDateFromName(file.name)+" 기준)":"")+_onsBlankNote(out);
+      _onsWithTeam(msg,function(){
+        var _ms=_onsPutMall(out,file.name);
+        if(msg)msg.textContent="✔ "+_ms.join(" · ")+" "+out.length+"건 불러옴"+(_onsDateFromName(file.name)?" ("+_onsDateFromName(file.name)+" 기준)":"")+_onsBlankNote(out);
+      });
     }catch(err){alert("파일 오류: "+err.message);if(msg)msg.textContent="";}
   };
   reader.readAsArrayBuffer(file);
@@ -21459,6 +21463,31 @@ function _onsParseHyundai(rows,hRow){
     });
   }
   return {rows:out};
+}
+/* 팀 자료를 한 번이라도 받았나 — 받기 전에 저장하면 이 PC에 있던(비었을 수도 있는) 자료가 팀 자료를 통째로 덮는다.
+   2026-12-22 롯데고양 파일을 올렸을 때 팀 자료의 롯데본점·현대천호가 지워지고 고양만 남았다 */
+function _onsSynced(){
+  if(WS_LOCAL_ONLY||(_authState!=="member"&&_authState!=="open"))return true;   /* 팀에 쓰지 않는 화면 — 덮을 것이 없다 */
+  var o=_fbDiag["ws/onlineStock"];return !!(o&&o.at&&!o.err);
+}
+/* 올리기 — 서버의 지금 팀 자료를 다시 읽어 거기에 끼워 넣는다. 못 읽으면 저장하지 않는다 */
+function _onsWithTeam(msg,go){
+  if(WS_LOCAL_ONLY||(_authState!=="member"&&_authState!=="open")){go();return;}
+  var done=false;
+  var fail=function(why){
+    if(done)return;done=true;clearTimeout(tm);
+    if(msg)msg.textContent="❌ 저장 안 함 — 팀 자료를 받지 못했습니다";
+    alert("저장하지 않았습니다 — 다른 매장 자료가 지워지지 않게 멈췄습니다.\n\n팀 자료를 받지 못했습니다("+why+"). 인터넷을 확인하고 다시 올려 주세요.");
+  };
+  var tm=setTimeout(function(){fail("20초 지남");},20000);
+  if(msg)msg.textContent="팀 자료 확인 중...";
+  fbDB.ref("ws/onlineStock").once("value").then(function(snap){
+    if(done)return;
+    var v=snap.val(),d=typeof v==="string"?JSON.parse(v):v;
+    done=true;clearTimeout(tm);
+    if(d&&d.rows)onlineStockDB=d;
+    try{go();}catch(e){if(msg)msg.textContent="";alert("파일 오류: "+e.message);}
+  }).catch(function(e){fail((e&&(e.code||e.message))||"오류");});
 }
 /* 매장별로 나눠 보관한다 — 이 파일에 든 매장만 새 자료로 바꾸고, 다른 매장 자료는 그대로 둔다 */
 function _onsPutMall(rows,fileName){
@@ -21597,7 +21626,7 @@ function _onsWhRows(rows,fileName,save){
         fileName:fileName
       };
       try{localStorage.setItem("onsWhPending",JSON.stringify(onsWhPending));}catch(e){}
-      if(_onsApplyWh()&&save)onsSave();
+      if(_onsApplyWh()&&save&&_onsSynced())onsSave();
       _onsWhMsgRefresh();
       renderOnlineStock();
     }catch(err){alert("창고재고 자료 오류: "+err.message);if(msg)msg.textContent="";}
