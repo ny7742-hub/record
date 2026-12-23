@@ -11916,6 +11916,16 @@ function whsRegGo(){
   if(pk.ws)whsGo({auto:true});
   setTimeout(whsRender,0);
 }
+/* 줄별 목록 바로 아래 단추(2026-12-23 영업2팀 "입력을 한 후에는 등록 버튼이 없나요? → 넣어 주세요") — 홈쇼핑·백화점몰 같이 씀.
+   누르면 단계 칸 단추와 같은 함수(whsMainGo·wdsBtnGo)를 부른다. a = "get" 다시 받기 · "chk" 중복 검사 · "reg" 등록 · "run" 진행 중 · "none" 등록할 곳 없음.
+   칸에 쓰던 채로 눌러도 한 번에 먹히게: mousedown에서 포커스를 붙잡고(안 그러면 칸이 저장되며 다시 그려져 클릭이 사라진다) 누를 때 칸을 먼저 저장한다.
+   a2-under = 단계 칸(_a2StepTiles)이 ① 칸에 복사하지 않게 하는 표시 */
+function _a2UnderGo(fn){var a=document.activeElement;if(a&&a.dataset&&a.dataset.saipfix)a.blur();window[fn]();}
+function _a2UnderBar(fn,a,extra){
+  var t={get:"🔄 다시 받기",chk:"🔎 중복 검사",reg:"▶ 등록 — 세매",run:"⏳ 진행 중…",none:"등록할 곳 없음"}[a],off=a==="run"||a==="none";
+  var n={get:"빈 칸을 채운 뒤 누르세요 — 검사가 끝나면 이 단추가 <b>[▶ 등록]</b>으로 바뀝니다",chk:"검사가 끝나면 이 단추가 <b>[▶ 등록]</b>으로 바뀝니다",reg:"누르면 확인 창이 뜨고 세매에 등록합니다",run:"",none:"이미 등록됐거나 중복 검사를 확인하지 못했습니다 — 위 [🔄 다시 확인]"}[a];
+  return '<div style="display:flex;gap:6px 10px;flex-wrap:wrap;align-items:center;margin-top:8px"><button class="a2-btn a2-under" '+(off?'disabled ':'')+'onmousedown="event.preventDefault()" onclick="_a2UnderGo(\''+fn+'\')" style="width:auto;font-size:14px;padding:8px 18px'+(off?';opacity:.55':'')+'">'+t+'</button>'+(extra||"")+(n?'<span style="font-size:12px;color:#5b6675">'+n+'</span>':'')+'</div>';
+}
 function whsRender(){
   var box=document.getElementById("whsSteps");if(!box)return;
   var ae=document.activeElement;
@@ -11998,10 +12008,13 @@ function whsRender(){
           var trs=r.had?' style="color:#5b6675;background:#f1f5f9" title="이미 등록됨 — 이번에 등록 안 함"':sk?' style="color:#64748b;background:#fafafa;text-decoration:line-through" title="삭제한 줄 — 등록하지 않습니다"':o.need?' class="fix-need" style="background:rgba(184,95,62,.28);font-weight:700;box-shadow:inset 5px 0 0 #b85f3e" title="'+(!code&&!(u>0)?'상품코드·금액':!code?'상품코드':'금액')+'을 채워야 합니다"':o.orig?' style="background:#fefce8;box-shadow:inset 4px 0 0 #eab308" title="고친 줄 — [🔄 다시 받기]로 다시 검사합니다"':'';
           return '<tr'+trs+'><td style="'+td+'">'+e(r.shop||"")+'</td><td style="'+td.replace("white-space:nowrap;","")+'min-width:170px">'+e(r.prod||"")+'</td><td style="'+td+'font-family:monospace;'+(!ed&&!code&&!sk?bad:'')+'">'+cC+'</td><td style="'+td+'text-align:right">'+f(r.qty)+'</td><td style="'+td+'text-align:right;'+(!ed&&!(u>0)&&!sk?bad:'')+'">'+cA+'</td>'+_x3Cells('hs',v,r,Y,td)+del+'</tr>';
         }).join("")+'</table></div>';
-      if(canEd&&(needN||fixN))b1+='<div style="font-size:12px;margin-top:6px;color:'+(needN?'#b91c1c':'#047857')+';font-weight:700">'+(needN?'⚠ 채울 줄 '+needN+'개 — 맨 위 색칠된 줄의 상품코드·개당 금액을 칸에 바로 쓰거나 🗑 삭제하세요':'✅ 빈 줄을 모두 채웠습니다 ('+fixN+'줄)')+' <span style="color:#5b6675;font-weight:400">· 고친 값은 팀 공유로 저장 → <b>[🔄 다시 받기]</b>로 다시 검사한 뒤 등록</span></div>';
+      if(canEd&&(needN||fixN))b1+='<div style="font-size:12px;margin-top:6px;color:'+(needN?'#b91c1c':'#047857')+';font-weight:700">'+(needN?'⚠ 채울 줄 '+needN+'개 — 맨 위 색칠된 줄의 상품코드·개당 금액을 칸에 바로 쓰거나 🗑 삭제하세요':'✅ 빈 줄을 모두 채웠습니다 ('+fixN+'줄)')+' <span style="color:#5b6675;font-weight:400">· 고친 값은 저절로 저장됩니다(팀 공유)</span></div>';
+      if(!Y.ws.done)b1+=_a2UnderBar("whsMainGo",runAct||_x3Wait.hs&&_x3Wait.hs.v===v||stage===2&&Z.run?"run":stage===1?"get":stage===2?"chk":anyPick?"reg":"none",
+        fixNeed?'<a class="a2-btn sub" href="'+WHS_SHEET+'" target="_blank" rel="noopener">📝 매칭표 시트 ↗</a>':"");
     }
     if(it.status==="unmatched"&&it.bad&&it.bad.length&&!rows.length)b1+='<div style="color:#b91c1c;font-size:12px;margin-top:3px">'+it.bad.slice(0,8).map(e).join("<br>")+(it.bad.length>8?'<br>… 외 '+(it.bad.length-8)+'줄':'')+'</div>';
-    if(ms.code||ms.amt||it.status==="unmatched")b1+='<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:5px"><a class="a2-btn sub" href="'+WHS_SHEET+'" target="_blank" rel="noopener">📝 매칭표 시트 ↗</a><button class="a2-btn" onclick="a2rSaipGo(\'hs\',\''+v+'\')">🔄 다시 받기</button></div>';
+    if(rows.length&&!Y.ws.done){}   /* 표 아래 단추(_a2UnderBar)가 맡는다 */
+    else if(ms.code||ms.amt||it.status==="unmatched")b1+='<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:5px"><a class="a2-btn sub" href="'+WHS_SHEET+'" target="_blank" rel="noopener">📝 매칭표 시트 ↗</a><button class="a2-btn" onclick="a2rSaipGo(\'hs\',\''+v+'\')">🔄 다시 받기</button></div>';
     else if(!fresh)b1+='<div style="color:#b45309;font-size:12px">받은 지 2시간이 지났습니다 — 위 단추로 다시 받습니다</div>';
   }else b1='<span style="color:#5b6675">아직 안 받음 — 위 [📥 ① 파일 받기]</span>';
   /* ── ② 중복 검사 ── */
@@ -12144,7 +12157,7 @@ function _a2StepTiles(box){
       tx=(el.getAttribute("data-a2s")||String(cl.textContent||"")).replace(/\s+/g," ").trim().split(/\s*[·—]\s*/).filter(Boolean).slice(0,2).join(" · ").replace(/ · 지난 기록$/,"");
       /* 진행 중이면 '—' 뒤 진행 글(지금 하는 일·상품)을 보인다(2026-12-09 영업2팀 "맥레이 브라운 시트정리 중입니다" — 예전엔 '처리중 · 강민준'만) */
       if(st==="run"&&!el.getAttribute("data-a2s")){var full=String(cl.textContent||"").replace(/\s+/g," ").trim(),di=full.indexOf(" — ");if(di>=0)tx="⏳ "+full.slice(di+3).trim();}}
-    var btn=body?(body.querySelector("button.whs-blink:not([disabled])")||body.querySelector("button.a2-btn:not(.sub):not([disabled])")):null;
+    var btn=body?(body.querySelector("button.whs-blink:not([disabled])")||body.querySelector("button.a2-btn:not(.sub):not(.a2-under):not([disabled])")):null;
     var k=st==="ok"||st==="skip"?"done":st==="bad"?"bad":(st==="run"||st==="wait"||st==="warn")?"on":"todo";
     /* 세매 반품 등록(승인)은 단계 칸을 누르면 바로(2026-12-18 영업2팀 "밑에 창 삭제하고 ③ 칸에서 누르면 되게") — 아래 [✅ 승인] 줄은 숨긴다. 누르면 a2rWsFirstGo가 확인 창을 띄운다 */
     var go="",oc0=btn?String(btn.getAttribute("onclick")||"").replace(/^event\.stopPropagation\(\);/,""):"";
@@ -12664,7 +12677,7 @@ function wdsRender(){
   var stage=Y.pm.done?(!Z.ok?2:3):(!it||!fresh||nofile||fixNeed||_wdsNeedGet(it)?1:!Z.ok?2:3);
   var btn=document.getElementById("wdsBtn");
   if(btn){
-    var x3w=_x3Wait.ds&&_x3Wait.ds.v===v||!!AU;var lab=runAct?"⏳ 진행 중…":AU?"⏳ 다시 검사 중 — 끝나면 바로 등록":x3w?"⏳ 중복 검사 먼저 — 끝나면 등록":all?"✅ "+md+(Y.ec.done?" 세매·이카운트 등록완료":" 세매 등록완료"):stage===1?(nofile?"📭 파일 없음 — 다시 받기":fixNeed?"⚠ 빨간 줄 고치거나 삭제한 뒤 등록":it&&_wdsNeedGet(it)?"🔄 다시 받기":"📥 ① 파일 받기"):stage===2?(Z.run?"⏳ ② 중복 검사 중…":"🔎 ② 중복 검사"):anyPick?"▶ 등록 — "+[pk.ws?"세매":""].filter(Boolean).join(" → "):"등록할 곳 없음 — ② 다시 확인";
+    var x3w=_x3Wait.ds&&_x3Wait.ds.v===v||!!AU;var lab=runAct?"⏳ 진행 중…":AU?"⏳ 다시 검사 중 — 끝나면 바로 등록":x3w?"⏳ 중복 검사 먼저 — 끝나면 등록":all?"✅ "+md+(Y.ec.done?" 세매·이카운트 등록완료":" 세매 등록완료"):stage===1?(nofile?"📭 파일 없음 — 다시 받기":fixNeed&&(ms.code||ms.amt)?"⚠ 빨간 줄 고치거나 삭제한 뒤 등록":it&&_wdsNeedGet(it)?"🔄 다시 받기":"📥 ① 파일 받기"):stage===2?(Z.run?"⏳ ② 중복 검사 중…":"🔎 ② 중복 검사"):anyPick?"▶ 등록 — "+[pk.ws?"세매":""].filter(Boolean).join(" → "):"등록할 곳 없음 — ② 다시 확인";
     btn.textContent=lab;btn.disabled=runAct||x3w||(stage===2&&Z.run)||all||(stage===3&&!anyPick);
     btn.style.opacity=btn.disabled?".55":"1";
     btn.classList.toggle("whs-blink",!btn.disabled&&!all&&!fin&&!fixNeed&&stage===3);   /* ① 파일 받기는 깜빡이지 않는다(2026-12-03 영업2팀 "파일받기가 깜빡여서 헷갈림") — 칸 제목이 깜빡인다 */
@@ -12709,7 +12722,12 @@ function wdsRender(){
         }).join("")+'</table></div>';
       var lv=_wdsLive(it);
       if(AU)b1+='<div style="margin-top:6px;color:#1b6e82;font-weight:700">⏳ 고친 내용으로 다시 검사 중 — 끝나면 바로 등록합니다</div>';
-      else if(canEd)b1+='<div style="font-size:12px;color:#5b6675;margin-top:6px">등록할 <b>'+f(lv.n)+'줄 · '+f(lv.q)+'개 · '+f(lv.a)+'원</b>'+(lv.skip?' · 삭제 '+lv.skip+'줄':'')+' — 상품코드·개당 금액을 칸에서 고치거나 🗑 삭제한 뒤 <b>위 [▶ 등록]</b>을 누르면 (고쳤으면 다시 검사하고) 세매에 등록합니다</div>';
+      else if(canEd)b1+='<div style="font-size:12px;color:#5b6675;margin-top:6px">등록할 <b>'+f(lv.n)+'줄 · '+f(lv.q)+'개 · '+f(lv.a)+'원</b>'+(lv.skip?' · 삭제 '+lv.skip+'줄':'')+' — 상품코드·개당 금액을 칸에서 고치거나 🗑 삭제할 수 있고, 고친 값은 저절로 저장됩니다</div>';
+      if(!Y.ws.done)b1+=_a2UnderBar("wdsBtnGo",(function(){   /* wdsBtnGo·wdsMainGo가 실제로 하는 일과 같은 차례로 */
+        if(runAct||AU||_x3Wait.ds&&_x3Wait.ds.v===v)return "run";
+        if(!Y.pm.done&&(nofile||_wdsNeedGet(it)))return "get";
+        if(!Z.ok)return !Y.pm.done&&(!fresh||fixNeed)?"get":Z.run?"run":"chk";
+        return anyPick?"reg":"none";})());
     }
     /* 목록에 안 보이는 삭제 줄 — 자동화가 빼고 보낸다(11/19: 148줄 모두 삭제 표시라 0줄) */
     var FXD=((saipFix||{}).ds||{})[it.mmdd||mmdd]||{},rk={};(it.rows||[]).forEach(function(r){rk[_saipFixKey(r)]=1;});
