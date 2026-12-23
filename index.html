@@ -2711,8 +2711,8 @@ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",
   <div class="card" style="margin-bottom:12px;padding:12px 16px">
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
       <div class="sec-title" style="margin:0;font-size:13px">🏬 백화점몰 재고확인</div>
-      <div id="onsDrop" class="drop-zone" onclick="document.getElementById('onsIn').click()" style="border-radius:8px;padding:6px 16px;font-size:12px;font-weight:700;gap:5px" title="매장 추가 · 몰 상품이 바뀌었을 때만 올리면 됩니다(팀 공유로 저장)">📂 백화점몰 상품리스트 업로드/끌어오기</div>
-      <input type="file" id="onsIn" accept=".xlsx,.xls" style="display:none" onchange="onsLoadFile(this)"/>
+      <div id="onsDrop" class="drop-zone" onclick="document.getElementById('onsIn').click()" style="border-radius:8px;padding:6px 16px;font-size:12px;font-weight:700;gap:5px" title="매장 추가 · 몰 상품이 바뀌었을 때만 올리면 됩니다(팀 공유로 저장) · 1,000줄씩 나눠 받은 파일은 모두 골라 한꺼번에 올리세요">📂 백화점몰 상품리스트 업로드/끌어오기</div>
+      <input type="file" id="onsIn" accept=".xlsx,.xls" multiple style="display:none" onchange="onsLoadFile(this)"/>
       <span id="onsMsg" style="font-size:11px;color:#059669;font-weight:600"></span>
       <span id="onsWhMsg" style="display:none"></span>
       <span class="ecPullSlot" data-k="ons" style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11px"></span>
@@ -21351,7 +21351,35 @@ function _onsFindCol(H,keywords){
   }
   return -1;
 }
-function onsLoadFile(input){_onsProcessFile((input.files||[])[0]);input.value="";}
+function onsLoadFile(input){var fs=[].slice.call(input.files||[]);input.value="";_onsProcessFiles(fs);}
+/* 파일 여러 개 한꺼번에(2026-12-23 롯데 잠실점) — 파트너오피스가 1,000줄씩 나눠 내려주는데 하나씩 올리면 앞 파일이 지워져 마지막 것만 남는다.
+   모두 읽은 뒤 합쳐 한 번에 끼운다. 하나라도 못 읽으면 아무것도 저장하지 않는다. 다른 파일에 이미 있는 같은 줄은 한 번만 */
+function _onsProcessFiles(files){
+  files=[].slice.call(files||[]).filter(Boolean);if(!files.length)return;
+  files.sort(function(a,b){return String(a.name).localeCompare(String(b.name));});
+  var msg=document.getElementById("onsMsg"),all=[],seen={},dup=0,full=false,i=0;
+  var next=function(){
+    if(i<files.length){
+      _onsProcessFile(files[i++],function(rows){
+        var mine={};
+        if(rows.length===1000)full=true;
+        rows.forEach(function(r){var k=[_onsMall(r),r.chCode,r.style,r.name,r.color].join("|");if(seen[k]){dup++;return;}mine[k]=1;all.push(r);});
+        Object.keys(mine).forEach(function(k){seen[k]=1;});
+        next();
+      });
+      return;
+    }
+    if(files.length===1&&full&&!confirm("이 파일은 꼭 1,000줄입니다 — 파트너오피스가 1,000줄씩 나눠 준 파일일 수 있습니다.\n\n나눠 받은 파일이 더 있으면 [취소]를 누르고 모두 골라 한꺼번에 올려 주세요(하나씩 올리면 앞 파일이 지워집니다).\n\n이 파일 하나로 저장할까요?")){if(msg)msg.textContent="";return;}
+    var last=files[files.length-1].name;
+    _onsWithTeam(msg,function(){
+      var ms=_onsPutMall(all,last);
+      if(msg)msg.textContent="✔ "+ms.join(" · ")+" "+all.length.toLocaleString()+"건 불러옴"+(files.length>1?"(파일 "+files.length+"개 합침)":"")
+        +(_onsDateFromName(last)?" ("+_onsDateFromName(last)+" 기준)":"")
+        +" · 상품 매칭 "+all.filter(function(x){return x.sku;}).length+"/"+all.length+(dup?" · 겹친 줄 "+dup+"건 뺌":"")+_onsBlankNote(all);
+    });
+  };
+  next();
+}
 /* 색이 비면 자사코드를 못 찾아 이카운트 재고와 대조가 안 된다 — 할 일이 0건으로 보여 '이상 없음'처럼 보였다(2026-12-22 롯데고양 374줄 모두 빈 색).
    절반 이상 비었으면 저장하지 않고 알린다(true = 막음, 올려 둔 자료는 그대로). 몇 줄만 비면 저장하고 개수만 적는다(_onsBlankNote) */
 function _onsBlankColors(rows){return rows.filter(function(r){return !r.color;}).length;}
@@ -21365,7 +21393,8 @@ function _onsBlockNoColor(rows,H,hasOpt,optName,msg){
     +"\n옵션(색)이 나오게 다시 내려받아 올려 주세요.\n\n파일의 열 이름: "+(H||[]).filter(function(h){return String(h).trim();}).join(", "));
   return true;
 }
-function _onsProcessFile(file){
+/* 파일 하나 읽기 — 읽은 줄은 cb(rows)로 넘긴다(저장은 _onsProcessFiles). 못 읽으면 알리고 cb를 부르지 않는다 */
+function _onsProcessFile(file,cb){
   if(!file)return;
   if(!/\.(xlsx|xls)$/i.test(file.name)){alert("엑셀 파일(.xlsx/.xls)만 올릴 수 있습니다.");return;}
   var msg=document.getElementById("onsMsg");if(msg)msg.textContent="불러오는 중...";
@@ -21381,11 +21410,7 @@ function _onsProcessFile(file){
           var hy=_onsParseHyundai(rows,hr);
           if(!hy.rows.length){alert("읽을 수 있는 상품 행이 없습니다.");if(msg)msg.textContent="";return;}
           if(_onsBlockNoColor(hy.rows,rows[hr],_onsFindCol(rows[hr],["옵션명"])>=0,"옵션명",msg))return;
-          _onsWithTeam(msg,function(){
-            var _hm=_onsPutMall(hy.rows,file.name);
-            if(msg)msg.textContent="✔ "+_hm.join(" · ")+" "+hy.rows.length+"건 불러옴"
-              +" · 상품 매칭 "+hy.rows.filter(function(x){return x.sku;}).length+"/"+hy.rows.length+_onsBlankNote(hy.rows);
-          });
+          cb(hy.rows);
           return;
         }
       }
@@ -21426,10 +21451,7 @@ function _onsProcessFile(file){
       }
       if(!out.length){alert("읽을 수 있는 상품 행이 없습니다.");if(msg)msg.textContent="";return;}
       if(_onsBlockNoColor(out,H,cOpt>=0,"옵션",msg))return;
-      _onsWithTeam(msg,function(){
-        var _ms=_onsPutMall(out,file.name);
-        if(msg)msg.textContent="✔ "+_ms.join(" · ")+" "+out.length+"건 불러옴"+(_onsDateFromName(file.name)?" ("+_onsDateFromName(file.name)+" 기준)":"")+_onsBlankNote(out);
-      });
+      cb(out);
     }catch(err){alert("파일 오류: "+err.message);if(msg)msg.textContent="";}
   };
   reader.readAsArrayBuffer(file);
@@ -21644,13 +21666,13 @@ function onsClear(){
   renderOnlineStock();
 }
 function onsDropInit(){
-  [["onsDrop",_onsProcessFile],["onsWhDrop",_onsProcessWhFile]].forEach(function(cfg){
+  [["onsDrop",null],["onsWhDrop",_onsProcessWhFile]].forEach(function(cfg){
     var zone=document.getElementById(cfg[0]);
     if(!zone||zone._wired)return;
     zone._wired=true;
     zone.addEventListener("dragover",function(e){e.preventDefault();zone.classList.add("dragover");});
     zone.addEventListener("dragleave",function(){zone.classList.remove("dragover");});
-    zone.addEventListener("drop",function(e){e.preventDefault();zone.classList.remove("dragover");cfg[1]((e.dataTransfer.files||[])[0]);});
+    zone.addEventListener("drop",function(e){e.preventDefault();zone.classList.remove("dragover");var fs=e.dataTransfer.files||[];if(cfg[1])cfg[1](fs[0]);else _onsProcessFiles(fs);});
   });
 }
 /* 홈 화면 카드 칩 — 마지막으로 올린 백화점몰 재고의 품절 건수 */
