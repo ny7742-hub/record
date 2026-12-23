@@ -21490,10 +21490,36 @@ function _onsParseHyundai(rows,hRow){
 /* 팀 자료를 한 번이라도 받았나 — 받기 전에 저장하면 이 PC에 있던(비었을 수도 있는) 자료가 팀 자료를 통째로 덮는다.
    2026-12-22 롯데고양 파일을 올렸을 때 팀 자료의 롯데본점·현대천호가 지워지고 고양만 남았다 */
 function _onsSynced(){
-  if(WS_LOCAL_ONLY||(_authState!=="member"&&_authState!=="open"))return true;   /* 팀에 쓰지 않는 화면 — 덮을 것이 없다 */
-  var o=_fbDiag["ws/onlineStock"];return !!(o&&o.at&&!o.err);
+  if(_authState!=="member"&&_authState!=="open")return true;   /* 팀에 쓰지 않는 화면 — 덮을 것이 없다 */
+  return _onsReady();
 }
-/* 올리기 — 서버의 지금 팀 자료를 다시 읽어 거기에 끼워 넣는다. 못 읽으면 저장하지 않는다 */
+/* 탭을 열면 이 자료부터 바로 받는다(2026-12-23 "상품리스트 없음"으로 보임) — 팀 자료 리스너는 140개를 차례로 받아 이 자료가 35초쯤 뒤에 온다(1.6MB라 이 PC 저장 공간에도 안 남음).
+   그동안 '없음'으로 보였고, 완료 체크를 받기 전에 누르면 팀 체크를 덮을 수 있었다. 상품리스트·완료 체크·이카운트 재고를 REST로 따로 받고(1초 안팎, 안 되면 fbDB로), 받기 전엔 '불러오는 중' */
+var _onsRest=false,_onsLoadP=null,_onsLoadErr="";
+function _onsGot(k){var o=_fbDiag[k];return !!(o&&o.at&&!o.err);}
+function _onsReady(){return WS_LOCAL_ONLY||_onsRest||(_onsGot("ws/onlineStock")&&_onsGot("ws/onsStockMarks")&&_onsGot("ws/ecStock"));}
+function _onsLoad(){
+  if(_onsReady())return Promise.resolve(true);
+  if(_onsLoadP)return _onsLoadP;
+  var base=String(fbDB.ref().toString()).replace(/\/+$/,"");
+  var get=function(k){
+    return fetch(base+"/ws/"+k+".json",{cache:"no-store"}).then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.json();})
+      .catch(function(){return fbDB.ref("ws/"+k).once("value").then(function(s){return s.val();});})
+      .then(function(v){return typeof v==="string"?JSON.parse(v):v;});
+  };
+  _onsLoadErr="";
+  _onsLoadP=Promise.all([get("onlineStock"),get("onsStockMarks"),get("ecStock")]).then(function(a){
+    /* 그 사이 리스너가 먼저 받았으면 그쪽이 최신 */
+    if(!_onsGot("ws/onlineStock")&&a[0]&&a[0].rows)onlineStockDB=a[0];
+    if(!_onsGot("ws/onsStockMarks")&&a[1]&&typeof a[1]==="object")onsStockMarks={c:a[1].c||{},p:a[1].p||{}};
+    if(!_onsGot("ws/ecStock")&&a[2]&&a[2].wh)ecStock=a[2];   /* 이 PC에 남은 옛 이카운트 재고로 판정하지 않게 */
+    _onsMigrateMalls();
+    _onsRest=true;_onsLoadP=null;return true;
+  }).catch(function(e){_onsLoadP=null;_onsLoadErr=String((e&&(e.code||e.message))||"오류");throw e;});
+  return _onsLoadP;
+}
+/* 올리기 — 서버의 지금 팀 자료를 받아 거기에 끼워 넣는다. 못 받으면 저장하지 않는다.
+   리스너가 이미 받았으면 once()가 이 PC에서 방금 저장한 것까지 든 최신값을 바로 준다. 아직이면 _onsLoad로 받은 자료(메모리)에 끼운다 */
 function _onsWithTeam(msg,go){
   if(WS_LOCAL_ONLY||(_authState!=="member"&&_authState!=="open")){go();return;}
   var done=false;
@@ -21502,13 +21528,14 @@ function _onsWithTeam(msg,go){
     if(msg)msg.textContent="❌ 저장 안 함 — 팀 자료를 받지 못했습니다";
     alert("저장하지 않았습니다 — 다른 매장 자료가 지워지지 않게 멈췄습니다.\n\n팀 자료를 받지 못했습니다("+why+"). 인터넷을 확인하고 다시 올려 주세요.");
   };
-  var tm=setTimeout(function(){fail("20초 지남");},20000);
+  var tm=setTimeout(function(){fail("60초 지남");},60000);
   if(msg)msg.textContent="팀 자료 확인 중...";
-  fbDB.ref("ws/onlineStock").once("value").then(function(snap){
-    if(done)return;
+  (_onsGot("ws/onlineStock")?fbDB.ref("ws/onlineStock").once("value").then(function(snap){
     var v=snap.val(),d=typeof v==="string"?JSON.parse(v):v;
+    if(!done&&d&&d.rows)onlineStockDB=d;
+  }):_onsLoad()).then(function(){
+    if(done)return;
     done=true;clearTimeout(tm);
-    if(d&&d.rows)onlineStockDB=d;
     try{go();}catch(e){if(msg)msg.textContent="";alert("파일 오류: "+e.message);}
   }).catch(function(e){fail((e&&(e.code||e.message))||"오류");});
 }
@@ -21571,7 +21598,7 @@ function _onsFillMallFilter(){
     return '<button onclick="onsPickMall(\''+_escX(m)+'\')" style="cursor:pointer;text-align:left;border-radius:10px;padding:10px 14px;border:2px solid '+(on?tone[0]:tone[1])+';background:'+(on?tone[0]:'#fff')+';color:'+(on?'#fff':tone[0])+'">'
       +'<div style="font-size:16px;font-weight:800">'+_escX(m)+(_onsStoreCode(m)?' <span style="font-size:11px;opacity:.75">'+_onsStoreCode(m)+'</span>':'')+'</div>'
       +'<div style="font-size:12.5px;font-weight:700;margin-top:2px;'+(on?'color:rgba(255,255,255,.92)':'color:#5b6675')+'">'
-      +(!rows.length?'상품리스트 없음':(ec?'해제 가능 '+rows.filter(_onsCanFill).length+' · 품절 처리 '+rows.filter(_onsMustClose).length:'이카운트 재고 없음')+(f&&f.date?' · '+_escX(f.date.slice(5)):''))
+      +(!_onsReady()?(_onsLoadErr?'받지 못함':'불러오는 중…'):!rows.length?'상품리스트 없음':(ec?'해제 가능 '+rows.filter(_onsCanFill).length+' · 품절 처리 '+rows.filter(_onsMustClose).length:'이카운트 재고 없음')+(f&&f.date?' · '+_escX(f.date.slice(5)):''))
       +'</div></button>';
   }).join('')+'</div>';
 }
@@ -21649,6 +21676,7 @@ function _onsWhRows(rows,fileName,save){
 }
 function onsSave(){wsSetItem("onlineStockDB",JSON.stringify(onlineStockDB));}
 function onsClear(){
+  if(!_onsReady()){alert("팀 자료를 불러오는 중입니다. 잠시 뒤에 다시 눌러 주세요.");return;}
   if(!onlineStockDB.rows.length&&!onsWhPending.pairs)return;
   if(!confirm("백화점몰 재고·창고재고 데이터를 비웁니다.\n(백화점몰 재고는 팀 전체에서 지워집니다)"))return;
   onlineStockDB={rows:[],date:"",fileName:"",whDate:"",whApplied:false};
@@ -21704,6 +21732,7 @@ function _onsIsOut(r){
   return _onsRawOut(r);
 }
 function _onsSaveMarks(){
+  if(!_onsReady())return;   /* 팀 체크를 받기 전에 저장하면 팀 체크를 덮는다 */
   /* 같은 몰·자사코드가 두 줄일 수 있다(롯데고양 '앙고라 버킷햇 베이시'와 '[VIP 전용] …'이 같은 WIW60H9ZGYX) —
      예전엔 마지막 줄 하나만 보고 상태가 다르다며 방금 누른 체크를 지워 품절 완료가 안 먹었다(2026-10-16). 같은 코드 줄 중 하나라도 맞으면 둔다 */
   var rows=onlineStockDB.rows||[],live={},prods={};
@@ -21852,8 +21881,17 @@ var _onsDoneOpen=false;
 function renderOnlineStock(){
   var wrap=document.getElementById("onsWrap");if(!wrap)return;
   var sumEl=document.getElementById("onsSummary"),cntEl=document.getElementById("onsCount");
+  if(!_onsReady()&&!_onsLoadErr&&!_onsLoadP)_onsLoad().then(renderOnlineStock,renderOnlineStock);
   _onsFillMallFilter();
   var _mSel=onsMallSel();
+  if(!_onsReady()){
+    if(sumEl)sumEl.innerHTML="";
+    if(cntEl)cntEl.textContent="";
+    wrap.innerHTML='<div style="padding:28px;text-align:center;color:#334155;font-size:14px;font-weight:700">'+(_onsLoadErr
+      ?'⚠ 팀 자료를 받지 못했습니다('+_escX(_onsLoadErr)+') <button class="bs" onclick="_onsLoadErr=\'\';renderOnlineStock()" style="cursor:pointer;padding:4px 12px;font-size:12px;font-weight:700">다시 받기</button>'
+      :'⏳ 팀 자료를 불러오는 중입니다…')+'</div>';
+    return;
+  }
   var all=(onlineStockDB.rows||[]).filter(function(r){return _onsMall(r)===_mSel;});
   if(!all.length){
     if(sumEl)sumEl.innerHTML="";
@@ -23751,6 +23789,7 @@ function stockTodoGo(kind){
     return;
   }
   if(kind==="ons"){
+    if(!_onsReady()){_stockTodoMsg("onsTodoMsg","팀 자료를 불러오는 중입니다");renderOnlineStock();return;}
     if(!(onlineStockDB.rows||[]).length){_stockTodoMsg("onsTodoMsg","백화점몰 상품리스트를 먼저 올려주세요",1);return;}
     _onsApplyWh();renderOnlineStock();
     var _sm=onsMallSel(),rows=(onlineStockDB.rows||[]).filter(function(r){return _onsMall(r)===_sm;});
