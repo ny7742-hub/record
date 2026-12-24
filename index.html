@@ -15711,11 +15711,25 @@ function _psPlace(tab){
   if(c.parentNode!==ph.parentNode){ph.parentNode.insertBefore(c,ph);c.style.margin="12px 20px 0";}
   c.style.display=(tab==="fx"||tab==="cp"||tab==="kstock")?"none":"";   /* 💴 엔화·📈 주식·🛒 쿠팡(개인 탭)에서는 상품검색·네이버 최저가를 숨긴다(2026-12-15) — 📈 주식은 자기 종목 검색기 */
 }
+/* 📏 탭 여는 횟수(2026-12-24 영업2팀 "횟수 세기") — 안 쓰는 메뉴를 가리려고 2027-01-07까지만 센다(그 뒤엔 저절로 멈춤).
+   ws/tabUse/{날짜}/{탭} = 횟수뿐 — 누가 열었는지는 남기지 않는다. 사람이 눌러 다른 탭으로 옮겼을 때만:
+   처음 화면·코드가 저절로 여는 것·자동화 브라우저·개인용 탭(엔화·주식·쿠팡)·한 화면만 보는 사람은 뺀다. docs/auth.md 끝 */
+var TAB_USE_END="2027-01-07",_tuCur="";
+function _tabUse(tab){
+  var was=_tuCur;_tuCur=tab;if(tab===was)return;
+  var e=window.event;if(!e||!e.isTrusted||!/^(click|keydown|change)$/.test(e.type)||navigator.webdriver)return;
+  if(tab==="fx"||tab==="cp"||tab==="kstock"||!/^[a-z0-9]+$/.test(tab)||!document.getElementById("page-"+tab))return;
+  if((typeof _fxkOnly==="function"&&_fxkOnly())||(typeof _hnsOnly==="function"&&_hnsOnly()))return;
+  if(WS_LOCAL_ONLY||!(_authState==="member"||_authState==="open"))return;
+  var d=new Date(Date.now()+324e5).toISOString().slice(0,10);if(d>TAB_USE_END)return;   /* 한국 날짜 */
+  fbDB.ref("ws/tabUse/"+d+"/"+tab).set(firebase.database.ServerValue.increment(1)).catch(function(){});
+}
 function switchTab(tab){
   var _fk=typeof _fxkOnly==="function"&&_fxkOnly();
   if(_fk&&tab!=="fx"&&tab!=="kstock")tab="kstock";   /* 엔화·주식만 보는 사람(2026-12-15) */
   if((tab==="fx"||tab==="cp"||tab==="kstock")&&_meOk===false&&!(_fk&&tab!=="cp"))tab="home";   /* 💴 엔화·🛒 쿠팡은 본인 계정만(_meTabs, 2026-12-14) */
   if(typeof _hnsOnly==="function"&&_hnsOnly())tab="hnspay";   /* 홈앤 대금만 보는 사람(2026-12-14) */
+  try{_tabUse(tab);}catch(e){}
   try{_psPlace(tab);}catch(e){}   /* 🔎 상품검색은 모든 탭 맨 위에(2026-12-15 영업2팀) */
   document.getElementById("page-home").style.display=tab==="home"?"block":"none";
   document.getElementById("page-sales").style.display=tab==="sales"?"block":"none";
