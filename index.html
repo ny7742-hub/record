@@ -4331,6 +4331,23 @@ if(_authCompleteLink()){
    테스트 중 실수로 팀 전체 데이터가 덮어써지는 사고 방지 — 배포본(github.io)에서만 동기화 */
 var WS_LOCAL_ONLY=(location.protocol==="file:"||/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname));
 if(WS_LOCAL_ONLY)console.warn("[로컬 실행] Firebase 동기화 비활성화 — 변경사항이 팀에 공유되지 않습니다");
+/* 브라우저 저장 공간(약 524만 자)이 팀 자료 사본으로 꽉 차, 이 브라우저에만 남는 값(🧾 로스 품의서 작성분·칸 너비 등)이 저장되지 않고 화면이 멈췄다(2026-12-24).
+   · 예비 자리(LS_RSV, 빈칸 10만 자)를 잡아 두고, 사람이 넣은 작은 값(6만 자 이하)이 안 들어가면 예비를 비워 저장한 뒤 남는 만큼 다시 잡는다.
+   · 팀 자료 사본(fbListen의 apply)은 예비를 쓰지 못한다(_lsCache) — 못 넣어도 화면은 받은 자료로 그린다.
+   · 매장재고 siRaw(12/2에 멈춘 자료, 21만 자)는 사본을 남기지 않는다 — 열 때마다 팀 자료로 받는다 */
+var LS_RSV="_lsRsv",_lsCache=0;
+(function(){
+  var raw=Storage.prototype.setItem,fill=function(){[100000,80000,60000,40000,20000].some(function(n){try{raw.call(localStorage,LS_RSV,new Array(n+1).join(" "));return true;}catch(e){return false;}});};
+  try{localStorage.removeItem("siRaw");if(!localStorage.getItem(LS_RSV))fill();}catch(e){}
+  Storage.prototype.setItem=function(k,v){
+    try{return raw.call(this,k,v);}
+    catch(e){
+      if(_lsCache||this!==window.localStorage||k===LS_RSV||String(v).length>60000)throw e;
+      this.removeItem(LS_RSV);
+      try{return raw.call(this,k,v);}finally{fill();}
+    }
+  };
+})();
 function wsSetItem(key,value){
   /* 저장 공간이 꽉 차면 setItem이 예외를 던진다. 그걸 그대로 두면 부르는 쪽 try/catch가
      alert를 띄우고 **화면이 통째로 멈춘다**(2026-09-22 매장재고 업로드에서 실제로 그랬다).
@@ -4439,7 +4456,7 @@ function fbListen(){
         /* 저장 공간이 꽉 차면(핸드폰은 작다) setItem이 예외를 던진다 — 예전엔 그 예외로 아래 다시 그리기까지 건너뛰어
            핸드폰 백화점 탭이 예전 저장본(작년 자료만)으로 남아 영업매출·영업수량·베스트 TOP10이 비었다(2026-10-20 영업2팀).
            저장은 못 해도 화면은 새 자료로 다시 그린다. */
-        try{localStorage.setItem(localKey,JSON.stringify(d));}catch(e){console.warn("localStorage 저장 실패(용량) — 화면은 새 자료로 그립니다:",localKey,e&&e.name);}
+        _lsCache++;try{if(localKey!=="siRaw")localStorage.setItem(localKey,JSON.stringify(d));}catch(e){console.warn("localStorage 저장 실패(용량) — 화면은 새 자료로 그립니다:",localKey,e&&e.name);}finally{_lsCache--;}
         _rqIn++;try{renderFn();}catch(e){}finally{_rqIn--;}   /* 무거운 그리기는 모아서 한 번(_rq) */
       }catch(e){_fbDiagNote(fbKey,null,"처리 오류 "+(e&&e.message));}
     },function(err){_fbDiagNote(fbKey,null,err);});
@@ -12325,7 +12342,12 @@ function _wdsReqPatch(id,patch){
 }
 /* ── ② 표에서 고치기 — window._wdsFx = {mmdd, rows:{행:{cc, amt, amtSet, sug}}, open:{행:1}} ── */
 function _wdsRawRows(){return (typeof RAW!=="undefined"&&RAW&&RAW.length)?RAW:(typeof DEFAULT_DATA!=="undefined"?DEFAULT_DATA:[]);}
-function _wdsRawOf(cc){cc=String(cc||"").trim().toUpperCase();if(!cc)return null;var R=_wdsRawRows();for(var i=0;i<R.length;i++)if(R[i]&&String(R[i][7]||"").toUpperCase()===cc)return R[i];return null;}
+var _wdsRawIx=null;   /* 자사코드 → 상품 줄(같은 코드면 맨 앞 줄). 상품데이터가 바뀌면 다시 만든다(2026-12-24 속도) */
+function _wdsRawOf(cc){
+  cc=String(cc||"").trim().toUpperCase();if(!cc)return null;var R=_wdsRawRows();
+  if(!_wdsRawIx||_wdsRawIx.R!==R||_wdsRawIx.n!==R.length){var m=new Map();for(var i=0;i<R.length;i++)if(R[i]){var k=String(R[i][7]||"").toUpperCase();if(!m.has(k))m.set(k,R[i]);}_wdsRawIx={R:R,n:R.length,m:m};}
+  return _wdsRawIx.m.get(cc)||null;
+}
 function _wdsRawPrice(r){return Number(String((r&&(r[11]||r[10]))||"").replace(/,/g,""))||0;}
 function _wdsNmBase(n){var t=String(n||"").trim().split(/\s+/);if(t.length>1)t.pop();return t.join(" ");}
 function _wdsNmColor(n){var t=String(n||"").trim().split(/\s+/);return (t[t.length-1]||"").replace(/[()]/g,"");}
@@ -13330,13 +13352,14 @@ function _a2CardState(card,L){
     return bad?{st:"wait",txt:"🙋 내 차례 · "+bad+"곳 로그인 필요",el:card}:ok===n?{st:"ok",txt:"✅ 모두 로그인 "+ok+"/"+n}:{st:"idle",txt:"… 확인 중 "+ok+"/"+n};
   }
   var NL=L.filter(function(x){return /^\s*[①-⑳]/.test(x.t);});if(NL.length)L=NL;
-  var btn=Array.prototype.filter.call(card.querySelectorAll(".whs-blink,.cc-step-b-on"),function(b){return !b.closest(".a2-prog")&&!b.disabled&&(b.checkVisibility?b.checkVisibility():b.offsetParent!==null);})[0];   /* offsetParent는 화면 배치를 다시 계산하게 해 느리다(2026-12-24 속도) */
   var f=function(st){return L.filter(function(x){return x.st===st;})[0];};
   var cc=card.querySelector(".cc-step-on"),bad=f("bad"),run=f("run"),wait=f("wait"),warn=f("warn");
   if(run&&cc&&run.el===cc&&cc.querySelector(".cc-step-b-on")){wait=run;run=null;}
   var lab=function(x){return x?_a2HdLab(x.t):"";};
   if(bad)return {st:"bad",txt:"❌ 멈춤 · "+lab(bad),el:bad.el};
   if(run)return {st:"run",txt:"⏳ 진행 중 · "+lab(run),el:run.el};
+  /* 보이는지 묻는 것만으로 화면 배치를 다시 계산하게 해 느리다 — 멈춤·진행 중이 아닐 때만, 처음 보이는 단추까지만 본다(2026-12-24 속도) */
+  var btn=Array.prototype.find.call(card.querySelectorAll(".whs-blink,.cc-step-b-on"),function(b){return !b.disabled&&!b.closest(".a2-prog")&&(b.checkVisibility?b.checkVisibility():b.offsetParent!==null);});
   if(wait||btn){var w=wait||L.filter(function(x){return x.st!=="ok"&&x.el&&btn&&x.el.contains(btn);})[0]||L.filter(function(x){return x.st!=="ok";})[0];
     return {st:"wait",txt:"🙋 내 차례 · "+(w?lab(w):String(btn.textContent||"").trim().slice(0,16)),el:btn||(w&&w.el)};}
   if(warn)return {st:"warn",txt:"⚠️ 확인 · "+lab(warn),el:warn.el};
@@ -13344,8 +13367,11 @@ function _a2CardState(card,L){
   if(L.every(function(x){return x.st==="ok";}))return {st:"ok",txt:"✅ 끝"};
   return {st:"idle",txt:"⬜ 대기 · 다음 "+lab(L.filter(function(x){return x.st!=="ok";})[0])};
 }
+/* 상황판은 0.2초에 한 번만 다시 계산(2026-12-24 속도 — 칸 하나 바뀔 때마다 모든 칸을 다시 재서 처음 열 때 느린 PC에서 2초 넘게 멈췄다). 다른 탭이면 쉬고 AUTO 탭을 열 때 바로 계산 */
+var _a2BoardT=0;
+function _a2BoardSoon(){if(!_a2BoardT)_a2BoardT=setTimeout(function(){_a2BoardT=0;try{_a2BoardSync();}catch(e){}},200);}
 function _a2BoardSync(){
-  var pg=document.getElementById("page-auto2"),bd=document.getElementById("a2Board");if(!pg||!bd)return;
+  var pg=document.getElementById("page-auto2"),bd=document.getElementById("a2Board");if(!pg||!bd||pg.style.display==="none")return;
   var A=[],cnt={run:0,wait:0,bad:0,warn:0,ok:0,idle:0,none:0};
   pg.querySelectorAll(".a2-card").forEach(function(card){
     if(card.style.display==="none")return;
@@ -13400,7 +13426,7 @@ function _a2ProgScan(){
       if(!bar){bar=document.createElement("div");bar.className="a2-prog";h.insertAdjacentElement("afterend",bar);}
       if(bar.getAttribute("data-h")!==html){bar.innerHTML=html;bar.setAttribute("data-h",html);}
     });
-    try{_a2BoardSync();}catch(e){}
+    _a2BoardSoon();
   }finally{_a2ProgBusy=false;}
 }
 (function(){
@@ -15719,7 +15745,7 @@ function switchTab(tab){
   document.getElementById("page-unship").style.display=tab==="unship"?"block":"none";
   document.getElementById("page-auto2").style.display=tab==="auto2"?"block":"none";
   document.getElementById("tab-auto2").classList.toggle("active",tab==="auto2");
-  if(tab==="auto2"){try{renderPortalLogin();}catch(e){}try{whsRender();}catch(e){}try{wdsRender();}catch(e){}try{a2rRender();}catch(e){}try{epRender();}catch(e){}try{drRender();}catch(e){}try{renderHsCodeMatchStatus();}catch(e){}}
+  if(tab==="auto2"){try{renderPortalLogin();}catch(e){}try{whsRender();}catch(e){}try{wdsRender();}catch(e){}try{a2rRender();}catch(e){}try{epRender();}catch(e){}try{drRender();}catch(e){}try{renderHsCodeMatchStatus();}catch(e){}try{if(_a2BoardL.length)_a2BoardSync();else _a2BoardSoon();}catch(e){}}
   document.getElementById("page-hnspay").style.display=tab==="hnspay"?"block":"none";
   document.getElementById("tab-hnspay").classList.toggle("active",tab==="hnspay");
   if(tab==="hnspay"){try{hnsPayRender();}catch(e){}}
@@ -21262,16 +21288,27 @@ function _onsColorCore(s){
 /* 상품코드+칼라명으로 상품데이터에서 자사코드·바코드 조회.
    원문 정확일치 → 핵심 색명 정확일치 → 핵심 색명 부분일치 순서로 찾고,
    어느 단계든 후보가 둘 이상이면 비워 둔다 — 엉뚱한 코드가 나가지 않게. */
+/* 상품데이터를 코드·이름으로 미리 정리해 둔다(2026-12-24 속도 — 줄마다 상품 7천 개를 처음부터 훑어 탭 열 때 0.5초). 상품데이터가 바뀌면 다시 만든다 */
+var _onsIx=null;
+function _onsIdx(){
+  var P=_wsProductRows();
+  if(!_onsIx||_onsIx.P!==P||_onsIx.n!==P.length){
+    var by=new Map(),nn=[];
+    P.forEach(function(r){if(!r)return;var a=by.get(r[1]);if(a)a.push(r);else by.set(r[1],[r]);if(r[1])nn.push([r,_onsNorm(r[2])]);});
+    _onsIx={P:P,n:P.length,by:by,nn:nn,nm:new Map()};
+  }
+  return _onsIx;
+}
 function _onsResolve(code,colorName){
-  var prods=_wsProductRows();
-  var cands=prods.filter(function(r){return r&&r[1]===code;});
+  var by=_onsIdx().by;
+  var cands=by.get(code)||[];
   /* 스타일코드 뒤에 색 코드가 붙어 오는 상품이 있다(롯데 고양점 `PJF40Z9ZIV` = 상품코드 `PJF40Z9Z` + 색 `IV`) —
      그대로 못 찾으면 뒤를 한 글자씩 떼며(8자까지) 상품코드를 찾고, 뗀 꼬리를 색 코드로 먼저 맞춰 본다 */
   var tail="";
   if(!cands.length&&code&&code.length>8){
     for(var L=code.length-1;L>=8&&!cands.length;L--){
       var pre=code.slice(0,L);
-      cands=prods.filter(function(r){return r&&r[1]===pre;});
+      cands=by.get(pre)||[];
       if(cands.length)tail=code.slice(L);
     }
   }
@@ -21299,15 +21336,12 @@ function _onsResolve(code,colorName){
 function _onsCleanMallName(nm){
   return String(nm||"").replace(/\(\s*\d+\s*colou?rs?\s*\)/ig,"").replace(/\[[^\]]*\]/g,"").replace(/\s+/g," ").trim();
 }
-function _onsCodeByName(nm){
+function _onsCodeByName(nm){var m=_onsIdx().nm,k=String(nm||""),c=m.get(k);if(c===undefined)m.set(k,c=_onsCodeByName0(k));return c;}
+function _onsCodeByName0(nm){
   var words=_onsCleanMallName(nm).split(" ").map(_onsNorm).filter(Boolean);
   if(!words.length)return "";
   var codes={};
-  _wsProductRows().forEach(function(r){
-    if(!r||!r[1])return;
-    var n=_onsNorm(r[2]);
-    if(words.every(function(w){return n.indexOf(w)>=0;}))codes[r[1]]=1;
-  });
+  _onsIdx().nn.forEach(function(x){if(words.every(function(w){return x[1].indexOf(w)>=0;}))codes[x[0][1]]=1;});
   var ks=Object.keys(codes);
   if(ks.length===1)return ks[0];
   if(!ks.length)return "";
@@ -22481,7 +22515,9 @@ var _dsEndCache={};
 var _dsEndStamp="";
 /* 팝업 탭 매장명은 일별매출 표기와 다르다 — 현대 목동점/현대 목동, 롯데 피트인 산본/롯데 산본,
    현대백 본사/현대 본사. 붙임말(점·백화점·피트인·몰·팝업)을 떼고 백화점 브랜드와 지점명으로 나눠 맞춘다. */
-function _dsNormPop(n){
+var _dsNPc=new Map();
+function _dsNormPop(n){var k=String(n||""),v=_dsNPc.get(k);if(v===undefined){if(_dsNPc.size>5000)_dsNPc.clear();_dsNPc.set(k,v=_dsNormPop0(k));}return v;}   /* 같은 이름은 한 번만 다듬는다(2026-12-24 속도) */
+function _dsNormPop0(n){
   var t=String(n||"").replace(/[\s()·\-]/g,"");
   t=t.replace(/커넥트현대|더현대|현대백화점|현대백/g,"현대");
   t=t.replace(/피트인|아울렛|아웃렛|프리미엄|팩토리|백화점|팝업|몰/g,"");
@@ -43606,8 +43642,14 @@ var TR=null;
    · 썸네일만 선을 진하게(#5b5a55) · 조명에 명암(위·앞·옆 세 방향) — 흰 면이 서로 구분되게. 3D 화면 선 색은 끝나면 되돌린다 */
 /* WS 로고 그림이 열리면(처음 한 번) 로고 집기 그림과 3D를 다시 그린다 */
 function logoReload(){Object.keys(CAT).forEach(function(k){if(CAT[k].k==="t700"||CAT[k].k==="ccounter"||CAT[k].k==="ecart")delete THUMB[k];});try{makeThumbs();renderSum();}catch(e){}rebuild3d();}
+/* 달라진 집기만 다시 찍기(2026-12-24 속도) — 팀 자료(수량·추가 집기)가 올 때마다 그림을 전부 지우고 다시 찍어 탭을 연 뒤 몇 초씩 멈췄다 */
+function thumbKeep(fn){
+  var a={};Object.keys(CAT).forEach(function(k){a[k]=JSON.stringify(CAT[k]);});fn();
+  Object.keys(THUMB).forEach(function(k){if(!CAT[k]||a[k]!==JSON.stringify(CAT[k])){delete THUMB[k];delete THUMBIMG[k];}});
+}
+/* 3D 준비(집기 모델 받기) 전에는 찍지 않고, 준비되면 한 번에. 큰 그림(THUMBIMG)을 저장할 때로 미루지 말 것 — 3D 화면 재질·조명이 섞여 거울·민트색이 진하게 찍혔다 */
 function makeThumbs(){
-  if(!window.THREE)return;
+  if(!window.THREE||!T3.ready)return;
   try{
     if(!TR){
       TR={ren:new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true}),scene:new THREE.Scene(),cam:new THREE.PerspectiveCamera(30,4/3,0.05,100)};
@@ -43751,14 +43793,14 @@ function listenShare(){
     var o;try{o=JSON.parse(v);}catch(e){return;}
     Object.keys(ST.use).forEach(function(k){if(!o[k])o[k]=ST.use[k];});
     ST.use=o;try{localStorage.setItem(KEY_USE,v);}catch(e){}
-    buildCat();THUMB={};makeThumbs();renderUse();renderPalette();renderSum();draw2d();rebuild3d();
+    thumbKeep(buildCat);makeThumbs();renderUse();renderPalette();renderSum();draw2d();rebuild3d();
   });
   R("cus").on("value",function(s){
     var v=s.val();if(v==null||v===SH.last.cus)return;SH.last.cus=v;
     var a;try{a=JSON.parse(v)||[];}catch(e){return;}
     ST.cus=a;a.forEach(function(c){if(!ST.use[c.k])ST.use[c.k]={on:true,qty:1};});
     try{localStorage.setItem(KEY_CUS,v);}catch(e){}
-    buildCat();THUMB={};makeThumbs();renderUse();renderPalette();renderSum();draw2d();rebuild3d();
+    thumbKeep(buildCat);makeThumbs();renderUse();renderPalette();renderSum();draw2d();rebuild3d();
   });
   R("img").on("value",function(s){
     var o=s.val()||{};
@@ -46079,8 +46121,14 @@ var TR=null;
    · 썸네일만 선을 진하게(#5b5a55) · 조명에 명암(위·앞·옆 세 방향) — 흰 면이 서로 구분되게. 3D 화면 선 색은 끝나면 되돌린다 */
 /* WS 로고 그림이 열리면(처음 한 번) 로고 집기 그림과 3D를 다시 그린다 */
 function logoReload(){Object.keys(CAT).forEach(function(k){if(CAT[k].k==="t700"||CAT[k].k==="ccounter"||CAT[k].k==="ecart")delete THUMB[k];});try{makeThumbs();renderSum();}catch(e){}rebuild3d();}
+/* 달라진 집기만 다시 찍기(2026-12-24 속도) — 팀 자료(수량·추가 집기)가 올 때마다 그림을 전부 지우고 다시 찍어 탭을 연 뒤 몇 초씩 멈췄다 */
+function thumbKeep(fn){
+  var a={};Object.keys(CAT).forEach(function(k){a[k]=JSON.stringify(CAT[k]);});fn();
+  Object.keys(THUMB).forEach(function(k){if(!CAT[k]||a[k]!==JSON.stringify(CAT[k])){delete THUMB[k];delete THUMBIMG[k];}});
+}
+/* 3D 준비(집기 모델 받기) 전에는 찍지 않고, 준비되면 한 번에. 큰 그림(THUMBIMG)을 저장할 때로 미루지 말 것 — 3D 화면 재질·조명이 섞여 거울·민트색이 진하게 찍혔다 */
 function makeThumbs(){
-  if(!window.THREE)return;
+  if(!window.THREE||!T3.ready)return;
   try{
     if(!TR){
       TR={ren:new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true}),scene:new THREE.Scene(),cam:new THREE.PerspectiveCamera(30,4/3,0.05,100)};
@@ -46224,14 +46272,14 @@ function listenShare(){
     var o;try{o=JSON.parse(v);}catch(e){return;}
     Object.keys(ST.use).forEach(function(k){if(!o[k])o[k]=ST.use[k];});
     ST.use=o;try{localStorage.setItem(KEY_USE,v);}catch(e){}
-    buildCat();THUMB={};makeThumbs();renderUse();renderPalette();renderSum();draw2d();rebuild3d();
+    thumbKeep(buildCat);makeThumbs();renderUse();renderPalette();renderSum();draw2d();rebuild3d();
   });
   R("cus").on("value",function(s){
     var v=s.val();if(v==null||v===SH.last.cus)return;SH.last.cus=v;
     var a;try{a=JSON.parse(v)||[];}catch(e){return;}
     ST.cus=a;a.forEach(function(c){if(!ST.use[c.k])ST.use[c.k]={on:true,qty:1};});
     try{localStorage.setItem(KEY_CUS,v);}catch(e){}
-    buildCat();THUMB={};makeThumbs();renderUse();renderPalette();renderSum();draw2d();rebuild3d();
+    thumbKeep(buildCat);makeThumbs();renderUse();renderPalette();renderSum();draw2d();rebuild3d();
   });
   R("img").on("value",function(s){
     var o=s.val()||{};
