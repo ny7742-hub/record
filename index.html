@@ -4395,6 +4395,36 @@ setTimeout(function(){
   b.style.cssText="position:fixed;left:8px;bottom:8px;z-index:2147483000;border:0;border-radius:18px;padding:8px 14px;background:#dc2626;color:#fff;font-size:13px;font-weight:700;box-shadow:0 3px 12px rgba(0,0,0,.3);cursor:pointer";
   document.body.appendChild(b);
 },20000);
+/* 무거운 그리기 모으기(2026-12-24 영업2팀 "자비스 속도가 떨어졌습니다") — 팀 자료(약 140가지)가 하나 올 때마다 AUTO 탭·사입출고·반품 칸을 처음부터 다시 그려
+   자비스를 연 뒤 30초 넘게 화면이 막혔고, 자동화 PC 신호가 올 때마다 또 그랬다. 팀 자료 수신(fbListen) 안에서 부른 RQ_FN 그리기는 바로 돌리지 않고 모아 두었다가
+   0.25초 조용하면(늦어도 1.2초) 하나씩 한 번만 돌린다. 단추 등 사람이 부른 그리기는 예전처럼 바로 돈다. 순서 = 다른 것을 같이 그려 주는 것 먼저(이미 돈 것은 큐에서 빠진다).
+   ⚠ 그리기만 넣을 것 — 자료를 받아 '일을 하는' 함수(_dsAutoFill·ocAutoApply 등)는 넣지 않는다. 새 연결도 apply()를 쓰면 저절로 모인다 */
+var RQ_FN=["renderSaipAuto","renderRetAuto","renderAutoPage","a2rRender","whsRender","wdsRender"];
+var _rqIn=0,_rqQ={},_rqT=0,_rqAt=0,_rqI=-1,_rqHold=0;
+function _rqSoon(k){
+  _rqQ[k]=1;
+  if(_rqI>=0){if(RQ_FN.indexOf(k)<=_rqI&&!_rqAt)_rqAt=Date.now();return;}   /* 돌리는 중 — 뒤 순서면 이번에, 앞 순서면 다음에 */
+  if(!_rqAt)_rqAt=Date.now();
+  if(_rqT)clearTimeout(_rqT);
+  _rqT=setTimeout(_rqStep,Math.max(0,Math.min(250,_rqAt+1200-Date.now())));
+}
+function _rqStep(){
+  _rqT=0;if(_rqI<0)_rqAt=0;
+  /* 표 칸을 고치는 중이면 최대 3초 기다린다(다시 그리면 쓰던 글자가 날아간다) */
+  if(_rqI<0&&(_rqQ.renderSaipAuto||_rqQ.renderRetAuto)&&(_mvFixEditing()||_soFixEditing()||_retFixEditing()||_saipFixEditing())){
+    if(!_rqHold)_rqHold=Date.now();
+    if(Date.now()-_rqHold<3000){_rqT=setTimeout(_rqStep,500);return;}
+  }
+  _rqHold=0;
+  for(_rqI=_rqI+1;_rqI<RQ_FN.length;_rqI++){
+    var k=RQ_FN[_rqI];if(!_rqQ[k])continue;
+    delete _rqQ[k];
+    try{window[k]();}catch(e){console.warn("그리기",k,e);}
+    _rqT=setTimeout(_rqStep,0);return;   /* 하나 그릴 때마다 쉬어 클릭·입력이 먼저 되게 */
+  }
+  _rqI=-1;if(Object.keys(_rqQ).length){var k0=Object.keys(_rqQ)[0];_rqSoon(k0);}
+}
+RQ_FN.forEach(function(k){var f=window[k];window[k]=function(){if(_rqIn>0){_rqSoon(k);return;}delete _rqQ[k];return f.apply(this,arguments);};});
 function fbListen(){
   if(_fbListening)return;
   _fbListening=true;
@@ -4410,7 +4440,7 @@ function fbListen(){
            핸드폰 백화점 탭이 예전 저장본(작년 자료만)으로 남아 영업매출·영업수량·베스트 TOP10이 비었다(2026-10-20 영업2팀).
            저장은 못 해도 화면은 새 자료로 다시 그린다. */
         try{localStorage.setItem(localKey,JSON.stringify(d));}catch(e){console.warn("localStorage 저장 실패(용량) — 화면은 새 자료로 그립니다:",localKey,e&&e.name);}
-        try{renderFn();}catch(e){}
+        _rqIn++;try{renderFn();}catch(e){}finally{_rqIn--;}   /* 무거운 그리기는 모아서 한 번(_rq) */
       }catch(e){_fbDiagNote(fbKey,null,"처리 오류 "+(e&&e.message));}
     },function(err){_fbDiagNote(fbKey,null,err);});
   }
@@ -4721,8 +4751,8 @@ function fbListen(){
     try{localStorage.setItem("ecReturns",JSON.stringify(ecReturns));}catch(e){}
     try{renderEcount();}catch(e){}
   });
-  fbDB.ref("ws/ecSalSrc").on("value",function(snap){ecSalSrc=snap.val()||{};try{if(_ecKind==="sal")renderEcount();}catch(e){}try{a2sRender();}catch(e){}try{a2rRender();}catch(e){}});
-  fbDB.ref("ws/ecSalLog").on("value",function(snap){ecSalLog=snap.val()||{};try{a2rRender();}catch(e){}try{if(_ecKind==="sal"||_ecKind==="sl")renderEcount();}catch(e){}try{a2sRender();}catch(e){}try{if(typeof ccAutoRender==="function")ccAutoRender();}catch(e){}});
+  fbDB.ref("ws/ecSalSrc").on("value",function(snap){ecSalSrc=snap.val()||{};try{if(_ecKind==="sal")renderEcount();}catch(e){}try{a2sRender();}catch(e){}_rqSoon("a2rRender");});
+  fbDB.ref("ws/ecSalLog").on("value",function(snap){ecSalLog=snap.val()||{};_rqSoon("a2rRender");try{if(_ecKind==="sal"||_ecKind==="sl")renderEcount();}catch(e){}try{a2sRender();}catch(e){}try{if(typeof ccAutoRender==="function")ccAutoRender();}catch(e){}});
   /* 🧾 매장 판매등록(2026-11-10) — 저장마다 ws/ecStoreSales/{id} 객체 */
   fbDB.ref("ws/ecStoreSales").on("value",function(snap){
     if(WS_LOCAL_ONLY)return;
@@ -12069,8 +12099,6 @@ function whsRender(){
   var b3=_x3Note("hs",v)+'<div>'+cb("ws","세매")+ecRow+'</div>'+(H&&!busy&&!Y.ws.done?_x3FxTable("hs",H,mmdd):'')
     +(stage<3?'<div style="font-size:12px;color:#5b6675;margin-top:3px">①②가 끝나면 체크할 수 있습니다 — 이미 등록된 곳은 체크가 꺼져 있습니다</div>':'<div style="font-size:12px;color:#5b6675;margin-top:3px">[③]을 누르면 세매·이카운트 중복 검사를 먼저 새로 하고, 체크한 곳만 등록합니다(검사에서 이미 있는 곳은 체크가 꺼집니다) '+'· 이카운트는 등록 여부만 봅니다</div>');
   /* 다시 그려도 표 스크롤·화면 위치를 그대로(2026-11-24 영업2팀 "금액 수정하면 화면이 왔다갔다 — 가만히 있게") */
-  var sc=[].map.call(box.querySelectorAll("div"),function(d){return d.scrollTop;}),wy=window.scrollY,bt=box.getBoundingClientRect().top;
-  box.style.minHeight=box.offsetHeight+"px";
   /* 단계 칸 3개 + 칸마다 진행 바(2026-12-07 영업2팀 "홈쇼핑 판매등록도 코스트코처럼 단계별로 · 단계별 진행바") — 아래 자세한 줄(①②③)은 그대로 */
   var est=function(iso,typ){var s=iso?Math.max(0,Math.round((Date.now()-new Date(iso).getTime())/1000)):0;return {p:Math.min(95,Math.max(5,Math.round(s/typ*100))),t:(s>=60?Math.floor(s/60)+"분 "+(s%60)+"초":s+"초")+" 지남"};};
   var Rh=(saipReq||{}).hs,Rk=(saipReq||{}).wsck,go='<button class="bs cc-step-b cc-step-b-on" onclick="whsMainGo()">';
@@ -12098,10 +12126,15 @@ function whsRender(){
   /* 단계는 순서대로(2026-12-07 영업2팀) — 앞 단계가 ✅·➖가 아니면 뒤 칸은 ⏳·❌가 아닌 한 ⬜ 대기. 아래 자세한 줄은 _a2SeqGate */
   var gp="";tl.forEach(function(o){if(gp){if(o.a!=="run"&&o.a!=="bad"){o.a="";o.k="todo";o.b={p:0,t:"대기"};o.u="";o.s=gp+" 뒤에";}}else if(o.a!=="ok"&&o.a!=="skip")gp=o.n;});
   /* ② 중복 검사 줄은 뺐다(2026-12-18 영업2팀) — 상태는 위 요약 줄·② 단계 칸, 다시 확인 단추는 요약 줄 */
-  box.innerHTML=sum+_whsTiles(tl)+_a2rRow("①","파일 받기 — OneDrive",s1,b1)
+  var nh=sum+_whsTiles(tl)+_a2rRow("①","파일 받기 — OneDrive",s1,b1)
     /* ③ 등록 — 체크한 곳만 줄은 뺐다(2026-12-09 영업2팀 "필요없습니다") — 위 ③ 단계 칸이 등록 단추·상태를 맡음. 세매 멈춤 때 고치기 표만 남김 */
     +(H&&!busy&&!Y.ws.done?_x3FxTable("hs",H,mmdd):'');
+  /* 지난번과 같은 내용이면 스크롤·위치를 재지 않는다(2026-12-24 속도 — 재는 것만으로 화면 전체 배치를 다시 계산해 한 번에 수백 ms) */
+  var same=_a2Same(box,nh),sc=[],wy=0,bt=0;
+  if(!same){sc=[].map.call(box.querySelectorAll("div"),function(d){return d.scrollTop;});wy=window.scrollY;bt=box.getBoundingClientRect().top;box.style.minHeight=box.offsetHeight+"px";}
+  box.innerHTML=nh;
   _a2SeqGate([].filter.call(box.children,function(el){return el.hasAttribute("data-a2st")&&!el.classList.contains("cc-step");}));
+  if(same)return;
   [].forEach.call(box.querySelectorAll("div"),function(d,i){if(sc[i])d.scrollTop=sc[i];});
   box.style.minHeight="";
   var dt=box.getBoundingClientRect().top-bt;if(Math.abs(window.scrollY-wy)>1||Math.abs(dt)>1)window.scrollTo(window.scrollX,wy+dt);
@@ -13297,7 +13330,7 @@ function _a2CardState(card,L){
     return bad?{st:"wait",txt:"🙋 내 차례 · "+bad+"곳 로그인 필요",el:card}:ok===n?{st:"ok",txt:"✅ 모두 로그인 "+ok+"/"+n}:{st:"idle",txt:"… 확인 중 "+ok+"/"+n};
   }
   var NL=L.filter(function(x){return /^\s*[①-⑳]/.test(x.t);});if(NL.length)L=NL;
-  var btn=Array.prototype.filter.call(card.querySelectorAll(".whs-blink,.cc-step-b-on"),function(b){return !b.closest(".a2-prog")&&!b.disabled&&b.offsetParent!==null;})[0];
+  var btn=Array.prototype.filter.call(card.querySelectorAll(".whs-blink,.cc-step-b-on"),function(b){return !b.closest(".a2-prog")&&!b.disabled&&(b.checkVisibility?b.checkVisibility():b.offsetParent!==null);})[0];   /* offsetParent는 화면 배치를 다시 계산하게 해 느리다(2026-12-24 속도) */
   var f=function(st){return L.filter(function(x){return x.st===st;})[0];};
   var cc=card.querySelector(".cc-step-on"),bad=f("bad"),run=f("run"),wait=f("wait"),warn=f("warn");
   if(run&&cc&&run.el===cc&&cc.querySelector(".cc-step-b-on")){wait=run;run=null;}
@@ -13385,6 +13418,7 @@ function _a2ProgScan(){
   var D=Object.getOwnPropertyDescriptor(Element.prototype,"innerHTML");if(!D||!D.set)return;
   function kids(el){var a=[];for(var c=el.firstChild;c;c=c.nextSibling){if(c.nodeType===1&&c.classList.contains("a2-prog"))continue;a.push(c);}return a;}
   function inA2(el){return el.isConnected&&el.closest&&el.closest("#page-auto2");}
+  window._a2Same=function(el,s){if(el.__a2h!==s||!inA2(el))return false;var k=kids(el),o=el.__a2k||[];return k.length===o.length&&k.every(function(c,i){return c===o[i];});};   /* 같은 글이라 아래에서 건너뛸 것인가 */
   Object.defineProperty(Element.prototype,"innerHTML",{configurable:true,enumerable:D.enumerable,get:D.get,set:function(v){
     var s=String(v);
     if(this.__a2h===s&&inA2(this)){var k=kids(this),o=this.__a2k||[];if(k.length===o.length&&k.every(function(c,i){return c===o[i];}))return;}
@@ -14667,7 +14701,9 @@ function _a2rBadSt(k,day,X){
 }
 function _a2rBadOld(k,day,q){return '<button class="a2-btn sub" onclick="a2rBadGo(\''+k+'\',\''+day+'\')" title="이카운트에서 이미 손으로 옮겼으면 누르지 마세요">📥 '+_a2rMd(day)+' 불량 '+_a2rF(q)+'개 옮기기</button>';}
 function _a2rBadAgain(k,day,q){return '<button class="a2-btn sub" onclick="a2rBadGo(\''+k+'\',\''+day+'\')">🔁 다시 — '+_a2rMd(day)+' 불량 '+_a2rF(q)+'개 창고이동</button>';}
-function _a2rBadFire(k,day){var fk=k+day;if(_a2rBadFired[fk]||_saipReqActive((saipReq||{}).em)||!_saipWatchOk())return false;_a2rBadFired[fk]=1;setTimeout(function(){a2rBadGo(k,day,true);},800);return true;}
+/* 저절로 보내는 요청은 이번에 자비스를 연 뒤 팀 기록을 실제로 받은 다음에만(2026-12-24) — 브라우저에 남은 옛 사본만 보고 이미 끝난 12/17 코스트코 불량 이동을 다시 요청하려 했다(시험 창에서 확인) */
+function _fbGot(ks){return ks.every(function(k){return _fbDiag[k]&&_fbDiag[k].n>0;});}
+function _a2rBadFire(k,day){if(!_fbGot(["ws/a2rEcLog","ws/saipReq","ws/ecMoveStatus"]))return false;var fk=k+day;if(_a2rBadFired[fk]||_saipReqActive((saipReq||{}).em)||!_saipWatchOk())return false;_a2rBadFired[fk]=1;setTimeout(function(){a2rBadGo(k,day,true);},800);return true;}
 /* 고른 날짜의 단계 줄 */
 function _a2rBadRow(k,day,md,X,noneDay,num){
   if(!day)return "";
@@ -23598,7 +23634,7 @@ function auPick(kind,input){
   _auIngest(kind,files[0]);
 }
 function renderAutoUpBar(){
-  setTimeout(function(){try{renderAutoPage();}catch(e){}},0);
+  _rqSoon("renderAutoPage");
   [["wh","auWh","📦 창고재고현황","auWhIn"],["sales","auSales","🧾 매장판매일보","auSalesIn"],["si","auSi","🏬 매장재고현황","auSiIn"],["prod","auProd","🏷️ 상품코드리스트","auProdIn"]].forEach(function(c){
     var box=document.getElementById(c[1]);if(!box)return;
     var L=uploadLog[c[0]]||null;
@@ -32528,6 +32564,21 @@ function _hsrReapplyMatches(){
    시트가 비공개로 바뀌면 읽기가 막히므로(로그인 화면 HTML이 온다) 그때는 안내를 띄운다. */
 var RET_SHEET_ID="1Cjoo-x9lBA5pFtGoxftdAxdoKrzt770XcPGeXOidPiI";
 var RET_SHEET_GID={hs:"36451127",online:"0"};
+/* CSV 글 → [[칸…]…](따옴표 안의 쉼표·줄바꿈·"" 처리). 줄마다 칸 수를 가장 긴 줄에 맞춘다 */
+function _csvRows(t){
+  var rows=[],r=[],i=0,n=t.length,c,j,s,w=0;if(t.charCodeAt(0)===65279)i=1;
+  while(i<n){
+    if(t[i]==='"'){s="";i++;for(;;){j=t.indexOf('"',i);if(j<0){s+=t.slice(i);i=n;break;}s+=t.slice(i,j);i=j+1;if(t[i]==='"'){s+='"';i++;}else break;}}
+    else{j=i;while(j<n&&(c=t[j])!==","&&c!=="\n"&&c!=="\r")j++;s=t.slice(i,j);i=j;}
+    r.push(s);
+    if(t[i]===","){i++;if(i>=n)r.push("");continue;}
+    if(t[i]==="\r")i++;if(t[i]==="\n")i++;
+    rows.push(r);if(r.length>w)w=r.length;r=[];
+  }
+  if(r.length){rows.push(r);if(r.length>w)w=r.length;}
+  rows.forEach(function(x){while(x.length<w)x.push("");});
+  return rows;
+}
 function _retSheetRows(gid){
   var url="https://docs.google.com/spreadsheets/d/"+RET_SHEET_ID+"/gviz/tq?tqx=out:csv&gid="+gid+"&_="+Date.now();
   return fetch(url,{cache:"no-store"}).then(function(res){
@@ -32535,8 +32586,7 @@ function _retSheetRows(gid){
     return res.text();
   }).then(function(t){
     if(/^\s*<(!doctype|html)/i.test(t))throw new Error("시트를 읽을 수 없습니다 — 공유 설정이 바뀌었을 수 있습니다(링크가 있는 사용자 보기 필요)");
-    var wb=XLSX.read(t,{type:"string",raw:true});
-    var rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:"",raw:true});
+    var rows=_csvRows(t);   /* 엑셀 라이브러리로 풀면 1~2초 화면이 멈춰 CSV를 바로 나눈다(2026-12-24 속도) */
     if(!rows.length)return rows;
     /* 개인정보 열 비우기 + 칸 안의 줄바꿈·탭 정리(붙여넣기 형식으로 넘기므로) */
     var H=(rows[0]||[]).map(function(h){return String(h).replace(/\s/g,"");});
@@ -32908,7 +32958,7 @@ function retFixSet(el){
 function _retStoreNm(code){return (typeof SAIP_STORE_NM!=="undefined"&&SAIP_STORE_NM[code])||code||"";}
 function _retShortProd(prod,code){
   var sp=_hsSplitOrderProdName(prod),color=sp.color||"",base=sp.base||String(prod||"");
-  var raw=code?_hsProdRows().find(function(w){return w&&w[7]===code;}):null;
+  var raw=code?_hsProdByCode(code):null;
   if(raw){if(raw[2])base=raw[2];if(!color&&raw[4])color=raw[4];}
   var w=String(base).replace(/[★☆]/g," ").replace(/[\[(【][^\]})】]*[\]})】]/g," ").split(/\s+/).filter(function(x){return x&&!/^\d{2}(SS|FW|AW|SU|WI)$/i.test(x);});
   var nm=w.length<=2?w.join(" "):w[w.length-1];
@@ -33044,7 +33094,7 @@ function _retBtnPaint(k,st,n,lf){
 function _retOnCard(){return '<div style="border:1px dashed #cbd5e1;border-radius:8px;background:#fff;padding:9px 12px;font-size:13px;color:#5b6675">🌐 온라인 반품 — 등록 연결 준비 중</div>';}
 function retOnSoon(){alert("🌐 온라인 반품등록은 준비 중입니다.\n\n반품리스트 온라인 탭에서 코스트코 외 쇼핑몰 반품을 어느 매장코드·창고로 넣을지 정해지면 연결합니다.");}
 function renderRetAuto(){
-  setTimeout(function(){try{renderAutoPage();}catch(e){}},0);
+  _rqSoon("renderAutoPage");
   var box=document.getElementById("retAutoStatus");if(!box)return;
   ["hr","cr"].forEach(function(k){
     var R0=(saipReq||{})[k],P=_retPendingOf(k),E=_retPend[k];
@@ -33062,6 +33112,7 @@ function renderRetAuto(){
     if(MV)note.innerHTML+='<br><b style="color:#6d28d9">불량 창고간이동 대기 '+MV+'건</b> (반품은 등록됨 — 누르면 창고간이동만 합니다)';
     if(LF)note.innerHTML+='<br><b style="color:#6d28d9">시트 정리 대기 '+LF+'건</b> (반품은 등록됨 — 누르면 온라인(완료)로 옮깁니다)';
   });
+  if(document.getElementById("page-hsreturn").style.display==="none"){if(box.firstChild)box.innerHTML="";if(typeof _saipProgTick==="function")_saipProgTick();return;}   /* 숨은 탭이면 카드를 그리지 않는다(2026-12-24, renderSaipAuto와 같음) */
   box.innerHTML=_bigWrap("ret-hr",RET_KINDS.hr.label,_retCard("hr"))+_bigWrap("ret-cr",RET_KINDS.cr.label,_retCard("cr"))+_retOnCard()+'<div></div>';
   if(typeof _saipProgTick==="function")_saipProgTick();   /* 온라인(준비 중) · 미출고 반영 칸 자리 맞춤 */
 }
@@ -33200,6 +33251,13 @@ function _hsResolveColorCode(baseProdCode,colorName){
 /* 판매일보 상품데이터에서 모델명(단어 단위 매칭)+컬러명으로 폴백 매칭 */
 /* 상품데이터 = 최신 업로드(RAW, 상품코드리스트) — 없으면 내장 DEFAULT_DATA. 예전엔 내장만 봐서 새 상품(예: 26 코스트코 850 장우산 GLM104Z9Z)을
    못 찾아 코스트코 반품등록이 '상품컬러코드 없음'으로 멈췄다(2026-10-08) */
+/* 상품컬러코드 → 상품데이터 줄(같은 코드가 여럿이면 첫 줄) — 줄마다 1만 줄을 처음부터 찾지 않게 표로(2026-12-24 속도). 상품데이터가 바뀌면(배열이 새로 오거나 줄 수가 달라지면) 다시 만든다 */
+var _hsPBC=null;
+function _hsProdByCode(code){
+  var a=_hsProdRows();
+  if(!_hsPBC||_hsPBC.a!==a||_hsPBC.n!==a.length){var m=new Map();a.forEach(function(w){if(w&&!m.has(w[7]))m.set(w[7],w);});_hsPBC={a:a,n:a.length,m:m};}
+  return _hsPBC.m.get(code)||null;
+}
 function _hsProdRows(){return (typeof RAW!=="undefined"&&RAW&&RAW.length)?RAW:(typeof DEFAULT_DATA!=="undefined"?DEFAULT_DATA:[]);}
 function _hsFindMatchFromDefaultData(prod){
   var rows=_hsProdRows();if(!rows.length)return null;
@@ -35545,7 +35603,7 @@ function _saipBtnPaint(k,st){
   b.dataset.state=st;
 }
 function renderSaipAuto(){
-  setTimeout(function(){try{renderAutoPage();}catch(e){}},0);
+  _rqSoon("renderAutoPage");
   try{_saipCfPoll();}catch(e){}   /* 등록 버튼으로 건 중복 검사 결과 → 미리보기 창 */
   if(typeof ccAutoRender==="function")ccAutoRender();
   if(typeof ocAutoRender==="function")ocAutoRender();
@@ -35600,6 +35658,9 @@ function renderSaipAuto(){
     +(wOk?'🟢 자동화 PC 켜짐'+(W.pc?' ('+_escX(W.pc)+')':'')+(W.busy?' · 지금 등록 중 '+_escX(W.busy):' · 요청을 기다리는 중')
          :'🔴 자동화 PC 신호 없음'+(W&&W.at?' (마지막 '+_escX(_saipFmtAt(W.at))+')':'')+' — 요청은 남길 수 있고, 자동화 PC가 켜지면 처리됩니다')+'</div>';
   if(_saipFixEditing()&&box.contains(document.activeElement)){_saipProgTick();return;}   /* 고치는 중이면 다시 그리지 않는다 */
+  /* 숨은 탭이면 카드를 그리지 않는다(2026-12-24 영업2팀 "자비스 속도") — 탭 줄에서 뺀 이 화면을 팀 자료가 올 때마다 통째로 다시 그려 여는 데 30초 넘게 버벅였다.
+     탭을 열면 switchTab이 다시 부른다. 비워 두는 까닭: _saipChkReg가 문서 전체의 체크칸을 모으므로 낡은 칸이 남으면 안 된다 */
+  if(document.getElementById("page-ccorder").style.display==="none"){if(box.firstChild)box.innerHTML="";_saipProgTick();return;}
   box.innerHTML=wLine+["hs","ds","cc","mv","so","xc"].map(function(k){return _bigWrap("saip-"+k,SAIP_KINDS[k].icon+" "+_saipBase(k),_saipCard(k));}).join("");
   _saipProgTick();
 }
@@ -47926,10 +47987,12 @@ input:focus,select:focus,textarea:focus{border-color:var(--cl-coral)!important;b
   }
   function css(t){return t.replace(DECL,function(m,p,prop,c,v){return p+prop+c+val(prop,v);});}
   function sheet(t){return t.replace(/([^{}]+)\{([^{}]*)\}/g,function(m,sel,body){return SKIP_SEL.test(sel)?m:sel+"{"+css(body)+"}";});}
+  var CC=new Map();
   function fixEl(el){
-    if(!el.getAttribute)return;var s=el.getAttribute("style");if(!s||!HAS.test(s))return;
-    if(el.closest(SKIP))return;
-    var n=css(s);if(n!==s)el.setAttribute("style",n);
+    if(!el.getAttribute)return;var s=el.getAttribute("style");if(!s)return;
+    var n=CC.get(s);if(n===undefined){n=HAS.test(s)?css(s):s;if(CC.size>8000)CC.clear();CC.set(s,n);}   /* 같은 style 글은 한 번만 계산(2026-12-24 속도) */
+    if(n===s||el.closest(SKIP))return;
+    el.setAttribute("style",n);
   }
   function fixStyle(st){if(st.id==="mobEmo"||st.closest(SKIP))return;var t=st.textContent;if(!t||!HAS.test(t))return;var n=sheet(t);if(n!==t)st.textContent=n;}
   function fixTree(root){
