@@ -11955,12 +11955,14 @@ function _x3Tick(k,v,go){
 /* ③ 등록을 눌러 중복 검사부터 다시 하는 중 — 단계 칸·③ 줄에 보이게(2026-12-15 영업2팀 "등록버튼이 안먹힙니다": 숨은 큰 단추 글만 바뀌고 단계 칸은 그대로라 눌러도 아무 일 없는 것처럼 보였다) */
 function _x3Note(k,v){var W=_x3Wait[k];if(!W||W.v!==v)return "";var q=(saipReq||{}).wsck,oth=q&&q.date&&q.date!==v&&_saipReqActive(q);
   return '<div style="color:#1b6e82;font-weight:700;margin-bottom:3px">⏳ 등록 전 중복 검사 다시 하는 중'+(oth?' — 다른 날('+(+q.date.slice(5,7))+'/'+(+q.date.slice(8,10))+') 검사가 끝나면 이어서 합니다':'')+' · 끝나면 등록 확인창이 뜹니다</div>';}
+/* 원본을 못 받은 날(OneDrive 오류 등) — 줄 없이 error만 있으면 ① 완료가 아니라 멈춤(2026-12-24: 401인데 "0줄 · 완료 100%"로 보였다). 홈쇼핑·백화점몰 같이 씀 */
+function _saipGetFail(it){return !!it&&it.status==="error"&&!(it.rows||[]).length;}
 function whsMainGo(){
   var v=_whsDate();if(!v){alert("날짜를 골라 주세요.");return;}
   var Y=_whsSys(v),it=Y.it,P=_a2rSaip("hs",v),Z=_x0State("hs",v);
   var fresh=!!(it&&it.at&&Date.now()-new Date(it.at).getTime()<2*3600*1000);
   var ms=_whsMiss(it),fixNeed=!!it&&(ms.code>0||ms.amt>0||it.status==="unmatched");
-  if(!Y.pm.done&&(!it||!fresh||_whsNoFile(v)||fixNeed)){if(!Z.ok&&!Z.run)_wsChkReq(v,true);a2rSaipGo("hs",v);return;}
+  if(!Y.pm.done&&(!it||!fresh||_whsNoFile(v)||fixNeed||_saipGetFail(it))){if(!Z.ok&&!Z.run)_wsChkReq(v,true);a2rSaipGo("hs",v);return;}
   if(!Z.ok){_wsChkReq(v,true);whsRender();return;}   /* ② 중복 검사(처음) — 결과 보고 체크를 고른 뒤 ③ */
   if(!_x3Fresh("hs",v,Date.now()-5*60000)){if(!(_x3Wait.hs&&_x3Wait.hs.v===v))_x3Wait.hs={v:v,at:Date.now()};_wsChkReq(v,true);whsRender();return;}   /* ③ = 중복 검사부터 새로(5분 안에 한 게 없으면) → 끝나면 whsRegGo */
   whsRegGo();
@@ -12022,12 +12024,12 @@ function whsRender(){
   var fresh=!!(it&&it.at&&Date.now()-new Date(it.at).getTime()<2*3600*1000),nofile=_whsNoFile(v);
   var anyPick=pk.pm||pk.ws||pk.ec,runAct=busy||pmBusy||_saipReqActive((saipReq||{}).es)&&((saipReq||{}).es.whs===v);
   var fixNeed=!Y.pm.done&&!!it&&(ms.code>0||ms.amt>0||it.status==="unmatched");   /* 코드·금액 빈 줄 — 채우고 다시 받아야 */
-  var stage=Y.pm.done?(!Z.ok?2:3):(!it||!fresh||nofile||fixNeed?1:!Z.ok?2:3);
+  var stage=Y.pm.done?(!Z.ok?2:3):(!it||!fresh||nofile||fixNeed||_saipGetFail(it)?1:!Z.ok?2:3);
   /* 판매등록건(파일 받은 줄)이 세매에 아직 안 올라갔는지 — 카드 제목·버튼 깜빡임에 같이 쓴다 */
   var needReg=!Y.ws.done&&!!it&&(it.rows||[]).length>0&&!nofile;
   var btn=document.getElementById("whsBtn");
   if(btn){
-    var x3w=_x3Wait.hs&&_x3Wait.hs.v===v;var lab=runAct?"⏳ 진행 중…":x3w?"⏳ 중복 검사 먼저 — 끝나면 등록":all?"✅ "+md+(Y.ec.done?" 세매·이카운트 등록완료":" 세매 등록완료"):stage===1?(nofile?"📭 파일 없음 — 다시 받기":fixNeed?"🔄 코드·금액 채운 뒤 다시 받기":"📥 ① 파일 받기"):stage===2?(Z.run?"⏳ ② 중복 검사 중…":"🔎 ② 중복 검사"):anyPick?"▶ ③ 체크한 곳 등록":"③ 등록할 곳을 체크하세요";
+    var x3w=_x3Wait.hs&&_x3Wait.hs.v===v;var lab=runAct?"⏳ 진행 중…":x3w?"⏳ 중복 검사 먼저 — 끝나면 등록":all?"✅ "+md+(Y.ec.done?" 세매·이카운트 등록완료":" 세매 등록완료"):stage===1?(nofile?"📭 파일 없음 — 다시 받기":fixNeed?"🔄 코드·금액 채운 뒤 다시 받기":_saipGetFail(it)?"🔄 다시 받기":"📥 ① 파일 받기"):stage===2?(Z.run?"⏳ ② 중복 검사 중…":"🔎 ② 중복 검사"):anyPick?"▶ ③ 체크한 곳 등록":"③ 등록할 곳을 체크하세요";
     btn.textContent=lab;btn.disabled=runAct||x3w||(stage===2&&Z.run)||all||(stage===3&&!anyPick);
     btn.style.opacity=btn.disabled?".55":"1";
     btn.classList.toggle("whs-blink",!btn.disabled&&!all&&!fin&&!fixNeed&&needReg);   /* 깜빡임은 판매등록건이 있을 때만 (2026-12-03 영업2팀) */
@@ -12041,6 +12043,7 @@ function whsRender(){
   var s1="",b1="";
   if(pmBusy&&!(P.it&&P.it.at&&fresh)){s1="run";b1=e(String(((saipReq||{}).hs||{}).progress||"자동화 PC가 파일을 받는 중").replace(/^▷\s*/,"").slice(0,90));}
   else if(it&&it.status==="nofile"){s1="";b1='<span style="color:#5b6675">⬜ OneDrive 판매자료에 '+md+' 홈쇼핑 파일이 아직 없습니다 — 올라오면 [📭 다시 받기]</span>';}   /* 파일 아직 없음 = ⬜ 대기(2026-12-15 영업2팀 "아직 파일이 없으면 대기 아닐까요?" — 예전엔 ⚠ 확인) */
+  else if(_saipGetFail(it)){s1="bad";b1='<b style="color:#b91c1c">파일을 못 받았습니다</b> — '+e(it.error||"이유 모름")+(it.at?' <span style="color:#5b6675">· '+e(_saipFmtAt(it.at))+'</span>':'');}
   else if(it){
     s1=ms.code||ms.amt?"bad":"ok";
     var src=it.src||{},isMail=src.mail||/메일/.test(src.name||"");
@@ -12121,6 +12124,7 @@ function whsRender(){
   var Rh=(saipReq||{}).hs,Rk=(saipReq||{}).wsck,go='<button class="bs cc-step-b cc-step-b-on" onclick="whsMainGo()">';
   var t1=s1==="run"?{k:"on",a:"run",s:"받는 중",b:est(Rh&&(Rh.startedAt||Rh.at),90)}
     :s1==="ok"?{k:"done",a:"ok",s:f((it.rows||[]).length)+"줄 · "+f(_saipItemAmt("hs",it))+"원",b:{p:100,t:"완료"}}
+    :s1==="bad"&&_saipGetFail(it)?{k:"bad",a:"bad",s:"파일을 못 받음 — "+e(String(it.error||"").slice(0,40)),b:{p:0,t:"멈춤"},u:runAct?"":go+"🔄 다시 받기</button>"}
     :s1==="bad"?{k:"bad",a:"bad",s:"코드·금액 빈 줄 "+(ms.code+ms.amt)+"개",b:{p:60,t:"채운 뒤 다시 받기"},u:go+"🔄 다시 받기</button>"}
     :it&&it.status==="nofile"?{k:"todo",a:"",s:"OneDrive에 아직 파일 없음",b:{p:0,t:"대기"},u:runAct?"":go+"📭 다시 받기</button>"}
     :{k:"on",a:"wait",s:"아직 안 받음",b:{p:0,t:"대기"},u:runAct?"":go+"📥 파일 받기</button>"};
@@ -12765,7 +12769,7 @@ function wdsRender(){
   if(pmBusy&&!(P.it&&P.it.at&&fresh)){s1="run";b1=e(String(((saipReq||{}).ds||{}).progress||"자동화 PC가 파일을 받는 중").replace(/^▷\s*/,"").slice(0,90));}
   else if(it&&it.status==="nofile"){s1="";b1='<span style="color:#5b6675">⬜ OneDrive에 '+md+' 백화점몰 파일이 아직 없습니다 — 올라오면 [📭 다시 받기]</span>';}   /* 파일 아직 없음 = ⬜ 대기(2026-12-15, 홈쇼핑 칸과 같이) */
   else if(it){
-    s1=ms.code||ms.amt?"bad":"ok";
+    s1=ms.code||ms.amt||_saipGetFail(it)?"bad":"ok";
     var src=it.src||{},isMail=src.mail||/메일/.test(src.name||"");
     b1=(isMail?'✉️ ':'📂 ')+e(src.name||"")+' · <b>'+f(it.qty)+'개 · '+f(_saipItemAmt("ds",it))+'원</b>'+(it.at?' <span style="color:#5b6675">· '+e(_saipFmtAt(it.at))+'</span>':'')
       /* 받은 지 2시간 안이어도 원본 다시 받기(2026-12-09 영업2팀 — 교환 0원 규칙 뒤 목록을 새로 받을 단추가 없었다) */
