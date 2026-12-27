@@ -1059,6 +1059,7 @@ try{if(localStorage.getItem("fxkOnly")==="1")document.body.classList.add("fxk-on
   <button class="tab-btn" id="tab-fxmake" onclick="switchTab('fxmake')">🧊 3D 집기 제작</button>
   <button class="tab-btn" id="tab-daily" onclick="switchTab('daily')">📅 매장별 일별매출</button>
   <button class="tab-btn" id="tab-costco" onclick="switchTab('costco')">🛒 코스트코</button>
+  <button class="tab-btn" id="tab-ccbuy" onclick="switchTab('ccbuy')">📦 코스트코 직매입</button><!-- 2026-12-28 영업2팀 — 26·27년 직매입 진행상품, ws/ccBuy, docs/costco.md -->
   <button class="tab-btn" id="tab-ccmkt" onclick="switchTab('ccmkt')">📣 코스트코 마케팅비용</button><!-- 2026-12-11 영업2팀 — U+ 전자문서 받은입금표(코스트코 COUPON) → ws/ccMkt, docs/costco.md -->
   <button class="tab-btn" id="tab-homeshopping" onclick="switchTab('homeshopping')">📺 홈쇼핑</button>
   <button class="tab-btn" id="tab-margin" onclick="switchTab('margin')">💰 마진계산 · 공문</button>
@@ -1587,6 +1588,69 @@ try{if(localStorage.getItem("fxkOnly")==="1")document.body.classList.add("fxk-on
 <!-- ===== 주간회의 페이지 (2026-11-02 영업2팀) — 세일즈 매니지먼트 영업2팀 매출 + 공유캘린더 업무 · docs/meeting.md ===== -->
 <div id="page-teamcal" style="display:none"><div class="main" id="tcBody" style="max-width:none;padding:16px 20px"></div></div><!-- 📆 캘린더(2026-12-09) — docs/calendar.md -->
 <div id="page-ccmkt" style="display:none"><div class="main" id="cmBody" style="max-width:1100px;padding:16px 20px"></div></div>
+<!-- 📦 코스트코 직매입 진행상품(2026-12-28 영업2팀) — 자료는 팀 공유 ws/ccBuy/rows/{id} = {year,name,code,sale,cost,qty,due,memo}. 저장소가 공개라 납품가·수량은 여기에 적지 않는다. docs/costco.md -->
+<div id="page-ccbuy" style="display:none"><div class="main" style="max-width:1180px;padding:16px 20px"><div class="card" style="padding:16px 18px">
+  <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px"><b style="font-size:16px">📦 코스트코 직매입 진행상품</b><span style="font-size:12px;color:#5b6675">26년 · 27년(납품일 기준) · 판매가는 VAT 포함, 공급가는 VAT 별도 · 칸을 고치면 팀에 바로 저장</span></div>
+  <div id="ccBuyBody" style="overflow-x:auto"></div>
+</div></div></div>
+<script>
+(function(){
+  var D=null,on=false,err="";
+  var COLS=[["name","상품명",250],["code","상품코드",84],["sale","판매가",84,1],["cost","공급가",84,1],["qty","수량",80,1],["due","납품일",138],["_amt","공급금액",112],["memo","비고",230]];
+  function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
+  function num(v){var s=String(v==null?"":v).replace(/[^0-9.]/g,"");return s===""?"":Math.round(Number(s))||0;}
+  function won(n){return n===""||n==null?"":Number(n).toLocaleString("ko-KR");}
+  function rows(y){var R=(D&&D.rows)||{};return Object.keys(R).filter(function(id){return R[id]&&String(R[id].year)===y;}).map(function(id){return {id:id,r:R[id]};})
+    .sort(function(a,b){return String(a.r.due||"9").localeCompare(String(b.r.due||"9"))||a.id.localeCompare(b.id);});}
+  function amt(r){return r.cost&&r.qty?Number(r.cost)*Number(r.qty):"";}
+  function paint(){
+    var el=document.getElementById("ccBuyBody");if(!el)return;
+    if(el.contains(document.activeElement)&&document.activeElement.tagName==="INPUT")return;   /* 치는 중엔 다시 그리지 않는다 */
+    if(err){el.innerHTML='<div style="padding:12px 0;color:#b85f3e">❌ '+esc(err)+'</div>';return;}
+    if(!D){el.innerHTML='<div style="padding:12px 0;color:#5b6675">⏳ 불러오는 중…</div>';return;}
+    var td='padding:3px 6px;border-bottom:1px solid #e5e0d6;',h='';
+    ["2027","2026"].forEach(function(y){
+      var list=rows(y),q=0,a=0;list.forEach(function(x){q+=Number(x.r.qty)||0;a+=Number(amt(x.r))||0;});
+      h+='<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:14px 0 6px"><b style="font-size:14px">'+y.slice(2)+'년</b><span style="font-size:12px;color:#5b6675">'+list.length+'개 · 수량 '+won(q)+'개 · 공급금액 '+won(a)+'원</span><button class="btn" data-add="'+y+'" style="margin-left:auto;width:auto;padding:3px 10px">＋ '+y.slice(2)+'년 상품 추가</button></div>';
+      h+='<table style="border-collapse:collapse;font-size:12.5px;table-layout:fixed;width:'+(COLS.reduce(function(s,c){return s+c[2];},0)+32)+'px"><thead><tr>'+COLS.map(function(c){return '<th style="'+td+'width:'+c[2]+'px;text-align:'+(c[3]||c[0]==="_amt"?"right":"left")+'">'+c[1]+'</th>';}).join("")+'<th style="width:32px"></th></tr></thead><tbody>';
+      list.forEach(function(x){
+        h+='<tr data-id="'+esc(x.id)+'">'+COLS.map(function(c){
+          var k=c[0];
+          if(k==="_amt")return '<td style="'+td+'text-align:right">'+won(amt(x.r))+'</td>';
+          var v=c[3]?won(x.r[k]):x.r[k];
+          return '<td style="'+td+'"><input data-k="'+k+'" type="'+(k==="due"?"date":"text")+'" value="'+esc(v)+'" title="'+esc(v)+'" style="width:100%;box-sizing:border-box;'+(c[3]?"text-align:right":"")+'"></td>';
+        }).join("")+'<td style="'+td+'text-align:center"><button data-del="1" title="이 줄 지우기" style="border:0;background:none;cursor:pointer;color:#5b6675">✕</button></td></tr>';
+      });
+      if(!list.length)h+='<tr><td colspan="'+(COLS.length+1)+'" style="'+td+'color:#5b6675">아직 없습니다</td></tr>';
+      h+='</tbody></table>';
+    });
+    el.innerHTML=h;
+  }
+  function ref(p){return fbDB.ref("ws/ccBuy/rows"+(p?"/"+p:""));}
+  function fail(e){alert("저장하지 못했습니다: "+((e&&e.message)||e));}
+  function listen(){
+    if(on)return;on=true;
+    try{ref().on("value",function(s){D={rows:s.val()||{}};err="";paint();},function(e){on=false;err="팀 자료를 읽지 못했습니다: "+((e&&e.message)||e);paint();});}
+    catch(e){on=false;err="팀 자료를 읽지 못했습니다: "+e.message;paint();}
+  }
+  var body=document.getElementById("ccBuyBody");
+  body.addEventListener("change",function(e){
+    var i=e.target,k=i.getAttribute("data-k"),tr=i.closest("tr[data-id]");if(!k||!tr)return;
+    var id=tr.getAttribute("data-id"),isNum=k==="sale"||k==="cost"||k==="qty",v=isNum?num(i.value):i.value.trim(),u={};u[k]=v;
+    if(D&&D.rows[id])D.rows[id][k]=v;
+    if(isNum)i.value=won(v);
+    ref(id).update(u).catch(fail);
+  });
+  body.addEventListener("focusout",function(){setTimeout(paint,0);});
+  body.addEventListener("click",function(e){
+    var add=e.target.getAttribute("data-add");
+    if(add){ref(Date.now().toString(36)+Math.random().toString(36).slice(2,6)).set({year:add,name:"",code:"",sale:"",cost:"",qty:"",due:"",memo:""}).catch(fail);return;}
+    if(e.target.getAttribute("data-del")){var tr=e.target.closest("tr[data-id]"),id=tr.getAttribute("data-id"),r=(D.rows[id]||{});
+      if(confirm("'"+(r.name||"빈 줄")+"' 줄을 지울까요?"))ref(id).remove().catch(fail);}
+  });
+  window.renderCcBuy=function(){listen();paint();};
+})();
+</script>
 <!-- 💸 홈앤 대금(2026-12-14 영업2팀 — 처음엔 AUTO 탭 칸, 같은 날 "따로 탭"으로) — automation/hns-pay.mjs → ws/hnsPay, hnsPayRender · docs/sales.md -->
 <!-- 💴 엔화 탭(2026-12-14): 개인용 엔화 저점매수·고점환전 페이지 fx.html을 그대로 띄운다(처음 열 때만 불러옴, 장부는 fx.html의 localStorage) -->
 <!-- 🛒 쿠팡파트너스 탭(2026-12-14): 개인용 coupang.html을 iframe으로(엔화 탭과 같은 방식) -->
@@ -15827,8 +15891,11 @@ function switchTab(tab){
   document.getElementById("page-teamcal").style.display=tab==="teamcal"?"block":"none";
   document.getElementById("tab-teamcal").classList.toggle("active",tab==="teamcal");
   if(tab==="teamcal")renderTeamCal();
+  document.getElementById("page-ccbuy").style.display=tab==="ccbuy"?"block":"none";
   document.getElementById("page-ccmkt").style.display=tab==="ccmkt"?"block":"none";
+  document.getElementById("tab-ccbuy").classList.toggle("active",tab==="ccbuy");
   document.getElementById("tab-ccmkt").classList.toggle("active",tab==="ccmkt");
+  if(tab==="ccbuy"){try{renderCcBuy();}catch(e){}}
   if(tab==="ccmkt"){try{renderCcMkt();}catch(e){}}
   document.getElementById("page-dept").style.display=tab==="dept"?"block":"none";
   document.getElementById("page-daily").style.display=tab==="daily"?"block":"none";
