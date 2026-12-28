@@ -29426,14 +29426,16 @@ function msRender(){
   if(!msDB.rows.length)h+='<tr><td colspan="'+(MS_COLS.length+1)+'" style="padding:18px;text-align:center;color:#5b6675;border:1px solid #e1e6ee">＋ 행 추가를 눌러 상품을 넣으세요</td></tr>';
   msDB.rows.forEach(function(r,i){
     var c=_msCalc(r);
+    var sc=r.set?_msSetColor(i):'',topS=sc?';border-top:3px solid '+sc:'';   /* 세트끼리 색 띠로 구분 */
     h+='<tr>';
-    MS_COLS.forEach(function(col){
+    MS_COLS.forEach(function(col,ci){
+      var edge=topS+(sc&&!ci?';border-left:6px solid '+sc:'');
       if(col.t==="in"){
         var v=r[col.k]==null?"":String(r[col.k]);
         if(col.k==="disc"&&!v){var cc=_msCalc(r);v=cc.disc==null||cc.byTag?"":String(Math.round(cc.disc*100));}
         if(col.num&&v&&col.k!=="feeRate"&&col.k!=="disc"&&!/[+*/]/.test(v)&&!isNaN(_msN(v)))v=_msN(v).toLocaleString();
         var lock=r.set&&col.k==="cost";                                  /* 세트 원가 = 구성품 원가 × 개입수 합(읽기 전용) */
-        h+='<td style="border:1px solid #e1e6ee;padding:2px'+(lock?';background:#f1f5f9':'')+'">'+(col.k==="name"?'<div style="display:flex;align-items:center;gap:4px">':'')
+        h+='<td style="border:1px solid #e1e6ee'+edge+';padding:2px'+(lock?';background:#f1f5f9':'')+'">'+(col.k==="name"?'<div style="display:flex;align-items:center;gap:4px">':'')
           +'<input id="msi_'+i+'_'+col.k+'" value="'+_escX(v)+'"'+(col.k==="name"?(r.set?' placeholder="세트 이름(예: 머플러+장갑 세트)"':' list="cpProdList" placeholder="상품명"')+' title="'+_escX(v)+'"':col.k==="ch"?' list="msChList" placeholder="구분"':' inputmode="decimal"')
           +(col.k==="disc"?' title="할인율을 적으면 제안가 = Tag가 × (1 − 할인율)로 계산합니다. 제안가를 적으면 할인율이 계산됩니다."':'')
           +(lock?' readonly title="세트 원가 = 구성품 원가 × 개입수의 합 — 아래 구성품 줄에서 고칩니다"':'')
@@ -29443,10 +29445,10 @@ function msRender(){
           +(col.k==="name"?'<button onclick="msToggleSet('+i+')" title="'+(r.set?'단품으로 되돌립니다':'여러 상품을 묶은 세트로 계산합니다 — 구성품·개입수를 적으면 Tag가·원가를 더해 줍니다')+'" style="flex:none;border:1px solid '+(r.set?'#7c3aed':'#cbd5e1')+';background:'+(r.set?'#7c3aed':'#fff')+';color:'+(r.set?'#fff':'#111827')+';border-radius:6px;padding:2px 7px;font-size:11.5px;font-weight:700;cursor:pointer;white-space:nowrap">'+(r.set?'세트':'단품')+'</button></div>':'')
           +'</td>';
       }else{
-        h+='<td id="ms_'+i+'_'+col.k+'" style="border:1px solid #e1e6ee;padding:5px 8px;text-align:right;background:#f1f5f9;font-weight:700;white-space:nowrap"></td>';
+        h+='<td id="ms_'+i+'_'+col.k+'" style="border:1px solid #e1e6ee'+edge+';padding:5px 8px;text-align:right;background:#f1f5f9;font-weight:700;white-space:nowrap"></td>';
       }
     });
-    h+='<td style="border:1px solid #e1e6ee;text-align:center"><button onclick="msDelRow('+i+')" title="삭제" style="border:none;background:#fee2e2;color:#dc2626;border-radius:6px;padding:3px 7px;cursor:pointer;font-weight:700">✕</button></td></tr>';
+    h+='<td style="border:1px solid #e1e6ee'+topS+';text-align:center"><button onclick="msDelRow('+i+')" title="삭제" style="border:none;background:#fee2e2;color:#dc2626;border-radius:6px;padding:3px 7px;cursor:pointer;font-weight:700">✕</button></td></tr>';
     if(r.set)h+=_msSetRow(r,i);
     h+=_msStockRow(r,i);
   });
@@ -29528,15 +29530,20 @@ function msSetEdit(i,j,k,v){
 /* 세트 칸(2026-10-23 영업2팀 "세트는 제안가 넣어주고, 제안가 기준으로 원가/수수료 확인") — 맨 위에 세트 제안가·수수료율을 바로 적고,
    구성품마다 제안가를 Tag가 비율로 나눠(Tag가가 없으면 원가 비율) 그 몫의 수수료·원가율을 보인다. 맨 아래 제안가 − 원가 − 수수료 − 물류비 − 기타 = 상품이익.
    세트는 Tag가로 대신 계산하지 않는다(_msCalc byTag 제외) — 제안가를 넣어야 이익이 나온다. 표에서 제안가를 고치면 _msPaint가 이 칸을 다시 그린다(이 칸 입력 중이면 건너뜀) */
+/* 세트·구성품 색(2026-12-28 영업2팀 "세트구성품간의 구분이 어렵습니다") — 세트는 차례대로 띠 색, 구성품은 줄마다 번호·바탕색 */
+var MS_SET_COLORS=['#b85f3e','#15803d','#141413'],MS_SET_TINTS=['rgba(184,95,62,.16)','rgba(21,128,61,.14)','rgba(20,20,19,.08)'];
+function _msSetNo(i){return msDB.rows.slice(0,i+1).filter(function(r){return r.set;}).length;}
+function _msSetColor(i){return MS_SET_COLORS[(_msSetNo(i)-1)%3];}
 function _msSetRow(r,i){
-  return '<tr><td id="ms_'+i+'_setp" colspan="'+(MS_COLS.length+1)+'" style="border:1px solid #e1e6ee;border-top:none;padding:6px 8px;background:#faf5ff;font-size:12.5px">'+_msSetInner(r,i)+'</td></tr>';
+  var sc=_msSetColor(i);
+  return '<tr><td id="ms_'+i+'_setp" colspan="'+(MS_COLS.length+1)+'" style="border:1px solid #e1e6ee;border-top:none;border-left:6px solid '+sc+';border-bottom:3px solid '+sc+';padding:6px 8px;background:#fff;font-size:12.5px">'+_msSetInner(r,i)+'</td></tr>';
 }
 function msSetTop(i,k,v){msChange(i,k,v);msRender();}
 function _msSetInner(r,i){
   var inS='border:1px solid #cbd5e1;border-radius:6px;padding:3px 6px;font-size:12.5px;box-sizing:border-box;background:#fff';
   var w=function(n){return n?Math.round(n).toLocaleString():"";},W=function(n){return Math.round(n||0).toLocaleString();};
   var c=_msCalc(r),price=_msN(r.price),rate=_msN(r.feeRate),logi=_msN(r.logi),etc=_msN(r.etc);
-  var h='<div style="font-weight:700;color:#6d28d9;margin-bottom:6px">🎁 세트 구성품 <span style="font-weight:600;color:#111827">— 세트 1개에 들어가는 상품·개입수 (Tag가·원가는 상품명을 고르면 자동, 직접 고쳐도 됩니다)</span></div>';
+  var h='<div style="font-weight:700;color:'+_msSetColor(i)+';margin-bottom:6px">🎁 세트 '+_msSetNo(i)+' 구성품 <span style="font-weight:600;color:#111827">— 세트 1개에 들어가는 상품·개입수 (Tag가·원가는 상품명을 고르면 자동, 직접 고쳐도 됩니다)</span></div>';
   /* 세트 제안가 · 수수료율 — 표의 제안가·수수료율 칸과 같은 값 */
   h+='<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;font-size:13px;color:#111827">'
     +'<b>세트 제안가</b><input id="msset_'+i+'_price" inputmode="decimal" value="'+_escX(w(price))+'" placeholder="세트 판매가" onchange="msSetTop('+i+',\'price\',this.value)" style="'+inS+';width:110px;text-align:right;font-size:13.5px;font-weight:700'+(price?'':';border-color:#f59e0b;background:#fffbeb')+'">원'
@@ -29546,15 +29553,19 @@ function _msSetInner(r,i){
   var items=r.items||[],totT=0,totC=0;
   items.forEach(function(it){var n=_msN(it.cnt)||1;totT+=n*_msN(it.tag);totC+=n*_msN(it.cost);});
   var cols='420px 64px 92px 92px 104px 104px'+(price?' 110px 96px 80px':'')+' 30px';
-  h+='<div style="display:grid;grid-template-columns:'+cols+';width:max-content;gap:4px 6px;align-items:center">';
+  var row=function(edge,bg){return '<div style="display:grid;grid-template-columns:'+cols+';width:max-content;column-gap:6px;align-items:center;padding:3px 6px 3px 8px;margin-bottom:3px;border-left:5px solid '+edge+';border-radius:6px;background:'+bg+'">';};
+  h+=row('transparent','transparent');
   var R=function(t,tt){return '<b style="color:#111827;text-align:right"'+(tt?' title="'+tt+'"':'')+'>'+t+'</b>';};
   h+='<b style="color:#111827">구성품</b>'+R('개입수')+R('Tag가')+R('원가')+R('Tag가 × 개입수')+R('원가 × 개입수')
-    +(price?R('제안가 배분','세트 제안가를 구성품 Tag가(× 개입수) 비율로 나눈 몫 — Tag가가 없으면 원가 비율')+R('수수료','제안가 배분 × 수수료율')+R('원가율','원가 × 개입수 ÷ 제안가 배분'):'')+'<span></span>';
+    +(price?R('제안가 배분','세트 제안가를 구성품 Tag가(× 개입수) 비율로 나눈 몫 — Tag가가 없으면 원가 비율')+R('수수료','제안가 배분 × 수수료율')+R('원가율','원가 × 개입수 ÷ 제안가 배분'):'')+'<span></span></div>';
   var base=totT||totC;
   items.forEach(function(it,j){
     var n=_msN(it.cnt)||1,id="msset_"+i+"_"+j+"_",tN=n*_msN(it.tag),cN=n*_msN(it.cost);
     var f=function(k,extra){return ' id="'+id+k+'" onchange="msSetEdit('+i+','+j+',\''+k+'\',this.value)"'+(extra||'');};
-    h+='<input'+f("name",' list="cpProdList" placeholder="구성품 상품명" title="'+_escX(it.name||"")+'"')+' value="'+_escX(it.name||"")+'" style="'+inS+'">'
+    var jc=MS_SET_COLORS[j%3];
+    h+=row(jc,MS_SET_TINTS[j%3])
+      +'<div style="display:flex;align-items:center;gap:6px"><b style="flex:none;width:20px;height:20px;line-height:20px;text-align:center;border-radius:50%;background:'+jc+';color:#fff;font-size:11.5px">'+(j+1)+'</b>'
+      +'<input'+f("name",' list="cpProdList" placeholder="구성품 상품명" title="'+_escX(it.name||"")+'"')+' value="'+_escX(it.name||"")+'" style="'+inS+';flex:1;min-width:0"></div>'
       +'<input'+f("cnt",' inputmode="decimal"')+' value="'+_escX(it.cnt||"1")+'" style="'+inS+';text-align:right">'
       +'<input'+f("tag",' inputmode="decimal"')+' value="'+_escX(w(_msN(it.tag)))+'" style="'+inS+';text-align:right">'
       +'<input'+f("cost",' inputmode="decimal"')+' value="'+_escX(w(_msN(it.cost)))+'" style="'+inS+';text-align:right">'
@@ -29564,12 +29575,11 @@ function _msSetInner(r,i){
       h+='<span style="text-align:right;color:#111827;font-weight:700">'+w(sh)+'</span><span style="text-align:right;color:#111827">'+w(sh*rate/100)+'</span>'
         +'<span style="text-align:right;color:#111827">'+(sh?_msPct(cN/sh):'–')+'</span>';
     }
-    h+='<button onclick="msSetDel('+i+','+j+')" title="이 구성품 빼기" style="border:none;background:#fee2e2;color:#dc2626;border-radius:6px;padding:2px 6px;cursor:pointer;font-weight:700">✕</button>';
+    h+='<button onclick="msSetDel('+i+','+j+')" title="이 구성품 빼기" style="border:none;background:#fee2e2;color:#dc2626;border-radius:6px;padding:2px 6px;cursor:pointer;font-weight:700">✕</button></div>';
   });
-  h+='<button onclick="msSetAdd('+i+')" style="justify-self:start;border:1px dashed #7c3aed;background:#fff;color:#6d28d9;border-radius:6px;padding:3px 10px;font-size:12px;font-weight:700;cursor:pointer">＋ 구성품 추가</button>'
+  h+=row('transparent','transparent')+'<button onclick="msSetAdd('+i+')" style="justify-self:start;border:1px dashed #7c3aed;background:#fff;color:#6d28d9;border-radius:6px;padding:3px 10px;font-size:12px;font-weight:700;cursor:pointer">＋ 구성품 추가</button>'
     +'<span></span><span></span>'+R('합계')+R(W(totT))+R(W(totC))
-    +(price?R(W(price))+R(W(c.fee))+R(_msPct(totC/price)):'')+'<span></span>';
-  h+='</div>';
+    +(price?R(W(price))+R(W(c.fee))+R(_msPct(totC/price)):'')+'<span></span></div>';
   /* 제안가 기준 확인 줄 */
   if(price){
     var col=c.profit<0?'#dc2626':'#15803d';
@@ -48322,7 +48332,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--cl-coral)!important;b
      남기는 상태 표시: ✅ ❌ ⏳ ⌛ ⚠ ⬜ ✔ ✓ ✖ ❓ ❔ ❗ ➖ 🔴 🔵 🟢🟡🟠 ⛔ 🚫 ☑ ☐ ★. 끄려면 이 블록을 지운다. -->
 <style id="dsPal">button,input,select,textarea{color:#141413} .big-btn{display:none!important}/* 크게 보기 단추 뺐다(2026-12-08 영업2팀) */ ::placeholder{color:rgba(20,20,19,.86);opacity:1}/* 입력칸 안내 글 더 진하게(2026-12-08 영업2팀 "글자색 안보입니다") */   /* 9색: 브라우저 기본 검정(#000) 대신 먹색 */</style>
 <style id="mobEmo">
-@font-face{font-family:EmoHide;src:url(data:font/opentype;base64,T1RUTwAKAIAAAwAgQ0ZGIN6nWacAAAfMAAABMURTSUcAAAABAAAJCAAAAAhPUy8yAF+xmwAAARAAAABgY21hcAE0tLwAAAasAAABAGhlYWQIOsNZAAAArAAAADZoaGVhB1oD7wAAAOQAAAAkaG10eAPoAHwAAAkAAAAACG1heHAAAlAAAAABCAAAAAZuYW1lc0mXUAAAAXAAAAU6cG9zdP+4ADIAAAesAAAAIAABAAAAAgBB1Q6SE18PPPUAAwPoAAAAANKdP6AAAAAA0p0/oAB8/4gDbANwAAAAAwACAAAAAAAAAAEAAANw/4gAAAPoAHwAfANsAAEAAAAAAAAAAAAAAAAAAAACAABQAAACAAAAAwPoAZAABQAAAooCWAAAAEsCigJYAAABXgAyANwAAAAAAAAAAAAAAAD3/67/+9///w/gAD8AAAAAQURCTwBAAAD//wNw/4gAAANwAHhgLwH/AAAAAAAAAAAAAAAgAAAAAAALAIoAAwABBAkAAACUAAAAAwABBAkAAQAaAJQAAwABBAkAAgAOAK4AAwABBAkAAwA4ALwAAwABBAkABAAaAJQAAwABBAkABQB0APQAAwABBAkABgAWAWgAAwABBAkACAA0AX4AAwABBAkACwA0AbIAAwABBAkADQKWAeYAAwABBAkADgA0BHwAQwBvAHAAeQByAGkAZwBoAHQAIACpACAAMgAwADEAMwAsACAAMgAwADEANQAgAEEAZABvAGIAZQAgAFMAeQBzAHQAZQBtAHMAIABJAG4AYwBvAHIAcABvAHIAYQB0AGUAZAAgACgAaAB0AHQAcAA6AC8ALwB3AHcAdwAuAGEAZABvAGIAZQAuAGMAbwBtAC8AKQAuAEEAZABvAGIAZQAgAEIAbABhAG4AawAgADIAUgBlAGcAdQBsAGEAcgAyAC4AMAAwADEAOwBBAEQAQgBPADsAQQBkAG8AYgBlAEIAbABhAG4AawAyADsAQQBEAE8AQgBFAFYAZQByAHMAaQBvAG4AIAAyAC4AMAAwADEAOwBQAFMAIAAyAC4AMAAwADEAOwBoAG8AdABjAG8AbgB2ACAAMQAuADAALgA4ADgAOwBtAGEAawBlAG8AdABmAC4AbABpAGIAMgAuADUALgA2ADUAMAAxADIAQQBkAG8AYgBlAEIAbABhAG4AawAyAEEAZABvAGIAZQAgAFMAeQBzAHQAZQBtAHMAIABJAG4AYwBvAHIAcABvAHIAYQB0AGUAZABoAHQAdABwADoALwAvAHcAdwB3AC4AYQBkAG8AYgBlAC4AYwBvAG0ALwB0AHkAcABlAC8AVABoAGkAcwAgAEYAbwBuAHQAIABTAG8AZgB0AHcAYQByAGUAIABpAHMAIABsAGkAYwBlAG4AcwBlAGQAIAB1AG4AZABlAHIAIAB0AGgAZQAgAFMASQBMACAATwBwAGUAbgAgAEYAbwBuAHQAIABMAGkAYwBlAG4AcwBlACwAIABWAGUAcgBzAGkAbwBuACAAMQAuADEALgAgAFQAaABpAHMAIABGAG8AbgB0ACAAUwBvAGYAdAB3AGEAcgBlACAAaQBzACAAZABpAHMAdAByAGkAYgB1AHQAZQBkACAAbwBuACAAYQBuACAAIgBBAFMAIABJAFMAIgAgAEIAQQBTAEkAUwAsACAAVwBJAFQASABPAFUAVAAgAFcAQQBSAFIAQQBOAFQASQBFAFMAIABPAFIAIABDAE8ATgBEAEkAVABJAE8ATgBTACAATwBGACAAQQBOAFkAIABLAEkATgBEACwAIABlAGkAdABoAGUAcgAgAGUAeABwAHIAZQBzAHMAIABvAHIAIABpAG0AcABsAGkAZQBkAC4AIABTAGUAZQAgAHQAaABlACAAUwBJAEwAIABPAHAAZQBuACAARgBvAG4AdAAgAEwAaQBjAGUAbgBzAGUAIABmAG8AcgAgAHQAaABlACAAcwBwAGUAYwBpAGYAaQBjACAAbABhAG4AZwB1AGEAZwBlACwAIABwAGUAcgBtAGkAcwBzAGkAbwBuAHMAIABhAG4AZAAgAGwAaQBtAGkAdABhAHQAaQBvAG4AcwAgAGcAbwB2AGUAcgBuAGkAbgBnACAAeQBvAHUAcgAgAHUAcwBlACAAbwBmACAAdABoAGkAcwAgAEYAbwBuAHQAIABTAG8AZgB0AHcAYQByAGUALgBoAHQAdABwADoALwAvAHMAYwByAGkAcAB0AHMALgBzAGkAbAAuAG8AcgBnAC8ATwBGAEwAAAAAAAEAAwAKAAAADAANAAAAAAD0AAAAAAAAABMAAAAAAADX/wAAAAEAAOAAAAD9zwAAAAEAAP3wAAD//QAAAAEAAQAAAAH//QAAAAEAAgAAAAL//QAAAAEAAwAAAAP//QAAAAEABAAAAAT//QAAAAEABQAAAAX//QAAAAEABgAAAAb//QAAAAEABwAAAAf//QAAAAEACAAAAAj//QAAAAEACQAAAAn//QAAAAEACgAAAAr//QAAAAEACwAAAAv//QAAAAEADAAAAAz//QAAAAEADQAAAA3//QAAAAEADgAAAA7//QAAAAEADwAAAA///QAAAAEAEAAAABD//QAAAAEAAwAAAAAAAP+1ADIAAAAAAAAAAAAAAAAAAAAAAAAAAAEABAIAAQEBDEFkb2JlQmxhbmsyAAEBAS34G/gciwwe+B0B+B4Ci/sM+gD6BAUeKgAfDB+NDCL3Uw/3WRH3Vgwl96wMJAAFAQEGDlZjcEFkb2JlSWRlbnRpdHlDb3B5cmlnaHQgMjAxMywgMjAxNSBBZG9iZSBTeXN0ZW1zIEluY29ycG9yYXRlZCAoaHR0cDovL3d3dy5hZG9iZS5jb20vKS5BZG9iZSBCbGFuayAyQWRvYmVCbGFuazItMgAAAAABAAAAAAIBAUxO+nz7DLf6JLcB9xC3+Sy3A/cQ+gQV/nz5hPp8B/1Y/icV+dIH98X8MwWmsBX7xfg3Bfj2BqZiFf3SB/vF+DMFcGYV98X8NwX89gYOiw4AAQEBCfgfDCaX97kS+46LHAVGiwa9Cr0LAAAAA+gAfAAAAAAAAAABAAAAAA==) format("opentype");unicode-range:U+1F300-1F533,U+1F536-1F6AA,U+1F6AC-1F6FF,U+1F900-1F9FF,U+1FA70-1FAFF,U+1F1E6-1F1FF,U+2600-2604,U+2607-260F,U+2613-269F,U+26A1-26D3,U+26D5-26FF,U+2700-2704,U+2706-2712,U+2715,U+2717-274B,U+274D-2752,U+2755-2756,U+2758-2795,U+2797-27BF,U+2B00-2B1B,U+2B1D-2BFF,U+2300-231A,U+231C-23F2,U+23F4-23FF,U+FE0F,U+200D,U+20E3,U+2139,U+3030,U+303D,U+3297,U+3299}
+@font-face{font-family:EmoHide;src:url(data:font/opentype;base64,T1RUTwAKAIAAAwAgQ0ZGIN6nWacAAAfMAAABMURTSUcAAAABAAAJCAAAAAhPUy8yAF+xmwAAARAAAABgY21hcAE0tLwAAAasAAABAGhlYWQIOsNZAAAArAAAADZoaGVhB1oD7wAAAOQAAAAkaG10eAPoAHwAAAkAAAAACG1heHAAAlAAAAABCAAAAAZuYW1lc0mXUAAAAXAAAAU6cG9zdP+4ADIAAAesAAAAIAABAAAAAgBB1Q6SE18PPPUAAwPoAAAAANKdP6AAAAAA0p0/oAB8/4gDbANwAAAAAwACAAAAAAAAAAEAAANw/4gAAAPoAHwAfANsAAEAAAAAAAAAAAAAAAAAAAACAABQAAACAAAAAwPoAZAABQAAAooCWAAAAEsCigJYAAABXgAyANwAAAAAAAAAAAAAAAD3/67/+9///w/gAD8AAAAAQURCTwBAAAD//wNw/4gAAANwAHhgLwH/AAAAAAAAAAAAAAAgAAAAAAALAIoAAwABBAkAAACUAAAAAwABBAkAAQAaAJQAAwABBAkAAgAOAK4AAwABBAkAAwA4ALwAAwABBAkABAAaAJQAAwABBAkABQB0APQAAwABBAkABgAWAWgAAwABBAkACAA0AX4AAwABBAkACwA0AbIAAwABBAkADQKWAeYAAwABBAkADgA0BHwAQwBvAHAAeQByAGkAZwBoAHQAIACpACAAMgAwADEAMwAsACAAMgAwADEANQAgAEEAZABvAGIAZQAgAFMAeQBzAHQAZQBtAHMAIABJAG4AYwBvAHIAcABvAHIAYQB0AGUAZAAgACgAaAB0AHQAcAA6AC8ALwB3AHcAdwAuAGEAZABvAGIAZQAuAGMAbwBtAC8AKQAuAEEAZABvAGIAZQAgAEIAbABhAG4AawAgADIAUgBlAGcAdQBsAGEAcgAyAC4AMAAwADEAOwBBAEQAQgBPADsAQQBkAG8AYgBlAEIAbABhAG4AawAyADsAQQBEAE8AQgBFAFYAZQByAHMAaQBvAG4AIAAyAC4AMAAwADEAOwBQAFMAIAAyAC4AMAAwADEAOwBoAG8AdABjAG8AbgB2ACAAMQAuADAALgA4ADgAOwBtAGEAawBlAG8AdABmAC4AbABpAGIAMgAuADUALgA2ADUAMAAxADIAQQBkAG8AYgBlAEIAbABhAG4AawAyAEEAZABvAGIAZQAgAFMAeQBzAHQAZQBtAHMAIABJAG4AYwBvAHIAcABvAHIAYQB0AGUAZABoAHQAdABwADoALwAvAHcAdwB3AC4AYQBkAG8AYgBlAC4AYwBvAG0ALwB0AHkAcABlAC8AVABoAGkAcwAgAEYAbwBuAHQAIABTAG8AZgB0AHcAYQByAGUAIABpAHMAIABsAGkAYwBlAG4AcwBlAGQAIAB1AG4AZABlAHIAIAB0AGgAZQAgAFMASQBMACAATwBwAGUAbgAgAEYAbwBuAHQAIABMAGkAYwBlAG4AcwBlACwAIABWAGUAcgBzAGkAbwBuACAAMQAuADEALgAgAFQAaABpAHMAIABGAG8AbgB0ACAAUwBvAGYAdAB3AGEAcgBlACAAaQBzACAAZABpAHMAdAByAGkAYgB1AHQAZQBkACAAbwBuACAAYQBuACAAIgBBAFMAIABJAFMAIgAgAEIAQQBTAEkAUwAsACAAVwBJAFQASABPAFUAVAAgAFcAQQBSAFIAQQBOAFQASQBFAFMAIABPAFIAIABDAE8ATgBEAEkAVABJAE8ATgBTACAATwBGACAAQQBOAFkAIABLAEkATgBEACwAIABlAGkAdABoAGUAcgAgAGUAeABwAHIAZQBzAHMAIABvAHIAIABpAG0AcABsAGkAZQBkAC4AIABTAGUAZQAgAHQAaABlACAAUwBJAEwAIABPAHAAZQBuACAARgBvAG4AdAAgAEwAaQBjAGUAbgBzAGUAIABmAG8AcgAgAHQAaABlACAAcwBwAGUAYwBpAGYAaQBjACAAbABhAG4AZwB1AGEAZwBlACwAIABwAGUAcgBtAGkAcwBzAGkAbwBuAHMAIABhAG4AZAAgAGwAaQBtAGkAdABhAHQAaQBvAG4AcwAgAGcAbwB2AGUAcgBuAGkAbgBnACAAeQBvAHUAcgAgAHUAcwBlACAAbwBmACAAdABoAGkAcwAgAEYAbwBuAHQAIABTAG8AZgB0AHcAYQByAGUALgBoAHQAdABwADoALwAvAHMAYwByAGkAcAB0AHMALgBzAGkAbAAuAG8AcgBnAC8ATwBGAEwAAAAAAAEAAwAKAAAADAANAAAAAAD0AAAAAAAAABMAAAAAAADX/wAAAAEAAOAAAAD9zwAAAAEAAP3wAAD//QAAAAEAAQAAAAH//QAAAAEAAgAAAAL//QAAAAEAAwAAAAP//QAAAAEABAAAAAT//QAAAAEABQAAAAX//QAAAAEABgAAAAb//QAAAAEABwAAAAf//QAAAAEACAAAAAj//QAAAAEACQAAAAn//QAAAAEACgAAAAr//QAAAAEACwAAAAv//QAAAAEADAAAAAz//QAAAAEADQAAAA3//QAAAAEADgAAAA7//QAAAAEADwAAAA///QAAAAEAEAAAABD//QAAAAEAAwAAAAAAAP+1ADIAAAAAAAAAAAAAAAAAAAAAAAAAAAEABAIAAQEBDEFkb2JlQmxhbmsyAAEBAS34G/gciwwe+B0B+B4Ci/sM+gD6BAUeKgAfDB+NDCL3Uw/3WRH3Vgwl96wMJAAFAQEGDlZjcEFkb2JlSWRlbnRpdHlDb3B5cmlnaHQgMjAxMywgMjAxNSBBZG9iZSBTeXN0ZW1zIEluY29ycG9yYXRlZCAoaHR0cDovL3d3dy5hZG9iZS5jb20vKS5BZG9iZSBCbGFuayAyQWRvYmVCbGFuazItMgAAAAABAAAAAAIBAUxO+nz7DLf6JLcB9xC3+Sy3A/cQ+gQV/nz5hPp8B/1Y/icV+dIH98X8MwWmsBX7xfg3Bfj2BqZiFf3SB/vF+DMFcGYV98X8NwX89gYOiw4AAQEBCfgfDCaX97kS+46LHAVGiwa9Cr0LAAAAA+gAfAAAAAAAAAABAAAAAA==) format("opentype");unicode-range:U+1F300-1F533,U+1F536-1F6AA,U+1F6AC-1F6FF,U+1F900-1F9FF,U+1FA70-1FAFF,U+1F1E6-1F1FF,U+2600-2604,U+2607-260F,U+2613-269F,U+26A1-26D3,U+26D5-26FF,U+2700-2704,U+2706-2712,U+2717-274B,U+274D-2752,U+2755-2756,U+2758-2795,U+2797-27BF,U+2B00-2B1B,U+2B1D-2BFF,U+2300-231A,U+231C-23F2,U+23F4-23FF,U+FE0F,U+200D,U+20E3,U+2139,U+3030,U+303D,U+3297,U+3299}
 html body{font-family:EmoHide,'Pretendard Variable','Pretendard','Apple SD Gothic Neo','Malgun Gothic',sans-serif!important}   /* PC에도(2026-12-08 영업2팀 "이모티콘 삭제" — 처음엔 휴대폰만) */
 </style>
 <script id="mobEmoJs">
