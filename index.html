@@ -4510,6 +4510,9 @@ var LS_RSV="_lsRsv",_lsCache=0;
     }
   };
 })();
+/* 일별매출은 팀 자료를 한 번 받기 전에는 팀에 쓰지 않는다(2026-12-29) — 저장본이 빈 브라우저가 기본 12곳 빈 표를 만들어
+   이카운트·판매일보 자동 기재 뒤 저장하면서 팀 일별매출 전체(EDI·온라인·매장 목록)를 덮어썼다. */
+var _dsGot=false;
 function wsSetItem(key,value){
   /* 저장 공간이 꽉 차면 setItem이 예외를 던진다. 그걸 그대로 두면 부르는 쪽 try/catch가
      alert를 띄우고 **화면이 통째로 멈춘다**(2026-09-22 매장재고 업로드에서 실제로 그랬다).
@@ -4518,6 +4521,7 @@ function wsSetItem(key,value){
   catch(e){console.warn("localStorage 저장 실패(용량) — 팀 공유는 계속합니다:",key,e&&e.name);}
   if(WS_LOCAL_ONLY)return;
   if(_authState!=="member"&&_authState!=="open")return;   /* 승인 전·삭제된 사용자는 팀 데이터에 쓰지 않는다(설정 전 open은 예전처럼 씀) */
+  if(key==="dailySalesDB"&&!_dsGot){console.warn("일별매출: 팀 자료를 받기 전이라 팀에 저장하지 않습니다");return;}
   if(FB_PATH[key]){
     try{
       fbDB.ref(FB_PATH[key]).set(value);
@@ -4736,7 +4740,7 @@ function fbListen(){
   /* 발주서(수기)는 사용자별 개별 작성 — Firebase 동기화 없음(localStorage 전용) */
   /* 매장별 일별매출 (팀 공유) */
   apply("ws/dailySales","dailySalesDB",
-    function(d){var m=dsMigrate(d);if(m)dailySalesDB=m;},
+    function(d){var m=dsMigrate(d);if(m){dailySalesDB=m;_dsGot=true;}},
     function(){
       var pg=document.getElementById("page-daily");if(pg&&pg.style.display!=="none"){var ae=document.activeElement;if(!(ae&&ae.closest&&ae.closest("#dailyTableWrap")))renderDaily();}
       /* 팝업 탭의 팝업 기간 EDI 합계도 같이(입력 중이면 건너뜀) */
