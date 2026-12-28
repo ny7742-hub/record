@@ -3868,8 +3868,8 @@ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",
         <div style="font-size:12.5px;color:#5b6675;line-height:1.5;margin-bottom:8px">사진 속 물건의 <b>모양</b>을 읽어 입체로 새로 만듭니다. 사진은 집기에 붙지 않고 저장되지도 않습니다.</div>
         <img id="fmImgPrev" alt="넣은 사진" style="display:none;max-width:100%;max-height:180px;border-radius:8px;margin-bottom:8px">
         <input id="fmImgIn" type="file" accept="image/*" style="display:none" onchange="fmImgFile(this.files[0])">
-        <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="fm-b" onclick="document.getElementById('fmImgIn').click()">사진 넣기</button><button class="fm-b pri fm-ai" onclick="fmImgGo(0)">만들기</button><button class="fm-b" onclick="fmImgSample()">의자 예시 보기</button></div>
-        <div style="font-size:12px;color:#5b6675;margin-top:4px">끌어 놓기 · Ctrl+V도 됩니다.</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="fm-b" onclick="document.getElementById('fmImgIn').click()">사진 넣기</button><button class="fm-b" onclick="fmImgClip()" title="캡쳐(Win+Shift+S)하거나 복사한 그림을 넣습니다">캡쳐본 붙여넣기</button><button class="fm-b pri fm-ai" onclick="fmImgGo(0)">만들기</button><button class="fm-b" onclick="fmImgSample()">의자 예시 보기</button></div>
+        <div style="font-size:12px;color:#5b6675;margin-top:4px">캡쳐(Win+Shift+S)한 뒤 Ctrl+V를 눌러도 됩니다. 사진 파일은 여기로 끌어 놓아도 됩니다.</div>
         <label style="display:flex;gap:5px;align-items:center;font-size:12.5px;color:#334155;margin-top:8px"><input id="fmImgFix" type="checkbox" style="margin:0;width:15px;height:15px">아래 치수를 완성 크기로 쓰기</label>
         <input id="fmImgAsk" class="fm-t" type="text" maxlength="500" placeholder="요청·고칠 점 (예: 등받이를 더 둥글게)" style="margin-top:8px">
         <button class="fm-b fm-ai" style="margin-top:6px" onclick="fmImgGo(1)">지금 모양 고치기</button>
@@ -49006,7 +49006,23 @@ window.fmImgCopy=function(){var t=ask(!!($("fmImgAsk").value.trim()&&S.pr)),ok=f
   if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(ok,old);else old();};
 window.fmImgPaste=function(){try{take($("fmImgAns").value);$("fmImgAns").value="";}catch(e){imsg(e.message,true);}};
 window.fmImgSample=function(){take(JSON.stringify(window.FX_IMG_SAMPLE));};
-document.addEventListener("paste",function(e){if($("page-fxmake").style.display!=="block"||S.k!=="img")return;var f=Array.prototype.filter.call(e.clipboardData&&e.clipboardData.files||[],function(x){return /^image\//.test(x.type);})[0];if(f){e.preventDefault();window.fmImgFile(f);}});
+/* 캡쳐본 붙여넣기(2026-12-28 영업2팀) — Ctrl+V는 이 탭 어디서나(다른 모양을 고른 중이면 '사진으로 만들기'로 바꿈), 단추는 클립보드를 바로 읽는다 */
+function imgIn(f){if(S.k!=="img")window.fmKind("img");window.fmImgFile(f);$("fmImg").scrollIntoView({block:"nearest"});}
+window.fmImgClip=function(){
+  var hint="Ctrl+V를 눌러 주세요. 브라우저가 단추로 붙여넣기를 막았습니다.";
+  if(!navigator.clipboard||!navigator.clipboard.read){imsg(hint,true);return;}
+  navigator.clipboard.read().then(function(its){
+    for(var i=0;i<its.length;i++){var t=its[i].types.filter(function(x){return /^image\//.test(x);})[0];if(t)return its[i].getType(t).then(imgIn);}
+    imsg("복사한 그림이 없습니다. 캡쳐(Win+Shift+S)한 뒤 다시 눌러 주세요.",true);
+  }).catch(function(){imsg(hint,true);});
+};
+document.addEventListener("paste",function(e){
+  if($("page-fxmake").style.display!=="block")return;
+  var cd=e.clipboardData,t=e.target&&e.target.tagName;
+  if((t==="INPUT"||t==="TEXTAREA")&&cd&&cd.getData("text/plain"))return;   /* 글 칸에 글(엑셀 칸은 글+그림) 붙여넣기는 그대로 */
+  var f=Array.prototype.filter.call(cd&&cd.files||[],function(x){return /^image\//.test(x.type);})[0];
+  if(f){e.preventDefault();imgIn(f);}
+});
 window.fmLoad=function(i){var c=made()[+i];if(i===""||!c)return;S=clean(c.s);form();update();};
 /* ── 3D ── */
 function lib(cb){if(window.THREE)return cb(true);var s=document.createElement("script");s.src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js";s.onload=function(){cb(!!window.THREE);};s.onerror=function(){cb(false);};document.head.appendChild(s);}
