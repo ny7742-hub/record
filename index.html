@@ -4510,9 +4510,17 @@ var LS_RSV="_lsRsv",_lsCache=0;
     }
   };
 })();
-/* 일별매출은 팀 자료를 한 번 받기 전에는 팀에 쓰지 않는다(2026-12-29) — 저장본이 빈 브라우저가 기본 12곳 빈 표를 만들어
-   이카운트·판매일보 자동 기재 뒤 저장하면서 팀 일별매출 전체(EDI·온라인·매장 목록)를 덮어썼다. */
-var _dsGot=false;
+/* 팀 자료는 **한 번 받기 전에는 팀에 쓰지 않는다**(2026-12-29) — 저장본이 빈 브라우저가 기본값을 만들어 저장하면 팀 자료 전체가 덮어써진다
+   (일별매출이 실제로 그랬다). `fbListen`의 apply가 받기를 기다리는 자료(_wsWait)와 받은 자료(_wsGot)를 적는다.
+   팀 자료가 아직 없는 것(null)도 '받음'이라 첫 저장은 막히지 않는다. 코스트코·매장판매는 리스너가 따로라 여기서 미리 적어 둔다. */
+var _wsWait={costcoDB:1,storeSalesDB:1},_wsGot={};
+function _wsNotYet(key){
+  if(!_wsWait[key]||_wsGot[key])return false;
+  console.warn("팀 자료를 받기 전이라 팀에 저장하지 않습니다:",key);
+  var st=document.getElementById("fbStatus");
+  if(st){clearTimeout(st._t);st.textContent="⚠ 팀 자료를 받는 중이라 저장 안 됨 — 잠시 뒤 다시";st._t=setTimeout(function(){st.textContent="";},6000);}
+  return true;
+}
 function wsSetItem(key,value){
   /* 저장 공간이 꽉 차면 setItem이 예외를 던진다. 그걸 그대로 두면 부르는 쪽 try/catch가
      alert를 띄우고 **화면이 통째로 멈춘다**(2026-09-22 매장재고 업로드에서 실제로 그랬다).
@@ -4521,7 +4529,7 @@ function wsSetItem(key,value){
   catch(e){console.warn("localStorage 저장 실패(용량) — 팀 공유는 계속합니다:",key,e&&e.name);}
   if(WS_LOCAL_ONLY)return;
   if(_authState!=="member"&&_authState!=="open")return;   /* 승인 전·삭제된 사용자는 팀 데이터에 쓰지 않는다(설정 전 open은 예전처럼 씀) */
-  if(key==="dailySalesDB"&&!_dsGot){console.warn("일별매출: 팀 자료를 받기 전이라 팀에 저장하지 않습니다");return;}
+  if(_wsNotYet(key))return;
   if(FB_PATH[key]){
     try{
       fbDB.ref(FB_PATH[key]).set(value);
@@ -4612,13 +4620,14 @@ function fbListen(){
   if(_fbListening)return;
   _fbListening=true;
   function apply(fbKey,localKey,assign,renderFn){
+    _wsWait[localKey]=1;
     fbDB.ref(fbKey).on("value",function(snap){
       var v=snap.val();
       _fbDiagNote(fbKey,v);
-      if(!v)return;
+      if(!v){_wsGot[localKey]=1;return;}
       try{
         var d=typeof v==="string"?JSON.parse(v):v;
-        assign(d);
+        assign(d);_wsGot[localKey]=1;
         /* 저장 공간이 꽉 차면(핸드폰은 작다) setItem이 예외를 던진다 — 예전엔 그 예외로 아래 다시 그리기까지 건너뛰어
            핸드폰 백화점 탭이 예전 저장본(작년 자료만)으로 남아 영업매출·영업수량·베스트 TOP10이 비었다(2026-10-20 영업2팀).
            저장은 못 해도 화면은 새 자료로 다시 그린다. */
@@ -4740,7 +4749,7 @@ function fbListen(){
   /* 발주서(수기)는 사용자별 개별 작성 — Firebase 동기화 없음(localStorage 전용) */
   /* 매장별 일별매출 (팀 공유) */
   apply("ws/dailySales","dailySalesDB",
-    function(d){var m=dsMigrate(d);if(m){dailySalesDB=m;_dsGot=true;}},
+    function(d){var m=dsMigrate(d);if(!m)throw new Error("일별매출 모양이 다름");dailySalesDB=m;},
     function(){
       var pg=document.getElementById("page-daily");if(pg&&pg.style.display!=="none"){var ae=document.activeElement;if(!(ae&&ae.closest&&ae.closest("#dailyTableWrap")))renderDaily();}
       /* 팝업 탭의 팝업 기간 EDI 합계도 같이(입력 중이면 건너뜀) */
@@ -5239,10 +5248,10 @@ function fbListen(){
   );
   /* 매장판매일보 매장·상품별 집계 — 달마다 따로 저장돼 있다 */
   fbDB.ref("ws/storeSales").on("value",function(snap){
-    var v=snap.val();_fbDiagNote("ws/storeSales",v);if(!v||typeof v!=="object")return;
+    var v=snap.val();_fbDiagNote("ws/storeSales",v);if(!v){_wsGot.storeSalesDB=1;return;}if(typeof v!=="object")return;
     var o={};
     Object.keys(v).forEach(function(ym){try{o[ym]=typeof v[ym]==="string"?JSON.parse(v[ym]):v[ym];}catch(e){}});
-    storeSalesDB=o;
+    storeSalesDB=o;_wsGot.storeSalesDB=1;
     try{localStorage.setItem("storeSalesDB",JSON.stringify(o));}catch(e){}
     var pg=document.getElementById("page-dept");if(pg&&pg.style.display!=="none")renderDeptAllStores();
     /* 판매일보가 늦게 들어와도 로스 품의서 자동 공제가 다시 셈하게 */
@@ -5291,7 +5300,7 @@ function fbListen(){
     fbDB.ref("ws/costco").once("value",function(snap){
       var v=snap.val();
       _fbDiagNote("ws/costco",v);
-      if(!v)return;
+      if(!v){_wsGot.costcoDB=1;return;}
       try{
         var d=typeof v==="string"?JSON.parse(v):v;
         var _cm={"루시":"672564","크리스티":"667634","로슬라":"679601","소니아":"672524","케디리":"694467","일리안":"694468","아다나":"693950","린다우":"693952","메르신":"693953"};
@@ -5319,13 +5328,14 @@ function fbListen(){
           if(typeof ccApplyDataFixes==="function")ccApplyDataFixes(costcoDB);
           try{localStorage.setItem("costcoDB",JSON.stringify(costcoDB));}catch(e2){console.warn("costcoDB localStorage 저장 실패(용량)",e2&&e2.name);}   /* 저장 실패해도 화면은 새 자료로 */
           if(typeof _ccSnap==="function")_ccSnap();   /* 공유본 = 이 화면의 기준(2026-10-22) */
-          if(document.getElementById("page-costco").style.display!=="none")renderCostcoPage();
+          try{if(document.getElementById("page-costco").style.display!=="none")renderCostcoPage();}catch(e3){}
         }else if(typeof _ccMergeRemote==="function"&&_ccMergeRemote(d)){
           /* 이 브라우저 것이 더 최신이어도 공유본에만 있는 판매일은 받아 둔다(2026-10-22 — 예전엔 통째로 무시해 다음 저장 때 지워졌다) */
           try{localStorage.setItem("costcoDB",JSON.stringify(costcoDB));}catch(e2){}
-          if(document.getElementById("page-costco").style.display!=="none")renderCostcoPage();
+          try{if(document.getElementById("page-costco").style.display!=="none")renderCostcoPage();}catch(e3){}
         }
-      }catch(e){}
+        _wsGot.costcoDB=1;
+      }catch(e){console.warn("코스트코 공유본 처리 오류",e);}
     });
   })();
 }
@@ -8414,6 +8424,7 @@ function _ssSave(ym){
   try{localStorage.setItem("storeSalesDB",JSON.stringify(storeSalesDB));}catch(e){}
   if(WS_LOCAL_ONLY)return;
   if(_authState!=="member"&&_authState!=="open")return;
+  if(_wsNotYet("storeSalesDB"))return;
   try{fbDB.ref("ws/storeSales/"+ym).set(JSON.stringify(storeSalesDB[ym]));}catch(e){console.warn("매장판매 저장 오류",e);}
 }
 /* opt.onlyStores — 파일에 든 매장만 바꾼다(한 매장만 뽑은 판매일보: 로스 품의서 📤, 2026-10-07). 없으면 같은 채널 매장의 그 날짜를 통째로 바꾼다 */
@@ -32215,6 +32226,8 @@ function _ccMergeRemote(d){
   return ch;
 }
 function saveCostcoDB(isUpload){
+  /* 공유본을 받기 전에는 시각(_savedAt)도 남기지 않는다 — 남기면 이 화면의 기본값이 '더 최신'이 돼 공유본을 덮는다 */
+  if(!WS_LOCAL_ONLY&&_wsNotYet("costcoDB"))return;
   if(isUpload)window._ccUploadTs=Date.now();
   _ccStamp();
   costcoDB._savedAt=Date.now();

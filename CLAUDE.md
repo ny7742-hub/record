@@ -122,6 +122,7 @@ git push
 push하면 GitHub Pages에 자동 반영됨 (1~2분 소요).
 
 ## 주의사항
+- 팀 자료는 받기 전에는 저장되지 않는다(`wsSetItem` → `_wsNotYet`). `apply` 밖에서 리스너를 새로 만들어 통째로 저장하면 `_wsWait`·`_wsGot`을 직접 챙길 것
 - JS 수정 시 문법 오류에 주의 (오류 시 검색 자체가 안 됨)
 - `index.html`이 1.9MB로 크므로 Read 시 offset/limit 분할 필요
 - 기능을 고치면 `docs/`의 해당 문서도 같이 고친다 — 이 파일에는 기능 상세를 다시 적지 말 것(매 요청마다 통째로 읽힌다).
