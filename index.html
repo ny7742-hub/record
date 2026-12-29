@@ -12421,7 +12421,7 @@ function _a2StepTiles(box){
     var go="",oc0=btn?String(btn.getAttribute("onclick")||"").replace(/^event\.stopPropagation\(\);/,""):"";
     if(st==="wait"&&/^a2rWsFirstGo\(/.test(oc0)){go=oc0;el.style.display="none";el.setAttribute("data-a2dup","1");}
     if(first<0&&k!=="done"){first=i;   /* 안 끝난 첫 단계에 그 줄 단추가 없으면 칸 위쪽의 깜빡이는 단추(예: 백화점몰 [📥 ① 파일 받기])를 가져온다 */
-      if(!btn)btn=[].filter.call(box.querySelectorAll("button.whs-blink:not([disabled])"),function(x){return !rows.some(function(r){return r.contains(x);})&&!/a2rMvSelGo/.test(x.getAttribute("onclick")||"");})[0]||null;   /* 창고간이동 미리보기의 등록 단추는 단계 칸에 또 두지 않는다(2026-12-09) */
+      if(!btn)btn=[].filter.call(box.querySelectorAll("button.whs-blink:not([disabled])"),function(x){return !rows.some(function(r){return r.contains(x);})&&!/a2rAllCheck\('mv'\)/.test(x.getAttribute("onclick")||"");})[0]||null;   /* 창고간이동 [모든 날짜 검사]는 단계 칸에 넣지 않는다 — ③ 등록 단추로 알았다(2026-12-29) */
       if(!btn&&/Steps$/.test(box.id||"")){var mb=document.getElementById(box.id.replace(/Steps$/,"Btn"));if(mb&&!mb.disabled&&!/⏳/.test(mb.textContent))btn=mb;}}   /* 백화점몰 판매등록: 칸 위 큰 단추(#wdsBtn) */
     var b=st==="ok"?{p:100,t:"완료"}:st==="skip"?{p:100,t:"할 것 없음"}:st==="run"?{p:50,t:"진행 중"}:st==="bad"?{p:60,t:"멈춤"}:st==="wait"?{p:0,t:"내 차례"}:st==="warn"?{p:0,t:"확인 필요"}:{p:0,t:"대기"};
     var id=el.id||(base+"_s"+i);el.id=id;
@@ -14444,8 +14444,14 @@ function _a2rMvPrevHtml(){
     +'<div style="max-height:320px;overflow:auto;border:1px solid #e2e8f0;border-radius:6px;background:#fff"><table style="width:100%;border-collapse:collapse;font-size:12px">'
     +'<tr style="background:#ede9fe;text-align:left;position:sticky;top:0"><th style="padding:2px 6px"></th><th style="padding:2px 6px">상품</th><th style="padding:2px 6px">코드</th><th style="padding:2px 6px;text-align:right">수량</th></tr>'
     +rows.join("")+'</table></div>'
-    +'<div style="margin-top:6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="a2-btn'+(n&&!emAct?' whs-blink':'')+'" '+(!n||emAct?'disabled style="opacity:.55" ':'')+'onclick="a2rMvSelGo()">📥 선택한 것만 이카운트 창고이동 ('+n+'/'+all+'품목 · '+f(q)+'개)</button>'
-    +(emAct?'<span style="font-size:12px;color:#1d4ed8;font-weight:700">⏳ 이카운트 창고이동 넣는 중…</span>':'')+'</div></div>';
+    +(emAct?'<div style="margin-top:6px;font-size:12px;color:#1d4ed8;font-weight:700">⏳ 이카운트 창고이동 넣는 중…</div>':'')+'</div>';
+}
+/* 등록 단추는 ③ 단계 칸 하나에만(2026-12-29 영업2팀 "한번만 누르면 등록되게") — 예전엔 ③ '창고이동 등록' 칸에 [모든 날짜 검사]가 들어가 그걸 등록 단추로 알고 여러 번 눌렀다 */
+function _a2rMvSelBtn(){
+  var n=0,q=0;_a2rMvNeedList().forEach(function(t){t[1].routes.forEach(function(x){x.items.forEach(function(i){if(!_a2rMvOff[_a2rMvKey(t[0],x,i.code)]){n++;q+=+i.qty||0;}});});});
+  if(!_a2rMvNeedList().length)return "";
+  var off=!n||_saipReqActive((saipReq||{}).em);
+  return '<div style="margin-top:5px"><button class="a2-btn'+(off?'':' whs-blink')+'" '+(off?'disabled style="opacity:.55" ':'')+'onclick="a2rMvSelGo()">📥 이카운트 창고이동 등록 ('+n+'품목 · '+_a2rF(q)+'개)</button></div>';
 }
 function a2rMvSelGo(){
   a2rEcBulkGo("mv",null,function(d,x,i){return !_a2rMvOff[_a2rMvKey(d,x,i.code)];},function(){_a2rMvOff={};_a2rMvPrev=false;});
@@ -14861,7 +14867,7 @@ function _a2rSaip(k,dv,pct){   /* pct = 날짜별 % 계산용(_a2rDayPct) — �
     else if(it&&(it.status==="preview"||it.status==="already")&&X.ec.st==="warn"){s5="warn";   /* 이카운트에 비슷한 전표가 있음 — 막지는 않고 확인 뒤 넣기 */
       b5='<b style="color:#b45309">⚠ 이카운트에 이미 있을 수 있습니다 — '+e(X.ec.txt)+'</b> · 이카운트에서 직접 확인해 주세요';}   /* '그래도 저장' 단추는 뺐다(2026-12-08 영업2팀) */
     else if(it&&(it.status==="preview"||it.status==="already")){s5="wait";
-      if(k==="mv"&&!dv)b5=e(X.ec.txt)+' — 위 미리보기에서 체크한 품목만 [📥 선택한 것만 이카운트 창고이동]으로 넣습니다';   /* 창고간이동은 미리보기에서 고른 것만(2026-12-03) · 이 줄의 단추는 뺐다(2026-12-09 — 아래 단계 칸에 같은 단추가 또 보였다) */
+      if(k==="mv"&&!dv)b5=e(X.ec.txt)+' — 위 미리보기에서 체크한 품목만 넣습니다';   /* 창고간이동은 미리보기에서 고른 것만(2026-12-03) · 이 줄의 단추는 뺐다(2026-12-09 — 아래 단계 칸에 같은 단추가 또 보였다) */
       else b5=e(X.ec.txt)+' — 원본 줄 그대로 이카운트 창고이동입력에 넣습니다(되돌리기 어려움)'
         +'<div style="margin-top:5px"><button class="a2-btn'+(X.ec.st==="bad"?' whs-blink':'')+'" onclick="a2rEcMoveGo(\''+k+'\',\''+v+'\')">✅ 승인 — 이카운트 창고이동 저장</button></div>';}
     else{b5=(it?"원본 검사가 끝나지 않았습니다(코드 매칭 등) — ":"[중복 검사] 뒤 — ")+"지금 이카운트: "+e(X.ec.txt);}
@@ -14880,7 +14886,7 @@ function _a2rSaip(k,dv,pct){   /* pct = 날짜별 % 계산용(_a2rDayPct) — �
       if(!it&&!mine&&ec.st==="ok"){s1="skip";b1="이카운트에 이미 있어 원본을 받지 않아도 됩니다";}
    /* 선택 단계라도 이카운트 등록(③) 전엔 끝으로 치지 않는다 — 원본도 안 받은 날이 50%로 보였다(2026-11-30) */
       inner=(act?_saipProgBar(k,R):'')+_a2rXTable(k,_a2rMvDays(k),v)+(k==="mv"&&!dv?_a2rMvPrevHtml():'')+_a2rRow("①",(k==="mv"?"창고간이동 원본 받기":"매장출고 원본 받기")+(md?" ("+md+")":""),s1,b1)+(k==="so"?_a2rSoBad(it):"")   /* 상품 · 어디서 → 어디로 칸은 뺐다(2026-12-02 영업2팀) — 못 읽은 줄 고치기 표만 · 제목에 기준 날짜(2026-12-04 — 날짜 칸을 뺐으므로) */
-        +_a2rRow("②","이카운트 등록 여부 확인"+(md?" ("+md+")":""),c2,d2)+_a2rRow("③","이카운트 창고이동 등록"+(md?" ("+md+")":""),s5,b5);
+        +_a2rRow("②","이카운트 등록 여부 확인"+(md?" ("+md+")":""),c2,d2)+_a2rRow("③","이카운트 창고이동 등록"+(md?" ("+md+")":""),s5,b5+(k==="mv"&&!dv?_a2rMvSelBtn():""));
     }
   }
   if(pct)return inner;
