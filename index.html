@@ -49191,25 +49191,50 @@ window.renderFxMake=function(){
   function W(){return Math.max(0,document.documentElement.clientWidth/Z()-52);}
   function H(){return Math.max(0,window.innerHeight/Z()-92);}
   function put(sec){f.style.transition=sec?'transform '+sec+'s linear':'none';f.style.transform='translate('+x+'px,'+y+'px)';}
-  /* AUTO 탭에서 코스트코 할 일이 있으면 「코스트코 자동발주」 제목 줄 옆으로 가서 알려 준다 */
-  var bub=document.getElementById('jvFoxHi'),telling=false;
-  function ccHead(){
-    var h=document.querySelector('#auto2CcCard .a2-h');
-    return window._ccFoxMsg&&h&&h.offsetParent&&h.getBoundingClientRect().width?h:null;
+  /* AUTO 탭에서 할 수 있는 등록이 있으면 그 단추 옆으로 가서 알려 준다 — 코스트코는 window._ccFoxMsg(새 주문·물류 회신), 나머지는 📍 지금 상황판의 「내 차례」 칸.
+     여럿이면 7초마다 돌아가며(화면에 보이는 단추 먼저), 누르면 그 단추를 화면 가운데로 내리고 읽어 준다 */
+  var bub=document.getElementById('jvFoxHi'),telling=false,cur=null,turn=0,since=0;
+  function shown(el){return !!(el&&el.isConnected&&el.offsetParent&&el.getBoundingClientRect().width);}
+  function btnIn(box,re){
+    return box&&Array.prototype.find.call(box.querySelectorAll('button,a.a2-btn'),function(q){return !q.disabled&&shown(q)&&!q.closest('.a2-prog')&&(!re||re.test(q.textContent));});
   }
+  function josa(w){var c=w.charCodeAt(w.length-1)-0xAC00;return c>=0&&c<=11171&&c%28?'이':'가';}
+  function todos(){
+    var out=[],pg=document.getElementById('page-auto2');
+    if(!pg||!pg.offsetParent)return out;
+    var cc=document.getElementById('auto2CcCard'),m=window._ccFoxMsg;
+    if(m&&shown(cc)){
+      var inv=/송장/.test(m);
+      var t=inv?(btnIn(cc,/승인/)||btnIn(cc,/송장/)):(btnIn(cc,/이대로 발주/)||btnIn(cc,/발주하기/));
+      out.push({key:'cc'+inv,el:t||cc.querySelector('.a2-h'),msg:inv?'송장 기입이 가능해요':'코스트코 발주가 가능해요'});
+    }
+    (typeof _a2BoardL==='undefined'?[]:_a2BoardL).forEach(function(x){
+      if(x.st!=='wait'||x.card===cc||!shown(x.card))return;
+      var el=shown(x.el)?x.el:null;
+      var t=el&&(el.matches('button,a')?el:btnIn(el))||el||x.card.querySelector('.a2-h');
+      var n=x.name.replace(/^[^0-9A-Za-z가-힣]+/,'').trim();
+      out.push({key:x.card.id+n,el:t,msg:n+josa(n)+' 가능해요'});
+    });
+    return out;
+  }
+  function onScreen(el){var r=el.getBoundingClientRect();return r.bottom>0&&r.top<window.innerHeight;}
   function tell(){
-    var h=ccHead();
-    if(!h){if(telling){telling=false;f.classList.remove('tell','flipHi');bub.textContent='Hello!';walk();}return;}
-    if(!telling){telling=true;clearTimeout(move);clearTimeout(hiT);f.classList.remove('hi','left');}
-    if(bub.textContent!==window._ccFoxMsg)bub.textContent=window._ccFoxMsg;
+    var L=todos();
+    if(!L.length){if(telling){telling=false;cur=null;f.classList.remove('tell','flipHi');bub.textContent='Hello!';walk();}return;}
+    if(!telling){telling=true;since=0;clearTimeout(move);clearTimeout(hiT);f.classList.remove('hi','left');}
+    var V=L.filter(function(x){return onScreen(x.el);});if(!V.length)V=L;
+    var keep=cur&&V.filter(function(x){return x.key===cur.key;})[0];
+    if(!keep||Date.now()-since>7000){cur=V[turn++%V.length];since=Date.now();}else cur=keep;
+    if(bub.textContent!==cur.msg)bub.textContent=cur.msg;
     f.classList.add('tell');
-    var z=Z(),r=h.getBoundingClientRect(),end=r.left,bw=bub.offsetWidth;
-    Array.prototype.forEach.call(h.children,function(c){var q=c.getBoundingClientRect();if(q.width)end=Math.max(end,q.right);});
-    end/=z;
-    var beside=end+8+52+4+bw<=document.documentElement.clientWidth/z;
-    var nx=beside?end+8:W()-4,ny=beside?(r.top+r.height/2)/z-52:r.top/z-92;
-    ny=Math.min(H(),Math.max(0,ny));
-    f.classList.toggle('flipHi',!beside);
+    var z=Z(),r=cur.el.getBoundingClientRect(),vw=document.documentElement.clientWidth/z,bw=bub.getBoundingClientRect().width/z;
+    var nx=r.right/z+8,ny=(r.top+r.height/2)/z-52,flip=false;
+    if(nx+52+4+bw>vw){
+      if(r.left/z-60-bw>=0){nx=r.left/z-60;flip=true;}                       /* 오른쪽이 좁으면 단추 왼쪽 */
+      else{nx=Math.min(W()-4,Math.max(0,r.right/z-52));ny=r.top/z-92;flip=nx+56+bw>vw;if(flip&&nx<bw+4)nx=Math.min(W(),bw+4);}  /* 둘 다 좁으면(휴대폰) 단추 위 — 말풍선이 왼쪽 밖으로 안 나가게 */
+    }
+    nx=Math.max(0,Math.min(W(),nx));ny=Math.min(H(),Math.max(0,ny));
+    f.classList.toggle('flipHi',flip);
     if(Math.abs(nx-x)>1||Math.abs(ny-y)>1){var far=Math.hypot(nx-x,ny-y)>150;x=nx;y=ny;put(far?1.2:.25);}
   }
   setInterval(tell,600);
@@ -49223,7 +49248,7 @@ window.renderFxMake=function(){
   }
   function speak(t,lang){try{var u=new SpeechSynthesisUtterance(t);u.lang=lang;u.pitch=1.4;speechSynthesis.cancel();speechSynthesis.speak(u);}catch(e){}}
   function hello(){
-    if(telling){speak(window._ccFoxMsg,'ko-KR');return;}
+    if(telling&&cur){speak(cur.msg,'ko-KR');since=Date.now();cur.el.scrollIntoView({block:'center',behavior:'smooth'});return;}
     clearTimeout(move);clearTimeout(hiT);
     var r=f.getBoundingClientRect();x=r.left/Z();y=r.top/Z();put(0);
     f.classList.toggle('flipHi',x>W()-100);f.classList.add('hi');
