@@ -49173,7 +49173,7 @@ window.renderFxMake=function(){
 <!-- 돌아다니는 여우(2026-12-29 영업2팀 "탭 변경시에도 보이게 · 자유롭게 돌아다니게") — 모든 탭 위에 떠서 걷고 뛴다 · 누르면 Hello! -->
 <style>
   #jvFox{position:fixed;left:0;top:0;width:84px;height:110px;z-index:9000;cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent;will-change:transform}
-  #jvFox .fx{display:block;transition:transform .2s}
+  #jvFox .fx{display:block}
   #jvFox.left .fx{transform:scaleX(-1)}
   #jvFox img{display:block;width:84px;height:110px;transform-origin:50% 100%;animation:jvFoxHop 1.4s ease-in-out infinite;filter:drop-shadow(0 5px 4px rgba(0,0,0,.32))}
   #jvFox .side,#jvFox.walking .front{display:none}   /* 서 있을 때 비스듬한 앞모습, 걸을 때 옆모습(3D 그림, 2026-12-29) */
@@ -49193,6 +49193,24 @@ window.renderFxMake=function(){
   function Z(){return f.getBoundingClientRect().width/f.offsetWidth||1;}   /* 자비스 화면 확대(zoom) 배율 */
   function W(){return Math.max(0,document.documentElement.clientWidth/Z()-84);}
   function H(){return Math.max(0,window.innerHeight/Z()-114);}
+  /* 몸 돌리기(2026-12-30 영업2팀 "회전할때 자연스럽게") — 옆으로 돌아선 순간(90°)에 그림·방향을 바꾸고 마저 돈다 */
+  var want=[false,false],turning=null;
+  function pose(walking,left){
+    if(walking===want[0]&&left===want[1])return;
+    want=[walking,left];
+    if(turning)return;   /* 도는 중이면 반 바퀴 때 마지막 값이 적용된다 */
+    var fx=f.querySelector('.fx'),m=function(){return f.classList.contains('left')?-1:1;};
+    var apply=function(){f.classList.toggle('walking',want[0]);f.classList.toggle('left',want[1]);fx.style.transform=want[1]?'scaleX(-1)':'';};
+    if(!fx.animate||matchMedia('(prefers-reduced-motion:reduce)').matches){apply();return;}
+    var t=function(deg){return 'perspective(320px) rotateY('+deg+'deg) scaleX('+m()+')';};
+    turning=fx.animate([{transform:t(0)},{transform:t(90)}],{duration:170,easing:'ease-in',fill:'forwards'});
+    turning.onfinish=function(){
+      var first=turning;apply();
+      turning=fx.animate([{transform:t(-90)},{transform:t(0)}],{duration:210,easing:'ease-out'});
+      first.cancel();
+      turning.onfinish=function(){turning=null;var w=want;if(w[0]!==f.classList.contains('walking')||w[1]!==f.classList.contains('left')){want=[];pose(w[0],w[1]);}};
+    };
+  }
   function put(sec){f.style.transition=sec?'transform '+sec+'s linear':'none';f.style.transform='translate('+x+'px,'+y+'px)';}
   /* AUTO 탭에서 할 수 있는 등록이 있으면 그 단추 옆으로 가서 알려 준다 — 코스트코는 window._ccFoxMsg(새 주문·물류 회신), 나머지는 📍 지금 상황판의 「내 차례」 칸.
      여럿이면 7초마다 돌아가며(화면에 보이는 단추 먼저), 누르면 그 단추를 화면 가운데로 내리고 읽어 준다 */
@@ -49202,8 +49220,29 @@ window.renderFxMake=function(){
     return box&&Array.prototype.find.call(box.querySelectorAll('button,a.a2-btn'),function(q){return !q.disabled&&shown(q)&&!q.closest('.a2-prog')&&(!re||re.test(q.textContent));});
   }
   function josa(w){var c=w.charCodeAt(w.length-1)-0xAC00;return c>=0&&c<=11171&&c%28?'이':'가';}
+  /* ⏳ 지금 진행 중인 일(2026-12-30 영업2팀 "일별매출에 입력중이면 입력중입니다") — 어느 탭에서든 알린다:
+     ① 자동화 PC 가 등록 중인 요청(saipReq) ② 매장별 일별매출 칸에 손으로 쓰는 중 ③ AUTO 상황판의 「진행 중」 칸 */
+  function running(){
+    var out=[],seen={};
+    if(typeof saipReq!=='undefined'&&saipReq&&typeof SAIP_KINDS!=='undefined')Object.keys(SAIP_KINDS).forEach(function(k){
+      var r=saipReq[k];if(!_saipReqActive(r))return;
+      var n=_saipBase(k),m=r.mode==='preview'||r.mode==='check'?' 확인중입니다':' 입력중입니다';
+      seen[k]=1;out.push({key:'run'+k,el:null,msg:n+m});
+    });
+    var a=document.activeElement,d=document.getElementById('page-daily');
+    if(a&&d&&d.contains(a)&&a.matches('input,textarea,[contenteditable="true"]'))out.push({key:'daily',el:null,msg:'일별매출 입력중입니다'});
+    var pg=document.getElementById('page-auto2');
+    if(pg&&pg.offsetParent)(typeof _a2BoardL==='undefined'?[]:_a2BoardL).forEach(function(x){
+      if(x.st!=='run'||!shown(x.card))return;
+      var n=x.name.replace(/^[^0-9A-Za-z가-힣]+/,'').trim();
+      if(Object.keys(seen).some(function(k){return n.indexOf(SAIP_KINDS[k].label)>=0;}))return;
+      var el=shown(x.el)?x.el:x.card.querySelector('.a2-h');
+      out.push({key:'run'+x.card.id+n,el:el,msg:n+' 진행중입니다'});
+    });
+    return out;
+  }
   function todos(){
-    var out=[],pg=document.getElementById('page-auto2');
+    var out=running(),pg=document.getElementById('page-auto2');
     /* 📆 캘린더 탭: 오늘 일정 중 체크 안 한 것(연차·휴가 제외) 옆으로 */
     var cal=document.getElementById('page-teamcal');
     if(cal&&cal.getClientRects().length){
@@ -49234,17 +49273,24 @@ window.renderFxMake=function(){
     });
     return out;
   }
-  function onScreen(el){var r=el.getBoundingClientRect();return r.bottom>0&&r.top<window.innerHeight;}
+  function onScreen(el){if(!el)return true;var r=el.getBoundingClientRect();return r.bottom>0&&r.top<window.innerHeight;}
   function tell(){
     var L=todos();
     if(!L.length){if(telling){telling=false;cur=null;f.classList.remove('tell','flipHi');bub.textContent='Hello!';walk();}return;}
-    if(!telling){telling=true;since=0;clearTimeout(move);clearTimeout(hiT);f.classList.remove('hi','left');}
+    if(!telling){telling=true;since=0;clearTimeout(move);clearTimeout(hiT);f.classList.remove('hi');}
     var V=L.filter(function(x){return onScreen(x.el);});if(!V.length)V=L;
     var keep=cur&&V.filter(function(x){return x.key===cur.key;})[0];
     if(!keep||Date.now()-since>7000){cur=V[turn++%V.length];since=Date.now();}else cur=keep;
     if(bub.textContent!==cur.msg)bub.textContent=cur.msg;
-    f.classList.add('tell');f.classList.remove('walking','left');
-    var z=Z(),r=cur.el.getBoundingClientRect(),vw=document.documentElement.clientWidth/z,bw=bub.getBoundingClientRect().width/z;
+    f.classList.add('tell');pose(false,false);
+    var z=Z(),vw=document.documentElement.clientWidth/z,bw=bub.getBoundingClientRect().width/z;
+    if(!cur.el){   /* 가리킬 단추가 없는 진행 알림 — 오른쪽 아래(쓰는 칸이 거기면 위)에 서서 말한다 */
+      var a=document.activeElement,low=a&&a!==document.body&&a.getBoundingClientRect().bottom>window.innerHeight-170;
+      var sx=Math.max(0,W()-12),sy=low?8:H();f.classList.add('flipHi');
+      if(Math.abs(sx-x)>1||Math.abs(sy-y)>1){x=sx;y=sy;put(.8);}
+      return;
+    }
+    var r=cur.el.getBoundingClientRect();
     var nx=r.right/z+8,ny=(r.top+r.height/2)/z-62,flip=false;
     if(nx+84+4+bw>vw){
       if(r.left/z-92-bw>=0){nx=r.left/z-92;flip=true;}                       /* 오른쪽이 좁으면 단추 왼쪽 */
@@ -49262,15 +49308,15 @@ window.renderFxMake=function(){
     if(telling)return;
     var nx=Math.random()*W(),ny=20+Math.random()*Math.max(0,H()-20);
     var sec=Math.min(12,Math.max(2,Math.hypot(nx-x,ny-y)/70));
-    f.classList.toggle('left',nx<x);f.classList.add('walking');x=nx;y=ny;put(sec);
-    clearTimeout(arrive);arrive=setTimeout(function(){f.classList.remove('walking');},sec*1000);
+    pose(true,nx<x);x=nx;y=ny;put(sec);
+    clearTimeout(arrive);arrive=setTimeout(function(){pose(false,want[1]);},sec*1000);
     move=setTimeout(walk,sec*1000+1000+Math.random()*3000);
   }
   function speak(t,lang){try{var u=new SpeechSynthesisUtterance(t);u.lang=lang;u.pitch=1.4;speechSynthesis.cancel();speechSynthesis.speak(u);}catch(e){}}
   function hello(){
-    if(telling&&cur){speak(cur.msg,'ko-KR');since=Date.now();cur.el.scrollIntoView({block:'center',behavior:'smooth'});return;}
+    if(telling&&cur){speak(cur.msg,'ko-KR');since=Date.now();if(cur.el)cur.el.scrollIntoView({block:'center',behavior:'smooth'});return;}
     clearTimeout(move);clearTimeout(hiT);
-    var r=f.getBoundingClientRect();x=r.left/Z();y=r.top/Z();put(0);clearTimeout(arrive);f.classList.remove('walking');
+    var r=f.getBoundingClientRect();x=r.left/Z();y=r.top/Z();put(0);clearTimeout(arrive);pose(false,want[1]);
     f.classList.toggle('flipHi',x>W()-100);f.classList.add('hi');
     hiT=setTimeout(function(){f.classList.remove('hi');walk();},2000);
     speak('Hello!','en-US');
