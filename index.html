@@ -34505,6 +34505,8 @@ function ccAutoRender(){
     :rdy?WAIT+'물류 회신 왔음</span> '+GRAY+'— 곧 자동으로 등록합니다(1분 안에)</span>'
     :!d3?GRAY+'③ 뒤에 — 물류 회신(운송장)이 오면 '+(apNeed?'승인 단추':'자동')+'</span>'
     :GRAY+'물류 회신(운송장) 메일을 기다리는 중 — 오면 '+(apNeed?'미출고를 보여 주고 <b>✅ 승인</b>을 기다립니다':'자동으로')+'</span>';
+  /* 여우 알림(2026-12-29 영업2팀) — 새 주문이 있고 아직 발주 전 · 물류 회신이 와서 송장 승인을 기다림 */
+  window._ccFoxMsg=!L&&!busy&&((fresh&&Q.total)||(CK&&!(CK.errors||[]).length&&+CK.orders))?"코스트코 발주 준비가 되었어요":apWait?"송장 기입이 가능해요":"";
   var s6=LP?OK+_escX(_saipFmtAt(LP.at))+' · '+_escX(_saipWho(LP.by))+(LP.qty!=null?' · '+LP.qty+'개':'')+'</span>'
     :ph==="req"?RUN+'⏳ 요청됨</span> '+GRAY+'— '+_escX(_saipWho(Rc.by))+' · '+_escX(_saipFmtAt(Rc.at))+'</span>'
     :ph==="pm"?RUN+'⏳ 등록 중</span>'+pgT()
@@ -49176,7 +49178,8 @@ window.renderFxMake=function(){
   #jvFox img{display:block;width:52px;height:88px;transform-origin:50% 100%;animation:jvFoxHop 1.4s ease-in-out infinite}
   #jvFoxHi{position:absolute;left:100%;top:0;margin-left:4px;padding:5px 12px;border-radius:14px;background:#fff;color:#141413;border:1px solid #141413;font-weight:800;font-size:15px;white-space:nowrap;visibility:hidden}
   #jvFox.flipHi #jvFoxHi{left:auto;right:100%;margin:0 4px 0 0}
-  #jvFox.hi #jvFoxHi{visibility:visible}
+  #jvFox.hi #jvFoxHi,#jvFox.tell #jvFoxHi{visibility:visible}
+  #jvFoxHi{pointer-events:none}
   @keyframes jvFoxHop{0%,55%,100%{transform:translateY(0) scale(1,1)}10%{transform:translateY(0) scale(1.08,.9)}25%{transform:translateY(-18px) scale(.96,1.05)}40%{transform:translateY(0) scale(1.08,.9)}48%{transform:translateY(-4px) scale(1,1)}}
   @media print{#jvFox{display:none}}
 </style>
@@ -49184,21 +49187,48 @@ window.renderFxMake=function(){
 <script>
 (function(){
   var f=document.getElementById('jvFox'),x=0,y=0,move,hiT;
-  function W(){return Math.max(0,document.documentElement.clientWidth-52);}
-  function H(){return Math.max(0,window.innerHeight-92);}
+  function Z(){return f.getBoundingClientRect().width/f.offsetWidth||1;}   /* 자비스 화면 확대(zoom) 배율 */
+  function W(){return Math.max(0,document.documentElement.clientWidth/Z()-52);}
+  function H(){return Math.max(0,window.innerHeight/Z()-92);}
   function put(sec){f.style.transition=sec?'transform '+sec+'s linear':'none';f.style.transform='translate('+x+'px,'+y+'px)';}
+  /* AUTO 탭에서 코스트코 할 일이 있으면 「코스트코 자동발주」 제목 줄 옆으로 가서 알려 준다 */
+  var bub=document.getElementById('jvFoxHi'),telling=false;
+  function ccHead(){
+    var h=document.querySelector('#auto2CcCard .a2-h');
+    return window._ccFoxMsg&&h&&h.offsetParent&&h.getBoundingClientRect().width?h:null;
+  }
+  function tell(){
+    var h=ccHead();
+    if(!h){if(telling){telling=false;f.classList.remove('tell','flipHi');bub.textContent='Hello!';walk();}return;}
+    if(!telling){telling=true;clearTimeout(move);clearTimeout(hiT);f.classList.remove('hi','left');}
+    if(bub.textContent!==window._ccFoxMsg)bub.textContent=window._ccFoxMsg;
+    f.classList.add('tell');
+    var z=Z(),r=h.getBoundingClientRect(),end=r.left,bw=bub.offsetWidth;
+    Array.prototype.forEach.call(h.children,function(c){var q=c.getBoundingClientRect();if(q.width)end=Math.max(end,q.right);});
+    end/=z;
+    var beside=end+8+52+4+bw<=document.documentElement.clientWidth/z;
+    var nx=beside?end+8:W()-4,ny=beside?(r.top+r.height/2)/z-52:r.top/z-92;
+    ny=Math.min(H(),Math.max(0,ny));
+    f.classList.toggle('flipHi',!beside);
+    if(Math.abs(nx-x)>1||Math.abs(ny-y)>1){var far=Math.hypot(nx-x,ny-y)>150;x=nx;y=ny;put(far?1.2:.25);}
+  }
+  setInterval(tell,600);
+  window.addEventListener('scroll',tell,{passive:true});
   function walk(){
+    if(telling)return;
     var nx=Math.random()*W(),ny=20+Math.random()*Math.max(0,H()-20);
     var sec=Math.min(12,Math.max(2,Math.hypot(nx-x,ny-y)/70));
     f.classList.toggle('left',nx<x);x=nx;y=ny;put(sec);
     move=setTimeout(walk,sec*1000+1000+Math.random()*3000);
   }
+  function speak(t,lang){try{var u=new SpeechSynthesisUtterance(t);u.lang=lang;u.pitch=1.4;speechSynthesis.cancel();speechSynthesis.speak(u);}catch(e){}}
   function hello(){
+    if(telling){speak(window._ccFoxMsg,'ko-KR');return;}
     clearTimeout(move);clearTimeout(hiT);
-    var r=f.getBoundingClientRect();x=r.left;y=r.top;put(0);
+    var r=f.getBoundingClientRect();x=r.left/Z();y=r.top/Z();put(0);
     f.classList.toggle('flipHi',x>W()-100);f.classList.add('hi');
     hiT=setTimeout(function(){f.classList.remove('hi');walk();},2000);
-    try{var u=new SpeechSynthesisUtterance('Hello!');u.lang='en-US';u.pitch=1.4;speechSynthesis.cancel();speechSynthesis.speak(u);}catch(e){}
+    speak('Hello!','en-US');
   }
   f.addEventListener('click',hello);
   f.addEventListener('keydown',function(e){if(e.key==='Enter')hello();});
