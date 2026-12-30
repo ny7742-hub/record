@@ -49195,20 +49195,34 @@ window.renderFxMake=function(){
   function H(){return Math.max(0,window.innerHeight/Z()-114);}
   /* 몸 돌리기(2026-12-30 영업2팀 "회전할때 자연스럽게") — 옆으로 돌아선 순간(90°)에 그림·방향을 바꾸고 마저 돈다 */
   var want=[false,false],turning=null;
+  var spins=[];   /* 제자리 한 바퀴가 도는 동안의 예약 */
   function pose(walking,left){
+    if(walking){spins.forEach(clearTimeout);spins=[];}   /* 걷기 시작하면 돌기를 멈춘다 */
+    else if(spins.length)return;
+    turnTo(walking,left);
+  }
+  /* 제자리 한 바퀴(2026-12-30 영업2팀 "회전을 안 해요") — 서 있거나 말할 때 6초마다: 앞 → 옆 → 반대 옆 → 반대 앞 → 앞 */
+  function spin(){
+    if(spins.length||turning||want[0]||document.hidden||f.classList.contains('off'))return;
+    spins=[[true,false],[true,true],[false,true],[false,false]].map(function(s,i){
+      return setTimeout(function(){turnTo(s[0],s[1]);if(i===3)spins=[];},i*520);
+    });
+  }
+  setInterval(spin,6000);
+  function turnTo(walking,left){
     if(walking===want[0]&&left===want[1])return;
     want=[walking,left];
     if(turning)return;   /* 도는 중이면 반 바퀴 때 마지막 값이 적용된다 */
     var fx=f.querySelector('.fx'),m=function(){return f.classList.contains('left')?-1:1;};
     var apply=function(){f.classList.toggle('walking',want[0]);f.classList.toggle('left',want[1]);fx.style.transform=want[1]?'scaleX(-1)':'';};
-    if(!fx.animate||matchMedia('(prefers-reduced-motion:reduce)').matches){apply();return;}
+    if(!fx.animate){apply();return;}
     var t=function(deg){return 'perspective(320px) rotateY('+deg+'deg) scaleX('+m()+')';};
     turning=fx.animate([{transform:t(0)},{transform:t(90)}],{duration:170,easing:'ease-in',fill:'forwards'});
     turning.onfinish=function(){
       var first=turning;apply();
       turning=fx.animate([{transform:t(-90)},{transform:t(0)}],{duration:210,easing:'ease-out'});
       first.cancel();
-      turning.onfinish=function(){turning=null;var w=want;if(w[0]!==f.classList.contains('walking')||w[1]!==f.classList.contains('left')){want=[];pose(w[0],w[1]);}};
+      turning.onfinish=function(){turning=null;var w=want;if(w[0]!==f.classList.contains('walking')||w[1]!==f.classList.contains('left')){want=[];turnTo(w[0],w[1]);}};
     };
   }
   function put(sec){f.style.transition=sec?'transform '+sec+'s linear':'none';f.style.transform='translate('+x+'px,'+y+'px)';}
@@ -49319,7 +49333,7 @@ window.renderFxMake=function(){
     var r=f.getBoundingClientRect();x=r.left/Z();y=r.top/Z();put(0);clearTimeout(arrive);pose(false,want[1]);
     f.classList.toggle('flipHi',x>W()-100);f.classList.add('hi');
     hiT=setTimeout(function(){f.classList.remove('hi');walk();},2000);
-    speak('Hello!','en-US');
+    spin();speak('Hello!','en-US');
   }
   f.addEventListener('click',hello);
   f.addEventListener('keydown',function(e){if(e.key==='Enter')hello();});
