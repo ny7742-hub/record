@@ -47177,6 +47177,13 @@ function send(o){
   var ref=fbDB.ref("ws/calReq").push();o.id=ref.key;T.reqs[ref.key]=o;render();
   ref.set(o).catch(function(e){delete T.reqs[ref.key];alert("저장 실패 — "+(e&&e.message||e));render();});
 }
+/* 여우용 — 오늘 일정 중 체크 안 한 것(연차·휴가 제외)의 이름들. 아직 못 읽었으면 null 이고 읽기를 시작한다(10분마다 새로) */
+var tried=0;
+window.tcTodayTodo=function(){
+  if(authOk()&&(!T.cal||Date.now()-T.at>10*60*1000)&&Date.now()-tried>60*1000&&typeof XLSX!=="undefined"){tried=Date.now();listen();load();}
+  if(!T.cal)return null;
+  return (dayView(today())||[]).filter(function(x){return x.t&&!x.c&&!x.pend&&kind(x.t)[0]!=="off";}).map(function(x){return x.t.split("\n")[0].replace(/\s*하기$/,"");});
+};
 function listen(){
   if(T.listening||typeof fbDB==="undefined")return;T.listening=true;
   fbDB.ref("ws/calReq").on("value",function(snap){
@@ -49306,7 +49313,7 @@ window.renderFxMake=function(){
   #jvFox .fx{display:block}
   #jvFox .pic{display:block;width:84px;height:110px;transform-origin:50% 100%;animation:jvFoxHop 1.4s ease-in-out infinite;filter:drop-shadow(0 5px 4px rgba(0,0,0,.32))}
   #jvFox .turn,#jvFox.turning .wave{display:none}   /* 정면에 서 있을 때 손 흔들기, 돌거나 걸을 때 360도 그림 36장(3D 모델에서 뽑음, 2026-12-30) */
-  #jvFox .turn{background:url(fox-turn.webp) 0 0/3600% 100% no-repeat}
+  #jvFox .turn{background:url(fox-turn.webp?v=4) 0 0/3600% 100% no-repeat}
   #jvFox.turning .turn{display:block}
   #jvFoxHi{position:absolute;left:100%;top:0;margin-left:4px;padding:5px 12px;border-radius:14px;background:#fff;color:#141413;border:1px solid #141413;font-weight:800;font-size:15px;white-space:nowrap;visibility:hidden}
   #jvFox.flipHi #jvFoxHi{left:auto;right:100%;margin:0 4px 0 0}
@@ -49316,7 +49323,7 @@ window.renderFxMake=function(){
   @media print{#jvFox{display:none}}
   #jvFox.off,#jvFox.off *{visibility:hidden !important;pointer-events:none}   /* 3D 집기 탭에서는 숨김(2026-12-29 영업2팀) — 크기 계산은 남게 display 대신 visibility */
 </style>
-<div id="jvFox" role="button" tabindex="0" aria-label="여우에게 인사하기"><span class="fx"><img class="pic wave" src="fox-front.webp?v=3" alt="여우" draggable="false"><span class="pic turn"></span></span><span id="jvFoxHi" aria-live="polite">Hello!</span></div>
+<div id="jvFox" role="button" tabindex="0" aria-label="여우에게 인사하기"><span class="fx"><img class="pic wave" src="fox-front.webp?v=4" alt="여우" draggable="false"><span class="pic turn"></span></span><span id="jvFoxHi" aria-live="polite">Hello!</span></div>
 <script>
 (function(){
   var f=document.getElementById('jvFox'),x=0,y=0,move,hiT,arrive;
@@ -49376,7 +49383,39 @@ window.renderFxMake=function(){
     });
     return out;
   }
+  /* 🔔 먼저 알려 주기(2026-12-30 영업2팀 "더 능동적으로") — 알려 주기만 하고 등록·체크는 하지 않는다:
+     ① 들어왔을 때 인사 + 오늘 남은 일 ② 자동 등록이 끝났거나 멈췄을 때 ③ 다른 탭에 있어도 5분마다 남은 일정(누르면 캘린더로) */
+  var notice=null,greeted=false,lastRemind=0,was={};
+  function say(msg,sec,go){notice={key:'n'+msg,el:null,msg:msg,go:go,until:Date.now()+sec*1000};tell();}
+  function cut(s){return s.length>16?s.slice(0,15)+'…':s;}
+  function toCal(){if(typeof switchTab==='function')switchTab('teamcal');}
+  function watch(){
+    if(typeof saipReq!=='undefined'&&saipReq&&typeof SAIP_KINDS!=='undefined')Object.keys(SAIP_KINDS).forEach(function(k){
+      var r=saipReq[k];
+      if(_saipReqActive(r)){was[k]=r.at;return;}
+      if(!was[k]||!r||r.at!==was[k])return;
+      delete was[k];
+      var look=r.mode==='preview'||r.mode==='check';
+      if(r.state==='실패')say(_saipBase(k)+' 멈췄어요. 확인해 주세요',20,function(){switchTab('auto2');});
+      else if(r.state==='완료'){say(_saipBase(k)+(look?' 확인 끝났어요':' 끝났어요!'),10,function(){switchTab('auto2');});if(!look)setTimeout(spin,50);}
+    });
+    if(typeof _authState!=='undefined'&&_authState!=='member'&&_authState!=='open')return;   /* 로그인 전에는 인사하지 않는다 */
+    if(typeof window.tcTodayTodo!=='function'||notice||document.hidden)return;
+    var L=window.tcTodayTodo();if(!L)return;
+    var h=new Date().getHours(),now=Date.now();
+    if(!greeted){
+      greeted=true;lastRemind=now;
+      var hi=h<11?'좋은 아침이에요! ':h<17?'안녕하세요! ':'수고 많으셨어요! ';
+      say(hi+(L.length?'오늘 할 일 '+L.length+'개 남았어요':'오늘 할 일은 다 했어요'),7,L.length?toCal:null);
+    }else if(L.length&&now-lastRemind>5*60*1000){
+      lastRemind=now;
+      var cal=document.getElementById('page-teamcal');
+      if(!(cal&&cal.getClientRects().length))say((h>=17?'퇴근 전에 ':'')+cut(L[0])+(L.length>1?' 외 '+(L.length-1)+'건':'')+' 남았어요',8,toCal);
+    }
+  }
+  setInterval(watch,1000);
   function todos(){
+    if(notice){if(Date.now()<notice.until)return [notice];notice=null;}
     var out=running(),pg=document.getElementById('page-auto2');
     /* 📆 캘린더 탭: 오늘 일정 중 체크 안 한 것(연차·휴가 제외) 옆으로 */
     var cal=document.getElementById('page-teamcal');
@@ -49449,7 +49488,7 @@ window.renderFxMake=function(){
   }
   function speak(t,lang){try{var u=new SpeechSynthesisUtterance(t);u.lang=lang;u.pitch=1.4;speechSynthesis.cancel();speechSynthesis.speak(u);}catch(e){}}
   function hello(){
-    if(telling&&cur){speak(cur.msg,'ko-KR');since=Date.now();if(cur.el)cur.el.scrollIntoView({block:'center',behavior:'smooth'});return;}
+    if(telling&&cur){speak(cur.msg,'ko-KR');since=Date.now();if(cur===notice){var go=notice.go;notice=null;if(go)go();tell();return;}if(cur.el)cur.el.scrollIntoView({block:'center',behavior:'smooth'});return;}
     clearTimeout(move);clearTimeout(hiT);
     var r=f.getBoundingClientRect();x=r.left/Z();y=r.top/Z();put(0);clearTimeout(arrive);pose(false);
     f.classList.toggle('flipHi',x>W()-100);f.classList.add('hi');
