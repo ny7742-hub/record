@@ -2755,6 +2755,7 @@ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",
       <button id="hsRedoBtn" onclick="_hsxRedo()" class="bs" style="padding:5px 12px;font-size:12px" title="되돌린 것을 다시 합니다 (Ctrl+Y)">↷ 다시</button>
       <button onclick="hsExportXlsx()" class="bs" style="padding:5px 12px;font-size:12px" title="방송관리 표를 엑셀 파일로 받습니다">📥 엑셀로 받기</button>
       <span id="hsMsg" style="font-size:12px;color:#1b6e82;font-weight:600"></span>
+      <span id="hsWsAt" style="font-size:11px;color:#5b6675"></span>
       <button type="button" class="big-btn" style="margin-left:auto" onclick="bigToggle('hs-table')" title="방송관리 표를 화면 가득 크게 봅니다">⛶ 크게 보기</button>
     </div>
     <!-- 표 사용법 안내 줄은 2026-12-10 영업2팀 "삭제해도 될 것 같습니다"로 뺐다 -->
@@ -28105,6 +28106,62 @@ function _hsTidy(){
   if(ch)saveHomeshopping();
 }
 _hsxLoad();
+/* ── 방송 줄마다 세매 매출(2026-12-30 영업2팀 "방송별로 붙이기") — 방송일부터 같은 홈쇼핑사·같은 상품의 다음 방송 전날까지의 세매 순매출·수량.
+   자료는 주간회의 탭과 같은 ws/wkmSales(자동화 PC wkm-sales.mjs). 계산해서 보여 주기만 한다 — homeshoppingDB에는 저장하지 않는다 */
+var _hsWs={on:false,rows:null,at:0,last:"",err:"",asked:false};
+function _hsWsNm(s){return String(s||"").replace(/\[[^\]}]*[\]}]\s*/g,"").replace(/^\s*[★○◎]?\s*\d{2}(SS|FW|AW|SU|WI)\s*/i,"").replace(/\(.*?\)/g,"").replace(/\s+/g,"").toLowerCase();}
+function _hsWsCo(s){return String(s||"").replace(/\s+/g,"").replace(/홈쇼핑|쇼핑/g,"").toLowerCase();}
+function _hsWsSame(a,b){return !!a&&!!b&&(a.indexOf(b)>=0||b.indexOf(a)>=0);}
+function _hsWsLoad(){
+  if(_hsWs.on||typeof fbDB==="undefined"||!fbDB)return;
+  if(typeof _authState!=="undefined"&&_authState!=="member"&&_authState!=="open")return;
+  _hsWs.on=true;
+  fbDB.ref("ws/wkmSales").on("value",function(snap){
+    try{
+      var v=snap.val();if(typeof v==="string")v=JSON.parse(v);
+      if(!v||!v.d||!v.S||!v.P){_hsWs.rows=[];_hsWs.err="세매 매출 자료가 아직 없습니다";}
+      else{
+        var rows=[],last="",a=String(v.d).split(";");
+        for(var i=0;i<a.length;i++){var f=a[i].split(",");if(f.length<5)continue;var sh=String(v.S[+f[1]]||"");if(sh.indexOf("홈쇼핑|")!==0)continue;
+          var d="20"+f[0].slice(0,2)+"-"+f[0].slice(2,4)+"-"+f[0].slice(4,6);if(d>last)last=d;
+          rows.push({d:d,co:_hsWsCo(sh.slice(4)),nm:_hsWsNm(v.P[+f[2]]),a:Number(f[3])||0,q:Number(f[4])||0});}
+        _hsWs.rows=rows;_hsWs.last=last;_hsWs.at=Date.parse(v.at)||0;_hsWs.err="";
+      }
+    }catch(e){_hsWs.rows=[];_hsWs.err="세매 매출을 읽지 못했습니다";}
+    _hsWsPull();
+    var pg=document.getElementById("page-homeshopping");
+    if(pg&&pg.style.display!=="none")renderHomeshopping();
+  },function(){_hsWs.on=false;});
+}
+/* 자료가 3시간보다 오래됐으면 화면을 연 사람 이름으로 한 번만 자동화 PC에 새로 받기 요청 */
+function _hsWsPull(){
+  if(_hsWs.asked||Date.now()-_hsWs.at<3*60*60*1000)return;
+  if(typeof _saipWatchOk!=="function"||!_saipWatchOk())return;
+  if(!saipReq||_saipReqActive(saipReq.wkm))return;
+  _hsWs.asked=true;
+  _saipReqSet("wkm",{id:Date.now().toString(36),by:_saipMe(),at:new Date().toISOString(),state:"요청",auto:true});
+}
+function _hsWsWhen(){var t=new Date(_hsWs.at);return (t.getMonth()+1)+"/"+t.getDate()+" "+_hsxP2(t.getHours())+":"+_hsxP2(t.getMinutes());}
+/* 줄마다 {q,a,tip} 또는 {t:글,tip} — 방송 목록 순서 그대로 */
+function _hsWsCalc(){
+  var md=function(d){return +d.slice(5,7)+"/"+ +d.slice(8,10);};
+  var K=homeshoppingDB.map(function(r){
+    var d=String(r&&r.date||""),co=_hsWsCo(r&&r.company),nm=_hsWsNm(r&&r.name);
+    return /^\d{4}-\d{2}-\d{2}$/.test(d)&&co&&nm&&!/탈락|제안|검토|취소/.test(String(r.stage||""))?{d:d,co:co,nm:nm}:null;});
+  return K.map(function(k,i){
+    if(!k||!_hsWs.rows)return {t:""};
+    var next="",dup=false;
+    K.forEach(function(o,j){if(!o||j===i||o.co!==k.co||o.nm!==k.nm)return;if(o.d===k.d&&j<i)dup=true;if(o.d>k.d&&(!next||o.d<next))next=o.d;});
+    if(dup)return {t:"↑ 합산",tip:"같은 날 같은 상품 방송 — 위 줄에 합쳐 적었습니다"};
+    if(k.d>_hsWs.last)return _hsAired(homeshoppingDB[i])?{t:"집계 전",tip:"세매에 "+md(k.d)+" 이후 홈쇼핑 매출이 아직 없습니다"}:{t:""};
+    var q=0,a=0,n=0;
+    _hsWs.rows.forEach(function(x){if(x.d<k.d||(next&&x.d>=next))return;if(!_hsWsSame(x.co,k.co)||!_hsWsSame(x.nm,k.nm))return;q+=x.q;a+=x.a;n++;});
+    var to=_hsWs.last;if(next&&next<=_hsWs.last){var p=new Date(next+"T12:00:00");p.setDate(p.getDate()-1);to=p.getFullYear()+"-"+_hsxP2(p.getMonth()+1)+"-"+_hsxP2(p.getDate());}
+    var tip="세매 "+md(k.d)+" ~ "+md(to)+" 순매출(반품 포함)"+(next?" · 다음 방송 "+md(next)+" 전까지":"");
+    return n?{q:q,a:a,tip:tip}:{t:"–",tip:tip+" · 매출 없음"};
+  });
+}
+
 function renderHomeshopping(){setTimeout(_hsxBtns,0);
   var wrap=document.getElementById("hsTableWrap");if(!wrap)return;
   var S=_hsx;
@@ -28114,6 +28171,7 @@ function renderHomeshopping(){setTimeout(_hsxBtns,0);
   if(_hsAutoImg())saveHomeshopping();
   var hadFocus=!!(S.ta&&document.activeElement===S.ta),sl=wrap.scrollLeft,st=wrap.scrollTop;
   var n=homeshoppingDB.length,C=HS_COLS.length;
+  _hsWsLoad();var WS=_hsWsCalc();
   S.r=Math.max(0,Math.min(S.r,n-1));S.er=Math.max(0,Math.min(S.er,n-1));S.c=Math.min(S.c,C-1);S.ec=Math.min(S.ec,C-1);
   var bd="border:1px solid #e1e6ee;";
   var h='<style>#hsTableWrap{position:relative}#hsTableWrap table{user-select:none}'
@@ -28134,15 +28192,20 @@ function renderHomeshopping(){setTimeout(_hsxBtns,0);
   var th='position:sticky;top:0;z-index:2;background:#e3eeee;border:1px solid #e7dcc4;padding:7px 8px;color:#1b6e82;font-weight:700;';
   h+='<table style="border-collapse:collapse;font-size:13px;width:100%;white-space:nowrap"><thead><tr>';
   h+='<th style="'+th+'width:30px" title="번호를 누르면 그 줄 전체 선택 (표는 방송일 순으로 저절로 정렬)">#</th>';
-  HS_COLS.forEach(function(col,c){h+='<th data-c="'+c+'" title="누르면 이 열 전체 선택" style="'+th+'min-width:'+col.w+'px">'+col.label+'</th>';});
+  var wsTip=_hsWs.err?_hsWs.err:(_hsWs.at?"세일즈 매니지먼트 "+_hsWsWhen()+" 자료":"세매 매출 불러오는 중");
+  HS_COLS.forEach(function(col,c){
+    if(col.key==="target")h+='<th style="'+th+'min-width:80px" title="'+_escX(wsTip)+'">세매 수량</th><th style="'+th+'min-width:110px" title="'+_escX(wsTip)+'">세매 순매출</th>';
+    h+='<th data-c="'+c+'" title="누르면 이 열 전체 선택" style="'+th+'min-width:'+col.w+'px">'+col.label+'</th>';});
   h+='<th style="'+th+'width:40px">삭제</th></tr></thead><tbody>';
-  if(!n)h+='<tr><td colspan="'+(C+2)+'" style="padding:30px;text-align:center;color:#000;'+bd+'">＋ 행 추가로 방송 일정을 적거나, 엑셀에서 복사한 표를 여기서 <b>Ctrl+V</b> 하세요</td></tr>';
+  if(!n)h+='<tr><td colspan="'+(C+4)+'" style="padding:30px;text-align:center;color:#000;'+bd+'">＋ 행 추가로 방송 일정을 적거나, 엑셀에서 복사한 표를 여기서 <b>Ctrl+V</b> 하세요</td></tr>';
   homeshoppingDB.forEach(function(row,i){
     var past=_hsAired(row);
     h+='<tr'+(past?' class="hsPast" title="방송이 지난 상품"':'')+' ondragover="hsDragOver('+i+',event)" ondragleave="hsDragLeave(event)" ondrop="hsDrop('+i+',event)" ondragend="hsDragEnd()">';
     h+='<td data-rh="'+i+'" draggable="true" ondragstart="hsDragStart('+i+',event)" title="누르면 줄 선택 · 끌면 순서 변경" style="'+bd+'text-align:center;color:#000;font-weight:700;background:#f8fafc;cursor:grab;user-select:none"><span style="font-size:11px">↕</span><br>'+(i+1)+'</td>';
     HS_COLS.forEach(function(col,c){
       var at=' data-r="'+i+'" data-c="'+c+'"';
+      if(col.key==="target"){var w=WS[i],ws=function(v){return '<td title="'+_escX(w.tip||"")+'" style="'+bd+'padding:5px 8px;text-align:right;font-weight:700;color:#000">'+v+'</td>';};
+        h+=w.a===undefined?ws(w.t)+ws(w.t):ws(w.q.toLocaleString())+ws(w.a.toLocaleString());}
       if(col.type==="img"){
         var inner=row.img
           ?'<img src="'+_escX(row.img)+'" onerror="this.style.display=\'none\'" style="width:48px;height:48px;object-fit:cover;border-radius:5px;display:block;margin:auto" draggable="false">'
@@ -28174,6 +28237,7 @@ function renderHomeshopping(){setTimeout(_hsxBtns,0);
   });
   h+='</tbody></table>';
   wrap.innerHTML=h;
+  var wsAt=document.getElementById("hsWsAt");if(wsAt)wsAt.textContent=_hsWs.err||(_hsWs.at?"세매 매출 "+_hsWsWhen()+" 자료 · 방송일~다음 방송 전 순매출":"");
   _hsFitRows(wrap);
   wrap.scrollLeft=sl;wrap.scrollTop=st;
   S.cells=[];
@@ -28446,13 +28510,13 @@ function _hsxBindWrap(wrap){
 function hsExportXlsx(){
   if(typeof XLSX==="undefined"){alert("엑셀 라이브러리를 아직 못 불러왔습니다");return;}
   var cols=HS_COLS.filter(function(c){return c.type!=="img";});
-  var aoa=[cols.map(function(c){return c.label;})];
-  homeshoppingDB.forEach(function(row){aoa.push(cols.map(function(c){
+  var aoa=[cols.map(function(c){return c.label;}).concat(["세매 수량","세매 순매출"])],WS=_hsWsCalc();
+  homeshoppingDB.forEach(function(row,i){var w=WS[i],ex=w.a===undefined?[w.t,w.t]:[w.q,w.a];aoa.push(cols.map(function(c){
     if(c.type==="calc")return _hsEff(row);
     var v=String(row[c.key]==null?"":row[c.key]);
     if(c.type==="num"&&/^-?[\d,]+(\.\d+)?$/.test(v))return Number(v.replace(/,/g,""));
-    return v;}));});
-  var ws=XLSX.utils.aoa_to_sheet(aoa);ws["!cols"]=cols.map(function(c){return {wpx:c.w};});
+    return v;}).concat(ex));});
+  var ws=XLSX.utils.aoa_to_sheet(aoa);ws["!cols"]=cols.map(function(c){return {wpx:c.w};}).concat([{wpx:80},{wpx:110}]);
   var wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"방송관리");
   var d=new Date();XLSX.writeFile(wb,"홈쇼핑_방송관리_"+d.getFullYear()+_hsxP2(d.getMonth()+1)+_hsxP2(d.getDate())+".xlsx");
 }
