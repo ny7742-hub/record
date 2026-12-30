@@ -49416,8 +49416,12 @@ window.renderFxMake=function(){
   #jvFox.falling .wave,#jvFox.falling .turn,#jvFox.falling .walk{display:none !important}
   #jvFox.falling .fall{display:block}
   #jvFox.falling.fallL .fall{transform:scaleX(-1)}
+  #jvFox .nod,#jvFox.nodding .wave,#jvFox.walking .nod,#jvFox.turning .nod,#jvFox.falling .nod{display:none}
+  #jvFox .nod{background:url(fox-nod.webp) 50% 0/900% 100% no-repeat}   /* 고개 좌우(도리도리) 9장 */
+  #jvFox.nodding:not(.walking):not(.turning):not(.falling) .nod{display:block}
   #jvFox .turn{background:url(fox-turn.webp?v=4) 0 0/3600% 100% no-repeat}
   #jvFox.turning .turn{display:block}
+  #jvFox.spinning .turn{background-image:url(fox-spin.webp)}   /* 한 바퀴 돌 때는 양팔을 벌린다 */
   #jvFoxHi{position:absolute;left:100%;top:0;margin-left:4px;padding:5px 12px;border-radius:14px;background:#fff;color:#141413;border:1px solid #141413;font-weight:800;font-size:15px;white-space:nowrap;visibility:hidden}
   #jvFox.flipHi #jvFoxHi{left:auto;right:100%;margin:0 4px 0 0}
   #jvFox.hi #jvFoxHi,#jvFox.tell #jvFoxHi{visibility:visible}
@@ -49429,7 +49433,7 @@ window.renderFxMake=function(){
   @media print{#jvFox,#jvFoxMenu{display:none}}
   #jvFox.off,#jvFox.off *{visibility:hidden !important;pointer-events:none}   /* 3D 집기 탭과 주간회의(전체회의 보기 포함) 탭에서는 숨김(2026-12-29·30 영업2팀) — 크기 계산은 남게 display 대신 visibility */
 </style>
-<div id="jvFox" role="button" tabindex="0" aria-label="여우에게 인사하기"><span class="fx"><img class="pic wave" src="fox-front.webp?v=4" alt="여우" draggable="false"><span class="pic turn"></span><span class="pic fall"></span><img class="pic walk r" src="fox-walk-r.webp" alt="" draggable="false"><img class="pic walk l" src="fox-walk-l.webp" alt="" draggable="false"></span><span id="jvFoxHi" aria-live="polite">Hello!</span></div>
+<div id="jvFox" role="button" tabindex="0" aria-label="여우에게 인사하기"><span class="fx"><img class="pic wave" src="fox-front.webp?v=4" alt="여우" draggable="false"><span class="pic turn"></span><span class="pic fall"></span><span class="pic nod"></span><img class="pic walk r" src="fox-walk-r.webp" alt="" draggable="false"><img class="pic walk l" src="fox-walk-l.webp" alt="" draggable="false"></span><span id="jvFoxHi" aria-live="polite">Hello!</span></div>
 <script>
 (function(){
   var f=document.getElementById('jvFox'),x=0,y=0,move,hiT,arrive;
@@ -49438,7 +49442,7 @@ window.renderFxMake=function(){
   function H(){return Math.max(0,window.innerHeight/Z()-114);}
   /* 몸 돌리기 — 10도씩 36장 중 지금 각도(at)에서 목표 각도로 한 장씩 넘긴다(2026-12-30 영업2팀 "360도 돌게"). HOME = 손 흔드는 정면 */
   var HOME=2,at=HOME,goal=HOME,full=0,timer=null,sheet=f.querySelector('.turn');
-  function show(){sheet.style.backgroundPosition=(at*100/35)+'% 0';}
+  function show(){f.classList.toggle('spinning',full>0&&!f.classList.contains('walking'));sheet.style.backgroundPosition=(at*100/35)+'% 0';}
   function step(){
     if(full){full--;at=(at+1)%36;}
     else if(at!==goal)at=(at+((goal-at+36)%36<=18?1:35))%36;
@@ -49571,7 +49575,7 @@ window.renderFxMake=function(){
   function ymdPad(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
   /* 📌 여우를 누르면 작은 메뉴 — 브리핑·바로가기 */
   var menu=document.createElement('div');menu.id='jvFoxMenu';menu.setAttribute('role','menu');
-  [['📋 오늘 브리핑',briefing],['🤸 넘어지기',function(){setTimeout(function(){fall(false);},50);}],['📆 캘린더',go('teamcal')],['⚡ AUTO',go('auto2')],['📅 일별매출',go('daily')],['🏭 홈쇼핑 재고',go('stock')],['🗓️ 주간회의',go('wkmtg')]].forEach(function(m){
+  [['📋 오늘 브리핑',briefing],['🙂 도리도리',function(){clearTimeout(move);clearTimeout(arrive);var r=f.getBoundingClientRect();x=r.left/Z();y=r.top/Z();put(0);moving=0;pose(false);setTimeout(nod,1500);move=setTimeout(walk,5000);}],['🤸 넘어지기',function(){setTimeout(function(){fall(false);},50);}],['📆 캘린더',go('teamcal')],['⚡ AUTO',go('auto2')],['📅 일별매출',go('daily')],['🏭 홈쇼핑 재고',go('stock')],['🗓️ 주간회의',go('wkmtg')]].forEach(function(m){
     var q=document.createElement('button');q.type='button';q.textContent=m[0];q.onclick=function(e){e.stopPropagation();closeMenu();m[1]();};menu.appendChild(q);
   });
   document.body.appendChild(menu);
@@ -49702,13 +49706,24 @@ window.renderFxMake=function(){
     var pic=f.querySelector('.fall'),i=0;
     f.classList.toggle('fallL',!!left);f.classList.add('falling');
     (function next(){
-      if(i>=DUR.length){stopFall();move=setTimeout(walk,600);return;}
+      if(i>=DUR.length){stopFall();nod();move=setTimeout(walk,2400);return;}
       pic.style.backgroundPosition=(i*100/19)+'% 0';
       if(i===5){bub.textContent='아야!';f.classList.toggle('flipHi',x>W()-100);f.classList.add('hi');}
       if(i===15)bub.textContent='휴, 괜찮아요';
       fallT=setTimeout(next,DUR[i++]);
     })();
   }
+  /* 🙂 고개 좌우로 흔들기(2026-12-30 영업2팀) — 서 있거나 말할 때 가끔, 일어난 뒤, 메뉴에서 */
+  var nodT=null,NOD=[4,3,2,1,0,1,2,3,4,5,6,7,8,7,6,5,4,3,2,1,0,1,2,3,4,5,6,7,8,7,6,5,4];
+  function nod(){
+    if(nodT||fallT||timer||full||f.classList.contains('walking')||f.classList.contains('off')||document.hidden)return;
+    var pic=f.querySelector('.nod'),i=0;f.classList.add('nodding');
+    (function next(){
+      if(i>=NOD.length){nodT=null;f.classList.remove('nodding');return;}
+      pic.style.backgroundPosition=(NOD[i++]*100/8)+'% 0';nodT=setTimeout(next,55);
+    })();
+  }
+  setTimeout(function(){setInterval(nod,7000);},3500);   /* 한 바퀴(7초마다)와 번갈아 */
   function walk(){
     if(telling||fallT)return;
     var nx=Math.random()*W(),ny=20+Math.random()*Math.max(0,H()-20);
