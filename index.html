@@ -47827,6 +47827,7 @@ function listenMemo(){
   if(S.listening||typeof fbDB==="undefined")return;S.listening=true;
   try{fbDB.ref("ws/wkMtg").on("value",function(s){S.memo=s.val()||{};paintMemo();},function(){});}catch(e){}
   try{fbDB.ref("ws/wkMtgMark").on("value",function(s){S.marks=s.val()||{};if(S.st==="ok")render();},function(){});}catch(e){}
+  try{fbDB.ref("ws/wkMtgYear").on("value",function(s){S.year=s.val()||{};if(S.st==="ok")render();},function(){});}catch(e){}
   try{fbDB.ref("ws/wkMtgBc").on("value",function(s){S.bcMan=s.val()||{};if(S.st==="ok")render();},function(){});}catch(e){}
 }
 /* ❓ 방송일 묻기(2026-12-08) — 반품율을 낼 방송을 못 찾은 홈쇼핑 상품. 적은 날짜는 팀 공유 ws/wkMtgBc[열쇠]="2026-11-20,2026-12-04" */
@@ -48087,6 +48088,21 @@ function hsBroad(a,b,cal){
   out.forEach(function(o){o.t=(o.tm?o.tm+" ":"")+o.co+" "+o.nm.join("+")+" "+o.K+(o.pgm&&!/^btv$/i.test(o.pgm)?" ("+o.pgm+")":"");});
   return out;
 }
+/* 🏆 연간 결산(2026-12-30 영업2팀 "위내용을 전체회의에") — 팀 공유 ws/wkMtgYear/<연도> {title,asof,sections:[{h,lines,head,rows}]}.
+   저장소가 공개라 매출 숫자는 코드에 넣지 않는다. 전체회의에서 그 해의 달을 보면 나온다 */
+function yearCard(y){
+  var Y=(S.year||{})[y];if(!Y||!Y.sections)return "";
+  var body=Y.sections.map(function(c){
+    var t=c.head?'<div style="overflow-x:auto;margin-top:6px"><table style="border-collapse:collapse;width:100%;min-width:'+(c.head.length>4?620:320)+'px"><tr>'+c.head.map(function(h){return '<th '+TH.replace("right","left")+'>'+esc(h)+'</th>';}).join("")+'</tr>'
+      +(c.rows||[]).map(function(r){return '<tr>'+r.map(function(v){return td(esc(v),"text-align:left;white-space:normal");}).join("")+'</tr>';}).join("")+'</table></div>':'';
+    return '<div style="padding:10px 2px;border-top:1px solid #e2e8f0"><b style="font-size:15px">'+esc(c.h)+'</b>'+(c.lines||[]).map(function(l){return '<div style="font-size:13.5px;line-height:1.7">'+esc(l)+'</div>';}).join("")+t+'</div>';}).join("");
+  return card("🏆 "+esc(Y.title||(y+"년 결산"))+' <span style="font-size:12px;font-weight:600;color:#5b6675">'+esc(Y.asof||"")+'</span>',body);
+}
+function yearText(y){
+  var Y=(S.year||{})[y];if(!Y||!Y.sections)return "";
+  return "\n\n■ "+(Y.title||y+"년 결산")+" ("+(Y.asof||"")+")\n"+Y.sections.map(function(c){
+    return "["+c.h+"]\n"+(c.lines||[]).map(function(l){return "- "+l;}).join("\n")+(c.head?"\n"+[c.head].concat(c.rows||[]).map(function(r){return "  "+r.join(" | ");}).join("\n"):"");}).join("\n");
+}
 function card(title,body,extra){return '<div class="card" style="margin-bottom:14px"><div class="sec-title" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">'+title+(extra||"")+'</div>'+body+'</div>';}
 function memoCard(key,auto){
   window._wkmAutoText=auto;
@@ -48149,6 +48165,7 @@ function render(){
       +'<div style="font-size:12.5px;color:#5b6675;margin:-4px 0 10px">전년 연간 합계 '+man(pf.tot)+'원 · 올해 진도율 '+(pf.tot?(CY.cur.tot/pf.tot*100).toFixed(1):"-")+'%</div>'
       +chRows([{C:CM,P:M,evs:evM,label:MN,plabel:"전년 동월"},{C:CY,P:Yr,evs:[],label:"올해 누계",plabel:"전년 동기"}]));
     h+=bcAskCard();
+    h+=yearCard(M.y);
     h+=card("💬 "+MN+" 증감 사유 <span style=\"font-size:12px;font-weight:600;color:#5b6675\">자동 작성</span>",reasonBox(LM));
     h+=card("💬 올해 누계 증감 <span style=\"font-size:12px;font-weight:600;color:#5b6675\">채널별</span>",reasonBox(LY));
     var td2=(S.cal&&S.cal.todo[M.a.slice(0,7)])||[],NM=nextMonth(M);
@@ -48158,7 +48175,7 @@ function render(){
     h+=memoCard(M.key,LM.join("\n")+"\n\n[올해 누계]\n"+LY.join("\n"));
     copy="[영업2팀 전체회의] "+M.label+"\n"+plainTable(CM,M,"■ "+MN+" 매출",evM)+"\n"+plainTable(CY,Yr,"■ 올해 누계")+"- 전년 연간 "+won(pf.tot)+"원\n\n■ "+MN+" 증감 사유\n"+LM.map(function(l){return "- "+l;}).join("\n")
       +"\n\n■ 올해 누계\n"+LY.map(function(l){return "- "+l;}).join("\n")
-      +"\n\n■ "+MN+" 주요 업무\n"+mediaText(M.a,M.b)+"\n\n■ "+NN+" 계획 ("+NM.label+")\n"+mediaText(NM.a,NM.b);
+      +"\n\n■ "+MN+" 주요 업무\n"+mediaText(M.a,M.b)+"\n\n■ "+NN+" 계획 ("+NM.label+")\n"+mediaText(NM.a,NM.b)+yearText(M.y);
   }
   window._wkmCopyText=copy;
   var ota=document.getElementById("wkmMemo"),keep=ota&&{k:ota.dataset.key,v:ota.value,f:document.activeElement===ota,start:ota.selectionStart,end:ota.selectionEnd};
