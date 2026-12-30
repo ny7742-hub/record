@@ -49434,6 +49434,7 @@ window.renderFxMake=function(){
   #jvFox.flipHi #jvFoxHi{left:auto;right:100%;margin:0 4px 0 0}
   #jvFox.hi #jvFoxHi,#jvFox.tell #jvFoxHi{visibility:visible}
   #jvFoxHi{pointer-events:none}
+  @media (max-width:700px){#jvFoxHi{white-space:normal;width:max-content;max-width:196px;word-break:keep-all;overflow-wrap:anywhere;text-align:center;line-height:1.35;font-size:14px}}   /* 휴대폰은 두 줄(2026-12-30 "글자가 화면에 다 안나와요") */
   @keyframes jvFoxHop{0%,13%,100%{transform:translateY(0) scale(1,1)}2.3%{transform:translateY(0) scale(1.08,.9)}5.8%{transform:translateY(-18px) scale(.96,1.05)}9.3%{transform:translateY(0) scale(1.08,.9)}11.2%{transform:translateY(-4px) scale(1,1)}}   /* 6초에 한 번만 깡총(2026-12-30 "횟수를 줄여") */
   #jvFoxMenu{position:fixed;z-index:9001;display:none;grid-template-columns:1fr 1fr;gap:5px;padding:8px;border-radius:14px;background:#fff;border:1px solid #141413;box-shadow:0 8px 24px rgba(0,0,0,.22)}
   #jvFoxMenu.open{display:grid}
@@ -49571,8 +49572,9 @@ window.renderFxMake=function(){
     if(now-dataAt>30*60*1000){
       dataAt=now;
       if(typeof _saipReadyOf==='function')['hs','ds','mv','so'].forEach(function(k){
-        var days=_saipReadyOf(k).map(function(x){return x.date;}).filter(function(x){return x<ymdPad();}).sort();
-        if(days.length)say(SAIP_KINDS[k].label+(k==='mv'||k==='so'?' 등록 ':' 판매등록 ')+(+days[0].slice(5,7))+'/'+(+days[0].slice(8,10))+(days.length>1?' 외 '+(days.length-1)+'일':'')+'이 남았어요',10,go('auto2'));
+        /* 매장출고·창고간이동은 표의 ❌ 미완료(이카운트 기준)만, 홈쇼핑·백화점몰은 자동화 기준일 뒤만 — 파일만 보고 세면 이미 끝난 날까지 "남았어요"(2026-12-30 "무슨말이죠?") */
+        var days=(k==='so'?_a2rSoTodoDays():k==='mv'?_a2rMvTodoDays():_saipReadyOf(k).map(function(x){return x.date;}).filter(function(x){return x>SAIP_BASELINE;})).filter(function(x){return x<ymdPad();}).sort();
+        if(days.length)say(SAIP_KINDS[k].label+(k==='mv'||k==='so'?' ':' 판매')+'등록 안 한 날: '+(+days[0].slice(5,7))+'/'+(+days[0].slice(8,10))+(days.length>1?' 등 '+days.length+'일':''),10,go('auto2'));
       });
       if(typeof stockCheckResults!=='undefined'&&stockCheckResults&&typeof hsOutMin==='function'&&typeof _hsMallOut==='function'){
         var min=hsOutMin(),c=stockCheckResults.filter(function(r){return !_hsMallOut(r)&&r.qty<min;}).length;
@@ -49703,6 +49705,13 @@ window.renderFxMake=function(){
     goTo(nx,ny);
   }
   setInterval(tell,600);
+  /* 말풍선이 화면 옆으로 나가면 안쪽으로 당긴다(걷는 중에도) */
+  setInterval(function(){
+    var b=document.getElementById('jvFoxHi');if(!b||getComputedStyle(b).visibility!=='visible')return;
+    var z=Z(),m=/translateX\((-?[\d.]+)px\)/.exec(b.style.transform),old=m?+m[1]:0,r=b.getBoundingClientRect(),vw=document.documentElement.clientWidth;
+    var L=r.left-old*z,R=r.right-old*z,dx=L<14?14-L:R>vw-14?vw-14-R:0;   /* 걷는 사이 움직이는 만큼 여유 */
+    b.style.transform=dx?'translateX('+(dx/z).toFixed(1)+'px)':'';
+  },40);
   function hideOn3d(){f.classList.toggle('off',['page-floor','page-floor2','page-fxmake','page-wkmtg'].some(function(id){var p=document.getElementById(id);return !!(p&&p.getClientRects().length);}));}
   setInterval(hideOn3d,600);document.addEventListener('click',function(){setTimeout(hideOn3d,0);});hideOn3d();
   window.addEventListener('scroll',tell,{passive:true});
