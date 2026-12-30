@@ -11961,12 +11961,65 @@ function _whsSys(v){
     :lg.length?{done:false,part:true,txt:"일부만",sub:lg.length+"/"+S.length+"장"}:{done:false,txt:X.ec==null?"확인 못 함":"등록안됨"};
   return {pm:pm,ws:ws,ec:ec,X:X,L:L,it:it,D:D,slips:S};
 }
-/* 원본 줄 중 코드·금액이 빈 줄 */
+/* 원본 줄 중 코드·금액이 빈 줄 — 표에서 고친 값(ws/saipFix)을 넣고 본다. 뺀 줄·이미 등록된 줄은 세지 않는다
+   (2026-12-30 영업2팀 "넣었는데 등록 버튼이 안 보입니다" — 원본 코드만 봐서 채워도 '코드 없음'이 남았다) */
+function _whsBlank(r){return !r.had&&(!r.code||!((r.unit||0)>0));}
 function _whsMiss(it){
   var o={code:0,amt:0,rows:[]};if(!it)return o;
-  (it.rows||[]).forEach(function(r){var u=_saipUnitOf("hs",it.mmdd,r).un,nc=!r.code,na=!(u>0);if(nc)o.code++;if(na)o.amt++;if(nc||na)o.rows.push(r);});
-  if(it.status==="unmatched"&&it.bad&&it.bad.length&&!o.rows.length){it.bad.forEach(function(b){if(/코드/.test(b))o.code++;if(/단가|금액|가격/.test(b))o.amt++;});if(!o.code&&!o.amt)o.code=it.bad.length;}
+  (it.rows||[]).forEach(function(r){var fx=_saipFixOf("hs",it.mmdd,r)||{};if(r.had||fx.skip)return;
+    var nc=!(fx.code||r.code),na=!(_saipUnitOf("hs",it.mmdd,r).un>0);if(nc)o.code++;if(na)o.amt++;if(nc||na)o.rows.push(r);});
+  if(it.status==="unmatched"&&it.bad&&it.bad.length&&!(it.rows||[]).some(_whsBlank)){it.bad.forEach(function(b){if(/코드/.test(b))o.code++;if(/단가|금액|가격/.test(b))o.amt++;});if(!o.code&&!o.amt)o.code=it.bad.length;}
   return o;
+}
+/* 받을 때 멈춘(unmatched) 결과를 다시 받아야 하나 — 멈춘 까닭이 빈 칸뿐이고 모두 채웠거나 뺐으면(코드는 상품코드리스트에 있는 것) 다시 안 받고 등록으로 간다 */
+function _whsStale(it){
+  if(!it||it.status!=="unmatched")return false;
+  var B=(it.rows||[]).filter(_whsBlank);
+  if(!B.length||(it.bad||[]).length>B.length)return true;
+  return !B.every(function(r){var fx=_saipFixOf("hs",it.mmdd,r)||{};return fx.skip||(!!_whsRawOf(fx.code||r.code)&&_saipUnitOf("hs",it.mmdd,r).un>0);});
+}
+/* 빈 칸에 넣은 코드·금액 기억(2026-12-30 영업2팀 "한번 입력하면 기억했다가 추후에는 알아서 넣어주세요")
+   _whsLearn — 사람이 채운 줄 → 홈쇼핑 매칭표(ws/hsCodeMatch, 쇼핑몰+주문 상품명)에 '수정함'으로. 세매 자동화(wssales-hs.mjs)도 이 표로 빈 칸을 채운다.
+     **사람이 칸을 고쳤을 때·등록을 눌렀을 때만 부른다** — 화면 그리기에서 부르면 자동화가 시트 줄을 섞어 둔 표를 팀 표에 덮어쓸 수 있다
+   _whsFill — 다음에 같은 상품이 빈 칸으로 오면 ws/saipFix에 넣어 둔다(by "기억"). 금액은 같은 쇼핑몰에서 기억한 것만
+   둘 다 팀 자료를 받기 전에는 아무것도 쓰지 않는다 */
+var _whsSeenFix={};
+function _whsMemoReady(it){return !!(it&&it.rows&&it.rows.length&&typeof hsCodeMatchDB!=="undefined"&&_wsGot.hsCodeMatchDB&&_wsGot.saipFix);}
+function _whsLearn(it){
+  if(!_whsMemoReady(it))return;
+  var K=function(q){return (q.normChannel||"")+"|"+(q.normName||"");},map={},n=0;
+  hsCodeMatchDB.forEach(function(q){map[K(q)]=q;});
+  it.rows.forEach(function(r){
+    var fx=_whsBlank(r)&&_saipFixOf("hs",it.mmdd,r);
+    if(!fx||fx.skip||fx.by==="기억")return;
+    var cc=String(fx.code||r.code||"").toUpperCase(),unit=Number(fx.unit!=null?fx.unit:r.unit)||0,rr=_whsRawOf(cc);
+    if(!rr||!(unit>0))return;
+    var en={channel:r.shop,normChannel:_hsCodeNormChannel(r.shop),colorName:r.prod,normName:_hsCodeNormName(r.prod),colorCode:cc,prodCode:String(rr[1]),prodName:String(rr[2]||""),price:unit,colorShort:String(rr[3]||""),colorKr:String(rr[4]||""),by:fx.by||"",at:fx.at||new Date().toISOString(),fixed:true};
+    var old=map[K(en)];
+    if(old&&old.fixed&&(old.parts||String(old.at||"")>=en.at||(old.colorCode===cc&&Number(old.price)===unit)))return;
+    en.fixCc=!r.code||!!(old&&old.fixed&&old.fixCc);en.fixAmt=!!(old&&old.fixed&&old.fixAmt);   /* 빈 금액은 fixAmt 없이도 채워진다 — 원본에 금액이 있는 날까지 덮지 않게 */
+    map[K(en)]=en;n++;
+  });
+  if(n){hsCodeMatchDB=Object.keys(map).map(function(q){return map[q];});try{saveHsCodeMatchDB();}catch(e){}}
+}
+function _whsFill(it){
+  if(!_whsMemoReady(it))return;
+  var n=0;
+  it.rows.forEach(function(r){
+    if(!_whsBlank(r))return;
+    var key=_saipFixKey(r),sk=it.mmdd+"|"+key;
+    if(_saipFixOf("hs",it.mmdd,r)){_whsSeenFix[sk]=1;return;}
+    if(_whsSeenFix[sk])return;   /* 이 화면에서 사람이 지운 칸은 다시 채우지 않는다 */
+    var m=_hsFindMatch(r.shop,r.prod);
+    if(!m||!m.fixed||m.bad||m.parts||hsCodeMatchDB.indexOf(m)<0)return;
+    var add={},cp={};
+    if(!r.code&&_whsRawOf(m.colorCode)){add.code=String(m.colorCode).toUpperCase();cp.code=1;}
+    if(!((r.unit||0)>0)&&Number(m.price)>0&&m.normChannel===_hsCodeNormChannel(r.shop)){add.unit=Number(m.price);cp.unit=1;}
+    if(add.code==null&&add.unit==null)return;
+    add.cp=cp;add.by="기억";add.at=new Date().toISOString();   /* cp = 따라 바뀐 칸 — 한 줄을 고치면 같은 상품 줄도 같이 바뀐다(whsPmSame) */
+    saipFix.hs=saipFix.hs||{};(saipFix.hs[it.mmdd]=saipFix.hs[it.mmdd]||{})[key]=add;n++;
+  });
+  if(n)wsSetItem("saipFix",JSON.stringify(saipFix));
 }
 /* 2026-11-23 영업2팀 "홈쇼핑도 바꿔줘"(이카운트는 등록여부 확인만) — 홈쇼핑 ③에서 이카운트 체크칸을 빼고 등록 여부만 보인다. 다시 켜려면 false */
 var WHS_EC_CHECK_ONLY=true;
@@ -12142,7 +12195,7 @@ function whsMainGo(){
   var v=_whsDate();if(!v){alert("날짜를 골라 주세요.");return;}
   var Y=_whsSys(v),it=Y.it,P=_a2rSaip("hs",v),Z=_x0State("hs",v);
   var fresh=!!(it&&it.at&&Date.now()-new Date(it.at).getTime()<2*3600*1000);
-  var ms=_whsMiss(it),fixNeed=!!it&&(ms.code>0||ms.amt>0||it.status==="unmatched");
+  var ms=_whsMiss(it),fixNeed=!!it&&(ms.code>0||ms.amt>0||_whsStale(it));
   if(!Y.pm.done&&(!it||!fresh||_whsNoFile(v)||fixNeed||_saipGetFail(it))){if(!Z.ok&&!Z.run)_wsChkReq(v,true);a2rSaipGo("hs",v);return;}
   if(!Z.ok){_wsChkReq(v,true);whsRender();return;}   /* ② 중복 검사(처음) — 결과 보고 체크를 고른 뒤 ③ */
   if(!_x3Fresh("hs",v,Date.now()-5*60000)){if(!(_x3Wait.hs&&_x3Wait.hs.v===v))_x3Wait.hs={v:v,at:Date.now()};_wsChkReq(v,true);whsRender();return;}   /* ③ = 중복 검사부터 새로(5분 안에 한 게 없으면) → 끝나면 whsRegGo */
@@ -12157,6 +12210,7 @@ function whsRegGo(){
   if(typeof _saipWatchOk==="function"&&!_saipWatchOk()&&!confirm("자동화 PC 신호가 없습니다. 요청만 남길까요?"))return;
   var nm=[pk.ws?"세매":"",pk.ec?"이카운트":""].filter(Boolean).join(" · ");
   if(!confirm("홈쇼핑 "+md+" 매출을 "+nm+"에 등록합니다."+"\n\n"+(pk.ws?"세매 등록":"")+(pk.ws&&pk.ec?" · ":"")+(pk.ec?"이카운트 판매입력(판매일보에 그 날 줄이 들어오면)":"")+"\n\n되돌리기 어렵습니다. 진행할까요?"))return;
+  _whsLearn(Y.it);   /* 채운 값을 기억해 둔 뒤 올린다 */
   _whsRunSet({day:v,pm:false,ws:!!pk.ws,ec:!!pk.ec,at:new Date().toISOString(),by:_saipMe()});
   _whsOpen[v]=true;
   if(pk.ws)whsGo({auto:true});
@@ -12188,7 +12242,9 @@ function whsRender(){
   if(!v){box.innerHTML="";return;}
   var R=(saipReq||{}).whs,busy=_saipReqActive(R),H=(wssalesHs||{})[mmdd]||null;
   if(busy&&H&&R.id&&H.id!==R.id)H=null;
-  var Y=_whsSys(v),it=Y.it,P=_a2rSaip("hs",v),pmBusy=!!(P&&P.act),Z=_x0State("hs",v),ms=_whsMiss(it);
+  var Y=_whsSys(v),it=Y.it,P=_a2rSaip("hs",v),pmBusy=!!(P&&P.act),Z=_x0State("hs",v);
+  if(!Y.ws.done&&!pmBusy)_whsFill(it);
+  var ms=_whsMiss(it);
   /* 세매 등록이 끝났는데 세 곳 확인이 그보다 앞이면 한 번 다시 확인(줄마다 '미등록'이 남지 않게, 2026-11-24) */
   {var rg0=Y.D.mine&&Y.D.H.steps.reg,ck0=(wssalesDayChk||{})[v+"|홈쇼핑"];
    if(rg0&&rg0.at&&(!ck0||!ck0.at||new Date(ck0.at)<new Date(rg0.at))&&!Z.run){window._whsAutoChk=window._whsAutoChk||{};if(window._whsAutoChk[v]!==rg0.at){window._whsAutoChk[v]=rg0.at;setTimeout(function(){_wsChkReq(v,true);},0);}}}
@@ -12211,7 +12267,7 @@ function whsRender(){
   /* ── 단추 ── */
   var fresh=!!(it&&it.at&&Date.now()-new Date(it.at).getTime()<2*3600*1000),nofile=_whsNoFile(v);
   var anyPick=pk.pm||pk.ws||pk.ec,runAct=busy||pmBusy||_saipReqActive((saipReq||{}).es)&&((saipReq||{}).es.whs===v);
-  var fixNeed=!Y.pm.done&&!!it&&(ms.code>0||ms.amt>0||it.status==="unmatched");   /* 코드·금액 빈 줄 — 채우고 다시 받아야 */
+  var fixNeed=!Y.pm.done&&!!it&&(ms.code>0||ms.amt>0||_whsStale(it));   /* 코드·금액 빈 줄 — 채우고 다시 받아야 */
   var stage=Y.pm.done?(!Z.ok?2:3):(!it||!fresh||nofile||fixNeed||_saipGetFail(it)?1:!Z.ok?2:3);
   /* 판매등록건(파일 받은 줄)이 세매에 아직 안 올라갔는지 — 카드 제목·버튼 깜빡임에 같이 쓴다 */
   var needReg=!Y.ws.done&&!!it&&(it.rows||[]).length>0&&!nofile;
@@ -12251,11 +12307,13 @@ function whsRender(){
       var rk=function(o){return o.need?0:o.orig?1:o.r.had||o.sk?3:2;};
       RR.sort(function(a,b){return rk(a)-rk(b)||a.i-b.i;});
       var needN=RR.filter(function(o){return o.need;}).length,fixN=RR.filter(function(o){return o.orig&&!o.need;}).length;
+      var bar=Y.ws.done?"":_a2UnderBar("whsMainGo",runAct||_x3Wait.hs&&_x3Wait.hs.v===v||stage===2&&Z.run?"run":stage===1?"get":stage===2?"chk":anyPick?"reg":"none",
+        fixNeed?'<a class="a2-btn sub" href="'+WHS_SHEET+'" target="_blank" rel="noopener">📝 매칭표 시트 ↗</a>':"");
       b1+=_saipColorSum("hs",it.mmdd,rows);   /* 상품 컬러별 수량(2026-12-11) */
       b1+='<div style="overflow:auto;max-height:340px;margin-top:4px;border:1px solid #e2e8f0;border-radius:6px"><table style="border-collapse:collapse;width:100%;font-size:12px"><tr style="background:#f1f5f9;text-align:left;position:sticky;top:0;z-index:1"><th style="padding:2px 6px">쇼핑몰</th><th style="padding:2px 6px">상품명</th><th style="padding:2px 6px">상품코드</th><th style="padding:2px 6px;text-align:right">수량</th><th style="padding:2px 6px;text-align:right">'+(canEd?'금액(개당)':'금액')+'</th>'+'<th style="padding:2px 6px;text-align:center" title="세매는 그 날 그 쇼핑몰(매장) 금액으로 봅니다">세매</th><th style="padding:2px 6px;text-align:center" title="이카운트는 그 날 그 거래처 전표로 봅니다">이카운트</th>'+(canEd?'<th style="padding:2px 6px"></th>':'')+'</tr>'
         +_a2CapRows("hs"+v,RR.map(function(o){
           var r=o.r,fx=o.fx,sk=o.sk,code=o.code,U=o.U,u=o.u,ed=canEd&&!r.had&&!sk,key=_saipFixKey(r),ou=r.origUnit!=null?r.origUnit:(r.unit||0);
-          var at=' data-saipfix="1" data-kind="hs" data-mmdd="'+e(it.mmdd)+'" data-key="'+e(key)+'" onchange="saipFixSet(this);whsPmSame(this);setTimeout(function(){if(!_saipFixEditing())whsRender();},0)" onkeydown="if(event.key===\'Enter\')this.blur()" spellcheck="false"';
+          var at=' data-saipfix="1" data-kind="hs" data-mmdd="'+e(it.mmdd)+'" data-key="'+e(key)+'" onchange="saipFixSet(this);whsPmSame(this);_whsLearn(_saipItemOf(\'hs\',_whsDate()));setTimeout(function(){if(!_saipFixEditing())whsRender();},0)" onkeydown="if(event.key===\'Enter\')this.blur()" onblur="setTimeout(function(){if(!_saipFixEditing())whsRender();},0)" spellcheck="false"';
           var cC=ed?'<input'+at+' data-field="code" data-orig="'+e(r.origCode||r.code||"")+'" value="'+e(code)+'" placeholder="코드 없음" style="'+inp+'width:130px;background:'+(!code?'#fff!important;border:2px solid #b85f3e!important':fx.code?'#fef9c3':'#fffdf5')+'">':(code?e(code):'코드 없음');
           var cA=ed?'<input'+at+' data-field="unit" inputmode="numeric" data-orig="'+ou+'" value="'+(u>0?f(u):'')+'" placeholder="개당 금액" title="개당 금액 — 금액 = 개당 × 수량" style="'+inp+'width:78px;text-align:right;background:'+(!(u>0)?'#fff!important;border:2px solid #b85f3e!important':U.fixed?'#fef9c3':'#fffdf5')+'">'+((r.qty||0)>1&&u>0?' <span style="color:#5b6675">= '+f(u*r.qty)+'</span>':''):(u>0?f(u*(r.qty||0)):'금액 없음');
           var del=canEd&&!r.had?'<td style="'+td+'"><button data-kind="hs" data-mmdd="'+e(it.mmdd)+'" data-key="'+e(key)+'" onclick="wdsRowDel(this)" title="'+(sk?'되살리기 — 다시 등록합니다':'삭제 — 등록하지 않습니다')+'" style="font-size:11.5px;font-weight:700;padding:0 7px;border:1px solid '+(sk?'#cbd5e1':'#fecaca')+';background:'+(sk?'#fff':'#fef2f2')+';color:'+(sk?'#334155':'#b91c1c')+';border-radius:5px;cursor:pointer;width:auto">'+(sk?'↩ 되살리기':'🗑 삭제')+'</button></td>':canEd?'<td style="'+td+'"></td>':'';
@@ -12263,8 +12321,7 @@ function whsRender(){
           return '<tr'+trs+'><td style="'+td+'">'+e(r.shop||"")+'</td><td style="'+td.replace("white-space:nowrap;","")+'min-width:170px">'+e(r.prod||"")+'</td><td style="'+td+'font-family:monospace;'+(!ed&&!code&&!sk?bad:'')+'">'+cC+'</td><td style="'+td+'text-align:right">'+f(r.qty)+'</td><td style="'+td+'text-align:right;'+(!ed&&!(u>0)&&!sk?bad:'')+'">'+cA+'</td>'+_x3Cells('hs',v,r,Y,td)+del+'</tr>';
         }))+'</table></div>';
       if(canEd&&(needN||fixN))b1+='<div style="font-size:12px;margin-top:6px;color:'+(needN?'#b91c1c':'#047857')+';font-weight:700">'+(needN?'⚠ 채울 줄 '+needN+'개 — 맨 위 색칠된 줄의 상품코드·개당 금액을 칸에 바로 쓰거나 🗑 삭제하세요':'✅ 빈 줄을 모두 채웠습니다 ('+fixN+'줄)')+' <span style="color:#5b6675;font-weight:400">· 고친 값은 저절로 저장됩니다(팀 공유)</span></div>';
-      if(!Y.ws.done)b1+=_a2UnderBar("whsMainGo",runAct||_x3Wait.hs&&_x3Wait.hs.v===v||stage===2&&Z.run?"run":stage===1?"get":stage===2?"chk":anyPick?"reg":"none",
-        fixNeed?'<a class="a2-btn sub" href="'+WHS_SHEET+'" target="_blank" rel="noopener">📝 매칭표 시트 ↗</a>':"");
+      b1+=bar;
     }
     if(it.status==="unmatched"&&it.bad&&it.bad.length&&!rows.length)b1+='<div style="color:#b91c1c;font-size:12px;margin-top:3px">'+it.bad.slice(0,8).map(e).join("<br>")+(it.bad.length>8?'<br>… 외 '+(it.bad.length-8)+'줄':'')+'</div>';
     if(rows.length&&!Y.ws.done){}   /* 표 아래 단추(_a2UnderBar)가 맡는다 */
