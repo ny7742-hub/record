@@ -49177,10 +49177,10 @@ window.renderFxMake=function(){
 <style>
   #jvFox{position:fixed;left:0;top:0;width:84px;height:110px;z-index:9000;cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent;will-change:transform}
   #jvFox .fx{display:block}
-  #jvFox.left .fx{transform:scaleX(-1)}
-  #jvFox img{display:block;width:84px;height:110px;transform-origin:50% 100%;animation:jvFoxHop 1.4s ease-in-out infinite;filter:drop-shadow(0 5px 4px rgba(0,0,0,.32))}
-  #jvFox .side,#jvFox.walking .front{display:none}   /* 서 있을 때 비스듬한 앞모습, 걸을 때 옆모습(3D 그림, 2026-12-29) */
-  #jvFox.walking .side{display:block}
+  #jvFox .pic{display:block;width:84px;height:110px;transform-origin:50% 100%;animation:jvFoxHop 1.4s ease-in-out infinite;filter:drop-shadow(0 5px 4px rgba(0,0,0,.32))}
+  #jvFox .turn,#jvFox.turning .wave{display:none}   /* 정면에 서 있을 때 손 흔들기, 돌거나 걸을 때 360도 그림 36장(3D 모델에서 뽑음, 2026-12-30) */
+  #jvFox .turn{background:url(fox-turn.webp) 0 0/3600% 100% no-repeat}
+  #jvFox.turning .turn{display:block}
   #jvFoxHi{position:absolute;left:100%;top:0;margin-left:4px;padding:5px 12px;border-radius:14px;background:#fff;color:#141413;border:1px solid #141413;font-weight:800;font-size:15px;white-space:nowrap;visibility:hidden}
   #jvFox.flipHi #jvFoxHi{left:auto;right:100%;margin:0 4px 0 0}
   #jvFox.hi #jvFoxHi,#jvFox.tell #jvFoxHi{visibility:visible}
@@ -49189,45 +49189,36 @@ window.renderFxMake=function(){
   @media print{#jvFox{display:none}}
   #jvFox.off,#jvFox.off *{visibility:hidden !important;pointer-events:none}   /* 3D 집기 탭에서는 숨김(2026-12-29 영업2팀) — 크기 계산은 남게 display 대신 visibility */
 </style>
-<div id="jvFox" role="button" tabindex="0" aria-label="여우에게 인사하기"><span class="fx"><img class="front" src="fox-front.webp?v=2" alt="여우" draggable="false"><img class="side" src="fox-side.webp" alt="" draggable="false"></span><span id="jvFoxHi" aria-live="polite">Hello!</span></div>
+<div id="jvFox" role="button" tabindex="0" aria-label="여우에게 인사하기"><span class="fx"><img class="pic wave" src="fox-front.webp?v=3" alt="여우" draggable="false"><span class="pic turn"></span></span><span id="jvFoxHi" aria-live="polite">Hello!</span></div>
 <script>
 (function(){
   var f=document.getElementById('jvFox'),x=0,y=0,move,hiT,arrive;
   function Z(){return f.getBoundingClientRect().width/f.offsetWidth||1;}   /* 자비스 화면 확대(zoom) 배율 */
   function W(){return Math.max(0,document.documentElement.clientWidth/Z()-84);}
   function H(){return Math.max(0,window.innerHeight/Z()-114);}
-  /* 몸 돌리기(2026-12-30 영업2팀 "회전할때 자연스럽게") — 옆으로 돌아선 순간(90°)에 그림·방향을 바꾸고 마저 돈다 */
-  var want=[false,false],turning=null;
-  var spins=[];   /* 제자리 한 바퀴가 도는 동안의 예약 */
+  /* 몸 돌리기 — 10도씩 36장 중 지금 각도(at)에서 목표 각도로 한 장씩 넘긴다(2026-12-30 영업2팀 "360도 돌게"). HOME = 손 흔드는 정면 */
+  var HOME=2,at=HOME,goal=HOME,full=0,timer=null,sheet=f.querySelector('.turn');
+  function show(){sheet.style.backgroundPosition=(at*100/35)+'% 0';}
+  function step(){
+    if(full){full--;at=(at+1)%36;}
+    else if(at!==goal)at=(at+((goal-at+36)%36<=18?1:35))%36;
+    else{timer=null;if(!f.classList.contains('walking')&&at===HOME)f.classList.remove('turning');return;}
+    show();timer=setTimeout(step,full?60:30);
+  }
+  function run(){f.classList.add('turning');show();if(!timer)timer=setTimeout(step,30);}
   function pose(walking,left){
-    if(walking){spins.forEach(clearTimeout);spins=[];}   /* 걷기 시작하면 돌기를 멈춘다 */
-    else if(spins.length)return;
-    turnTo(walking,left);
+    f.classList.toggle('walking',walking);
+    if(walking)full=0;   /* 걷기 시작하면 한 바퀴를 멈춘다 */
+    var g=walking?(left?27:9):HOME;
+    if(g===goal)return;
+    goal=g;run();
   }
-  /* 제자리 한 바퀴(2026-12-30 영업2팀 "회전을 안 해요") — 서 있거나 말할 때 6초마다: 앞 → 옆 → 반대 옆 → 반대 앞 → 앞 */
+  /* 제자리 한 바퀴 — 서 있거나 말할 때 7초마다, 누를 때 */
   function spin(){
-    if(spins.length||turning||want[0]||document.hidden||f.classList.contains('off'))return;
-    spins=[[true,false],[true,true],[false,true],[false,false]].map(function(s,i){
-      return setTimeout(function(){turnTo(s[0],s[1]);if(i===3)spins=[];},i*520);
-    });
+    if(full||timer||f.classList.contains('walking')||document.hidden||f.classList.contains('off'))return;
+    full=36;run();
   }
-  setInterval(spin,6000);
-  function turnTo(walking,left){
-    if(walking===want[0]&&left===want[1])return;
-    want=[walking,left];
-    if(turning)return;   /* 도는 중이면 반 바퀴 때 마지막 값이 적용된다 */
-    var fx=f.querySelector('.fx'),m=function(){return f.classList.contains('left')?-1:1;};
-    var apply=function(){f.classList.toggle('walking',want[0]);f.classList.toggle('left',want[1]);fx.style.transform=want[1]?'scaleX(-1)':'';};
-    if(!fx.animate){apply();return;}
-    var t=function(deg){return 'perspective(320px) rotateY('+deg+'deg) scaleX('+m()+')';};
-    turning=fx.animate([{transform:t(0)},{transform:t(90)}],{duration:170,easing:'ease-in',fill:'forwards'});
-    turning.onfinish=function(){
-      var first=turning;apply();
-      turning=fx.animate([{transform:t(-90)},{transform:t(0)}],{duration:210,easing:'ease-out'});
-      first.cancel();
-      turning.onfinish=function(){turning=null;var w=want;if(w[0]!==f.classList.contains('walking')||w[1]!==f.classList.contains('left')){want=[];turnTo(w[0],w[1]);}};
-    };
-  }
+  setInterval(spin,7000);
   function put(sec){f.style.transition=sec?'transform '+sec+'s linear':'none';f.style.transform='translate('+x+'px,'+y+'px)';}
   /* AUTO 탭에서 할 수 있는 등록이 있으면 그 단추 옆으로 가서 알려 준다 — 코스트코는 window._ccFoxMsg(새 주문·물류 회신), 나머지는 📍 지금 상황판의 「내 차례」 칸.
      여럿이면 7초마다 돌아가며(화면에 보이는 단추 먼저), 누르면 그 단추를 화면 가운데로 내리고 읽어 준다 */
@@ -49326,14 +49317,14 @@ window.renderFxMake=function(){
     var nx=Math.random()*W(),ny=20+Math.random()*Math.max(0,H()-20);
     var sec=Math.min(12,Math.max(2,Math.hypot(nx-x,ny-y)/70));
     pose(true,nx<x);x=nx;y=ny;put(sec);
-    clearTimeout(arrive);arrive=setTimeout(function(){pose(false,want[1]);},sec*1000);
+    clearTimeout(arrive);arrive=setTimeout(function(){pose(false);},sec*1000);
     move=setTimeout(walk,sec*1000+1000+Math.random()*3000);
   }
   function speak(t,lang){try{var u=new SpeechSynthesisUtterance(t);u.lang=lang;u.pitch=1.4;speechSynthesis.cancel();speechSynthesis.speak(u);}catch(e){}}
   function hello(){
     if(telling&&cur){speak(cur.msg,'ko-KR');since=Date.now();if(cur.el)cur.el.scrollIntoView({block:'center',behavior:'smooth'});return;}
     clearTimeout(move);clearTimeout(hiT);
-    var r=f.getBoundingClientRect();x=r.left/Z();y=r.top/Z();put(0);clearTimeout(arrive);pose(false,want[1]);
+    var r=f.getBoundingClientRect();x=r.left/Z();y=r.top/Z();put(0);clearTimeout(arrive);pose(false);
     f.classList.toggle('flipHi',x>W()-100);f.classList.add('hi');
     hiT=setTimeout(function(){f.classList.remove('hi');walk();},2000);
     spin();speak('Hello!','en-US');
