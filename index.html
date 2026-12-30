@@ -28126,7 +28126,7 @@ function _hsWsLoad(){
         var rows=[],last="",a=String(v.d).split(";");
         for(var i=0;i<a.length;i++){var f=a[i].split(",");if(f.length<5)continue;var sh=String(v.S[+f[1]]||"");if(sh.indexOf("홈쇼핑|")!==0)continue;
           var d="20"+f[0].slice(0,2)+"-"+f[0].slice(2,4)+"-"+f[0].slice(4,6);if(d>last)last=d;
-          rows.push({d:d,co:_hsWsCo(sh.slice(4)),nm:_hsWsNm(v.P[+f[2]]),a:Number(f[3])||0,q:Number(f[4])||0});}
+          rows.push({d:d,co:_hsWsCo(sh.slice(4)),nm:_hsWsNm(v.P[+f[2]]),sn:sh.slice(4),pn:String(v.P[+f[2]]||""),a:Number(f[3])||0,q:Number(f[4])||0});}
         _hsWs.rows=rows;_hsWs.last=last;_hsWs.at=Date.parse(v.at)||0;_hsWs.err="";
       }
     }catch(e){_hsWs.rows=[];_hsWs.err="세매 매출을 읽지 못했습니다";}
@@ -28151,6 +28151,7 @@ function _hsWsCalc(W){W=W||_hsWs;   /* 주간회의 탭도 같은 계산을 쓴�
   var K=homeshoppingDB.map(function(r){
     var d=String(r&&r.date||""),co=_hsWsCo(r&&r.company),nm=_hsWsNm(r&&r.name);
     return /^\d{4}-\d{2}-\d{2}$/.test(d)&&co&&nm&&!/탈락|제안|검토|취소/.test(String(r.stage||""))?{d:d,co:co,nm:nm,set:_hsWsSet(r.name)}:null;});
+  (W.rows||[]).forEach(function(x){x.hit=false;});
   return K.map(function(k,i){
     if(!k||!W.rows)return {t:""};
     var next="",dup=false;
@@ -28158,7 +28159,7 @@ function _hsWsCalc(W){W=W||_hsWs;   /* 주간회의 탭도 같은 계산을 쓴�
     if(dup)return {t:"↑ 합산",tip:"같은 날 같은 상품 방송 — 위 줄에 합쳐 적었습니다"};
     if(k.d>W.last)return _hsAired(homeshoppingDB[i])?{t:"집계 전",tip:"세매에 "+md(k.d)+" 이후 홈쇼핑 매출이 아직 없습니다"}:{t:""};
     var q=0,a=0,n=0,by={};
-    W.rows.forEach(function(x){if(x.d<k.d||(next&&x.d>=next))return;if(!_hsWsSame(x.co,k.co))return;var t="";if(k.set){t=k.set.filter(function(w){return x.nm.slice(-w.length)===w;})[0];if(!t)return;by[t]=(by[t]||0)+x.q;}else if(!_hsWsSame(x.nm,k.nm))return;q+=x.q;a+=x.a;n++;});
+    W.rows.forEach(function(x){if(x.d<k.d||(next&&x.d>=next))return;if(!_hsWsSame(x.co,k.co))return;var t="";if(k.set){t=k.set.filter(function(w){return x.nm.slice(-w.length)===w;})[0];if(!t)return;by[t]=(by[t]||0)+x.q;}else if(!_hsWsSame(x.nm,k.nm))return;q+=x.q;a+=x.a;n++;x.hit=true;});
     var to=W.last;if(next&&next<=W.last){var p=new Date(next+"T12:00:00");p.setDate(p.getDate()-1);to=p.getFullYear()+"-"+_hsxP2(p.getMonth()+1)+"-"+_hsxP2(p.getDate());}
     var tip="세매 "+md(k.d)+" ~ "+md(to)+" 순매출(반품 포함)"+(next?" · 다음 방송 "+md(next)+" 전까지":"")+(k.set&&n?" · 낱개 "+k.set.map(function(w){return w+" "+(by[w]||0).toLocaleString();}).join(" + "):"");
     return n?{q:q,a:a,tip:tip}:{t:"–",tip:tip+" · 매출 없음"};
@@ -28170,6 +28171,14 @@ function _hsSum(WS){
   var t={q:0,a:0,target:0,sold:0},num=function(v){return Number(String(v==null?"":v).replace(/,/g,""))||0;};
   homeshoppingDB.forEach(function(r,i){var w=WS[i];if(w&&w.a!==undefined){t.q+=w.q;t.a+=w.a;}t.target+=num(r.target);t.sold+=num(r.sold);});
   return t;
+}
+/* 방송 외 매출(2026-12-30 영업2팀 "보이게 해줘") — 세매 올해 홈쇼핑 전체에서 방송 줄에 잡히지 않은 것. _hsWsCalc 뒤에 부른다(x.hit) */
+function _hsRest(){
+  if(!_hsWs.rows||!_hsWs.rows.length||!_hsWs.last)return null;
+  var y=_hsWs.last.slice(0,4),all={q:0,a:0},rest={q:0,a:0},by={};
+  _hsWs.rows.forEach(function(x){if(x.d.slice(0,4)!==y)return;all.q+=x.q;all.a+=x.a;if(x.hit)return;rest.q+=x.q;rest.a+=x.a;var k=x.sn+" · "+x.pn;by[k]=(by[k]||0)+x.a;});
+  var top=Object.keys(by).sort(function(a,b){return by[b]-by[a];}).slice(0,5).map(function(k){return k+" "+by[k].toLocaleString()+"원";});
+  return {y:y,all:all,rest:rest,tip:"방송 줄에 잡히지 않은 세매 매출 — 방송 줄이 없는 상품, 첫 방송 전 판매, 직매입 납품 등\n큰 것부터:\n"+top.join("\n")};
 }
 function renderHomeshopping(){setTimeout(_hsxBtns,0);
   var wrap=document.getElementById("hsTableWrap");if(!wrap)return;
@@ -28245,9 +28254,11 @@ function renderHomeshopping(){setTimeout(_hsxBtns,0);
     h+='<td style="'+bd+'text-align:center"><button onclick="hsDelRow('+i+')" style="background:#fee2e2;border:1px solid #fca5a5;color:#dc2626;border-radius:5px;font-size:12px;font-weight:700;cursor:pointer;padding:3px 8px">✕</button></td></tr>';
   });
   h+='</tbody>';
-  if(n){var T=_hsSum(WS),tc=function(v,al,extra){return '<td'+(extra||'')+' style="position:sticky;bottom:0;z-index:2;background:#e3eeee;border:1px solid #e7dcc4;border-top:2px solid #1b6e82;padding:7px 8px;font-weight:800;color:#000;text-align:'+(al||'right')+'">'+v+'</td>';};
-    h+='<tfoot><tr>'+tc('합계 ('+n+'줄)','left',' colspan="'+(HS_COLS.map(function(c){return c.key;}).indexOf("target")+1)+'"')+tc(T.q.toLocaleString())+tc(T.a.toLocaleString())
-      +tc(T.target?T.target.toLocaleString():'')+tc(T.sold?T.sold.toLocaleString():'')+tc('','left',' colspan="'+(C-HS_COLS.map(function(c){return c.key;}).indexOf("sold"))+'"')+'</tr></tfoot>';}
+  if(n){var T=_hsSum(WS),R=_hsRest(),ti=HS_COLS.map(function(c){return c.key;}).indexOf("target"),si=HS_COLS.map(function(c){return c.key;}).indexOf("sold");
+    var tc=function(v,al,extra){return '<td'+(extra||'')+' style="background:#e3eeee;border:1px solid #e7dcc4;padding:7px 8px;font-weight:800;color:#000;text-align:'+(al||'right')+'">'+v+'</td>';};
+    var line=function(label,q,a,tg,sd,tip){return '<tr'+(tip?' title="'+_escX(tip)+'"':'')+'>'+tc(label,'left',' colspan="'+(ti+1)+'"')+tc(q.toLocaleString())+tc(a.toLocaleString())+tc(tg?tg.toLocaleString():'')+tc(sd?sd.toLocaleString():'')+tc('','left',' colspan="'+(C-si)+'"')+'</tr>';};
+    h+='<tfoot style="position:sticky;bottom:0;z-index:2;border-top:2px solid #1b6e82">'+line('합계 (방송 '+n+'줄)',T.q,T.a,T.target,T.sold,'')
+      +(R?line('방송 외 매출 ('+R.y+')',R.rest.q,R.rest.a,0,0,R.tip)+line('세매 '+R.y+' 홈쇼핑 전체',R.all.q,R.all.a,0,0,'세일즈 매니지먼트 홈쇼핑 매출 전체(반품 포함)'):'')+'</tfoot>';}
   h+='</table>';
   wrap.innerHTML=h;
   var wsAt=document.getElementById("hsWsAt");if(wsAt)wsAt.textContent=_hsWs.err||(_hsWs.at?"세매 매출 "+_hsWsWhen()+" 자료 · 방송일~다음 방송 전 순매출":"");
@@ -28530,6 +28541,7 @@ function hsExportXlsx(){
     if(c.type==="num"&&/^-?[\d,]+(\.\d+)?$/.test(v))return Number(v.replace(/,/g,""));
     return v;}).concat(ex));});
   var T=_hsSum(WS);aoa.push(cols.map(function(c){return c.key==="name"?"합계":c.key==="target"?(T.target||""):c.key==="sold"?(T.sold||""):"";}).concat([T.q,T.a]));
+  var R=_hsRest();if(R)[["방송 외 매출 ("+R.y+")",R.rest],["세매 "+R.y+" 홈쇼핑 전체",R.all]].forEach(function(L){aoa.push(cols.map(function(c){return c.key==="name"?L[0]:"";}).concat([L[1].q,L[1].a]));});
   var ws=XLSX.utils.aoa_to_sheet(aoa);ws["!cols"]=cols.map(function(c){return {wpx:c.w};}).concat([{wpx:80},{wpx:110}]);
   var wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"방송관리");
   var d=new Date();XLSX.writeFile(wb,"홈쇼핑_방송관리_"+d.getFullYear()+_hsxP2(d.getMonth()+1)+_hsxP2(d.getDate())+".xlsx");
