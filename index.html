@@ -27712,7 +27712,7 @@ var HS_SHOW_ROWS=12;
 function _hsFitRows(wrap){
   if(!wrap)return;
   var fit=function(){var tb=wrap.querySelector("table"),trs=wrap.querySelectorAll("tbody > tr");if(!tb||!trs.length)return;
-    var last=trs[Math.min(HS_SHOW_ROWS,trs.length)-1],h=(last.getBoundingClientRect().bottom-tb.getBoundingClientRect().top)/_hsZ(wrap);   /* 확대 배율로 나눔 */
+    var last=trs[Math.min(HS_SHOW_ROWS,trs.length)-1],h=(last.getBoundingClientRect().bottom-tb.getBoundingClientRect().top+(tb.tFoot?tb.tFoot.getBoundingClientRect().height:0))/_hsZ(wrap);   /* 확대 배율로 나눔 */
     if(h>0)wrap.style.maxHeight=Math.ceil(h+(wrap.offsetHeight-wrap.clientHeight)+4)+"px";};
   fit();
   var imgs=wrap.querySelectorAll("img");for(var i=0;i<imgs.length;i++)if(!imgs[i].complete)imgs[i].addEventListener("load",fit,{once:true});
@@ -28165,6 +28165,12 @@ function _hsWsCalc(W){W=W||_hsWs;   /* 주간회의 탭도 같은 계산을 쓴�
   });
 }
 
+/* 방송 표 합계(2026-12-30 영업2팀 "합계가 있으면") — 세매 수량·순매출은 칸에 숫자가 있는 줄, 목표·판매수량은 적힌 줄만 더한다. 화면 아래 고정 줄과 엑셀 받기가 같이 쓴다 */
+function _hsSum(WS){
+  var t={q:0,a:0,target:0,sold:0},num=function(v){return Number(String(v==null?"":v).replace(/,/g,""))||0;};
+  homeshoppingDB.forEach(function(r,i){var w=WS[i];if(w&&w.a!==undefined){t.q+=w.q;t.a+=w.a;}t.target+=num(r.target);t.sold+=num(r.sold);});
+  return t;
+}
 function renderHomeshopping(){setTimeout(_hsxBtns,0);
   var wrap=document.getElementById("hsTableWrap");if(!wrap)return;
   var S=_hsx;
@@ -28238,7 +28244,11 @@ function renderHomeshopping(){setTimeout(_hsxBtns,0);
     });
     h+='<td style="'+bd+'text-align:center"><button onclick="hsDelRow('+i+')" style="background:#fee2e2;border:1px solid #fca5a5;color:#dc2626;border-radius:5px;font-size:12px;font-weight:700;cursor:pointer;padding:3px 8px">✕</button></td></tr>';
   });
-  h+='</tbody></table>';
+  h+='</tbody>';
+  if(n){var T=_hsSum(WS),tc=function(v,al,extra){return '<td'+(extra||'')+' style="position:sticky;bottom:0;z-index:2;background:#e3eeee;border:1px solid #e7dcc4;border-top:2px solid #1b6e82;padding:7px 8px;font-weight:800;color:#000;text-align:'+(al||'right')+'">'+v+'</td>';};
+    h+='<tfoot><tr>'+tc('합계 ('+n+'줄)','left',' colspan="'+(HS_COLS.map(function(c){return c.key;}).indexOf("target")+1)+'"')+tc(T.q.toLocaleString())+tc(T.a.toLocaleString())
+      +tc(T.target?T.target.toLocaleString():'')+tc(T.sold?T.sold.toLocaleString():'')+tc('','left',' colspan="'+(C-HS_COLS.map(function(c){return c.key;}).indexOf("sold"))+'"')+'</tr></tfoot>';}
+  h+='</table>';
   wrap.innerHTML=h;
   var wsAt=document.getElementById("hsWsAt");if(wsAt)wsAt.textContent=_hsWs.err||(_hsWs.at?"세매 매출 "+_hsWsWhen()+" 자료 · 방송일~다음 방송 전 순매출":"");
   _hsFitRows(wrap);
@@ -28283,7 +28293,7 @@ function _hsxGrow(){
 }
 function _hsxScrollTo(){
   var S=_hsx,wrap=document.getElementById("hsTableWrap"),td=S.cells[S.er]&&S.cells[S.er][S.ec];if(!wrap||!td)return;
-  var wr=wrap.getBoundingClientRect(),tr=td.getBoundingClientRect(),z=_hsZ(wrap),head=34*z,m=14*z;
+  var wr=wrap.getBoundingClientRect(),tr=td.getBoundingClientRect(),z=_hsZ(wrap),head=34*z,ft=wrap.querySelector("tfoot"),m=14*z+(ft?ft.getBoundingClientRect().height:0);
   if(tr.top<wr.top+head)wrap.scrollTop-=(wr.top+head-tr.top)/z;
   else if(tr.bottom>wr.bottom-m)wrap.scrollTop+=(tr.bottom-wr.bottom+m)/z;
   if(tr.left<wr.left+36*z)wrap.scrollLeft-=(wr.left+36*z-tr.left)/z;
@@ -28519,6 +28529,7 @@ function hsExportXlsx(){
     var v=String(row[c.key]==null?"":row[c.key]);
     if(c.type==="num"&&/^-?[\d,]+(\.\d+)?$/.test(v))return Number(v.replace(/,/g,""));
     return v;}).concat(ex));});
+  var T=_hsSum(WS);aoa.push(cols.map(function(c){return c.key==="name"?"합계":c.key==="target"?(T.target||""):c.key==="sold"?(T.sold||""):"";}).concat([T.q,T.a]));
   var ws=XLSX.utils.aoa_to_sheet(aoa);ws["!cols"]=cols.map(function(c){return {wpx:c.w};}).concat([{wpx:80},{wpx:110}]);
   var wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"방송관리");
   var d=new Date();XLSX.writeFile(wb,"홈쇼핑_방송관리_"+d.getFullYear()+_hsxP2(d.getMonth()+1)+_hsxP2(d.getDate())+".xlsx");
