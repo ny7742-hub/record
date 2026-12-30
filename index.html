@@ -49408,6 +49408,9 @@ window.renderFxMake=function(){
   #jvFox .fx{display:block}
   #jvFox .pic{display:block;width:84px;height:110px;transform-origin:50% 100%;animation:jvFoxHop 1.4s ease-in-out infinite;filter:drop-shadow(0 5px 4px rgba(0,0,0,.32))}
   #jvFox .turn,#jvFox.turning .wave{display:none}   /* 정면에 서 있을 때 손 흔들기, 돌거나 걸을 때 360도 그림 36장(3D 모델에서 뽑음, 2026-12-30) */
+  #jvFox .walk,#jvFox.stepping .wave,#jvFox.stepping .turn{display:none}   /* 걷는 동작(다리·팔을 엇갈려 흔든 12장, 2026-12-30 영업2팀 "걸어다니게") */
+  #jvFox .walk{animation:none}
+  #jvFox.stepping.goR .walk.r,#jvFox.stepping.goL .walk.l{display:block}
   #jvFox .turn{background:url(fox-turn.webp?v=4) 0 0/3600% 100% no-repeat}
   #jvFox.turning .turn{display:block}
   #jvFoxHi{position:absolute;left:100%;top:0;margin-left:4px;padding:5px 12px;border-radius:14px;background:#fff;color:#141413;border:1px solid #141413;font-weight:800;font-size:15px;white-space:nowrap;visibility:hidden}
@@ -49421,7 +49424,7 @@ window.renderFxMake=function(){
   @media print{#jvFox,#jvFoxMenu{display:none}}
   #jvFox.off,#jvFox.off *{visibility:hidden !important;pointer-events:none}   /* 3D 집기 탭과 주간회의(전체회의 보기 포함) 탭에서는 숨김(2026-12-29·30 영업2팀) — 크기 계산은 남게 display 대신 visibility */
 </style>
-<div id="jvFox" role="button" tabindex="0" aria-label="여우에게 인사하기"><span class="fx"><img class="pic wave" src="fox-front.webp?v=4" alt="여우" draggable="false"><span class="pic turn"></span></span><span id="jvFoxHi" aria-live="polite">Hello!</span></div>
+<div id="jvFox" role="button" tabindex="0" aria-label="여우에게 인사하기"><span class="fx"><img class="pic wave" src="fox-front.webp?v=4" alt="여우" draggable="false"><span class="pic turn"></span><img class="pic walk r" src="fox-walk-r.webp" alt="" draggable="false"><img class="pic walk l" src="fox-walk-l.webp" alt="" draggable="false"></span><span id="jvFoxHi" aria-live="polite">Hello!</span></div>
 <script>
 (function(){
   var f=document.getElementById('jvFox'),x=0,y=0,move,hiT,arrive;
@@ -49434,16 +49437,18 @@ window.renderFxMake=function(){
   function step(){
     if(full){full--;at=(at+1)%36;}
     else if(at!==goal)at=(at+((goal-at+36)%36<=18?1:35))%36;
-    else{timer=null;if(!f.classList.contains('walking')&&at===HOME)f.classList.remove('turning');return;}
+    else{timer=null;if(f.classList.contains('walking')){f.classList.add('stepping');f.classList.remove('turning');}else if(at===HOME)f.classList.remove('turning');return;}
     show();timer=setTimeout(step,full?60:30);
   }
   function run(){f.classList.add('turning');show();if(!timer)timer=setTimeout(step,30);}
   function pose(walking,left){
     f.classList.toggle('walking',walking);
+    f.classList.toggle('goR',walking&&!left);f.classList.toggle('goL',walking&&!!left);
+    if(!walking&&f.classList.contains('stepping')){f.classList.remove('stepping');f.classList.add('turning');}   /* 멈추면 돌아서 정면으로 */
     if(walking)full=0;   /* 걷기 시작하면 한 바퀴를 멈춘다 */
     var g=walking?(left?27:9):HOME;
-    if(g===goal)return;
-    goal=g;run();
+    if(g===goal){if(walking&&!timer)f.classList.add('stepping');return;}
+    f.classList.remove('stepping');goal=g;run();
   }
   /* 제자리 한 바퀴 — 서 있거나 말할 때 7초마다, 누를 때 */
   function spin(){
@@ -49642,20 +49647,30 @@ window.renderFxMake=function(){
     return out;
   }
   function onScreen(el){if(!el)return true;var r=el.getBoundingClientRect();return r.bottom>0&&r.top<window.innerHeight;}
+  var moving=0;
+  function goTo(nx,ny){
+    var d=Math.hypot(nx-x,ny-y);if(d<=1)return;
+    if(d<40){x=nx;y=ny;put(.25);return;}   /* 스크롤 따라 조금 옮길 때는 걷지 않는다 */
+    var sec=Math.min(5,Math.max(.9,d/140));
+    pose(true,nx<x);x=nx;y=ny;put(sec);moving=Date.now()+sec*1000;
+    clearTimeout(arrive);arrive=setTimeout(function(){pose(false);},sec*1000);
+  }
   function tell(){
     var L=todos();
+    /* 할 일 안내는 12초 말하고 15초는 걸어 다닌다(계속 서 있지 않게). 진행 중·방금 생긴 알림은 계속 말한다 */
+    if(Date.now()%27000>=12000&&!L.some(function(x){return !x.el;}))L=[];
     if(!L.length){if(telling){telling=false;cur=null;f.classList.remove('tell','flipHi');bub.textContent='Hello!';walk();}return;}
     if(!telling){telling=true;since=0;clearTimeout(move);clearTimeout(hiT);f.classList.remove('hi');}
     var V=L.filter(function(x){return onScreen(x.el);});if(!V.length)V=L;
     var keep=cur&&V.filter(function(x){return x.key===cur.key;})[0];
     if(!keep||Date.now()-since>7000){cur=V[turn++%V.length];since=Date.now();}else cur=keep;
     if(bub.textContent!==cur.msg)bub.textContent=cur.msg;
-    f.classList.add('tell');pose(false,false);
+    f.classList.add('tell');if(Date.now()>=moving)pose(false);
     var z=Z(),vw=document.documentElement.clientWidth/z,bw=bub.getBoundingClientRect().width/z;
     if(!cur.el){   /* 가리킬 단추가 없는 진행 알림 — 오른쪽 아래(쓰는 칸이 거기면 위)에 서서 말한다 */
       var a=document.activeElement,low=a&&a!==document.body&&a.getBoundingClientRect().bottom>window.innerHeight-170;
       var sx=Math.max(0,W()-12),sy=low?8:H();f.classList.add('flipHi');
-      if(Math.abs(sx-x)>1||Math.abs(sy-y)>1){x=sx;y=sy;put(.8);}
+      goTo(sx,sy);
       return;
     }
     var r=cur.el.getBoundingClientRect();
@@ -49666,7 +49681,7 @@ window.renderFxMake=function(){
     }
     nx=Math.max(0,Math.min(W(),nx));ny=Math.min(H(),Math.max(0,ny));
     f.classList.toggle('flipHi',flip);
-    if(Math.abs(nx-x)>1||Math.abs(ny-y)>1){var far=Math.hypot(nx-x,ny-y)>150;x=nx;y=ny;put(far?1.2:.25);}
+    goTo(nx,ny);
   }
   setInterval(tell,600);
   function hideOn3d(){f.classList.toggle('off',['page-floor','page-floor2','page-fxmake','page-wkmtg'].some(function(id){var p=document.getElementById(id);return !!(p&&p.getClientRects().length);}));}
@@ -49675,8 +49690,8 @@ window.renderFxMake=function(){
   function walk(){
     if(telling)return;
     var nx=Math.random()*W(),ny=20+Math.random()*Math.max(0,H()-20);
-    var sec=Math.min(12,Math.max(2,Math.hypot(nx-x,ny-y)/70));
-    pose(true,nx<x);x=nx;y=ny;put(sec);
+    var sec=Math.min(12,Math.max(2,Math.hypot(nx-x,ny-y)/65));
+    pose(true,nx<x);x=nx;y=ny;put(sec);moving=Date.now()+sec*1000;
     clearTimeout(arrive);arrive=setTimeout(function(){pose(false);},sec*1000);
     move=setTimeout(walk,sec*1000+1000+Math.random()*3000);
   }
