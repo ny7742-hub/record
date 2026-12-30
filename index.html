@@ -11449,8 +11449,9 @@ function epMvGo(no){
   if(!confirm(md+" 도매 발주 회신을 이카운트 창고이동으로 넣습니다(일자 = 회신 날짜 "+mvDay+")."
     +"\n미출고 빼는 줄: "+(unL.length?unL.map(function(r){return r.wh+" "+r.name+" "+r.u+"개";}).join(", "):"없음")
     +(ures?"\n\n⚠ 자동으로 못 맞춘 미출고가 "+ures+"건 있습니다 — 표에서 색칠된 '확인' 줄의 미출고 칸을 고쳤는지 확인해 주세요.":"")
+    +(_epMvLater(no).q?"\n\n⚠ 다른 날짜로 이미 넣은 것이 있습니다: "+_epMvLater(no).t+" — 손으로 넣은 것이면 취소하고 [수기등록 완료]를 눌러 주세요.":"")
     +(x.noSheet?"\n\n⚠ 회신에 미출고가 있다고 했는데 미출고 파일의 그 날 시트를 못 찾았습니다 — 메일을 직접 확인해 주세요.":"")
-    +_ecMoveConfirmTxt(MV,"")+"\n\n넣기 전 이카운트에 "+mvDay+" 같은 경로로 이미 있는 품목·수량은 빼고 넣습니다. 진행할까요?"))return;
+    +_ecMoveConfirmTxt(MV,"")+"\n\n넣기 전 이카운트에 "+mvDay+" 같은 경로로 이미 있는 품목·수량과, 그 뒤 7일 안 다른 날짜 전표에 있는 것도 빼고 넣습니다. 진행할까요?"))return;
   var hqN=(EC_WHS.filter(function(w){return w[0]===_ecHq();})[0]||[])[1]||"";
   var id="em"+Date.now().toString(36)+"r",by=_saipMe(),today=mvDay;
   var slips=MV.slips.map(function(s){var tn=(EC_WHS.filter(function(w){return w[0]===s.to;})[0]||[])[1]||"";return Object.assign({oid:"",date:today,fromName:hqN,toName:tn,lab:""},s);});
@@ -11460,12 +11461,16 @@ function epMvGo(no){
   if(!_saipWatchOk())alert("요청을 남겼습니다.\n\n다만 자동화 PC 신호가 없습니다. 켜지면 이어서 넣습니다.");
 }
 /* 자동화 PC가 5분마다 본 이카운트 창고이동(아직 안 넣은 회신만) — 없음 / 일부 / 확인 못 함. 모두 있으면 PC가 ws/epMoveLog에 ✅로 남긴다 */
+/* 다른 날짜 전표에 있는 것(2026-12-31 영업2팀 "중복 검사 다른 날짜 전표까지") — ws/epMoveChk later {날짜:수량} */
+function _epMvLater(no){var o=(epMoveChk[no]||{}).later||{},K=Object.keys(o).filter(function(d){return +o[d]>0;}).sort();return {q:K.reduce(function(a,d){return a+(+o[d]);},0),t:K.map(function(d){return (+d.slice(5,7))+"/"+(+d.slice(8,10))+" 날짜 전표에 "+(+o[d])+"개";}).join(", ")};}
 function _epMvChkHtml(x,rows,mq){
   var c=epMoveChk[x.no],E=_esc;if(!c||!c.at)return '<div style="font-size:12px;color:#5b6675;margin-top:2px">이카운트 등록 확인: 5분마다 봅니다(7~21시) — 아직 확인 전</div>';
   var t=E(_saipFmtAt(c.at)),nm={};rows.forEach(function(r){nm[_ecWh(r.wh)]=r.store||r.wh;});
   var by=Object.keys(c.wh||{}).map(function(w){return E(nm[w]||w)+' '+(+c.wh[w][0]||0)+'/'+(+c.wh[w][1]||0);}).join(' · ');
   if(c.err)return '<div style="font-size:12px;color:#b91c1c;font-weight:700;margin-top:2px">⚠ 이카운트 등록 확인 못 함 '+t+' — '+E(c.err)+'</div>';
   if(+c.need!==mq)return '<div style="font-size:12px;color:#5b6675;margin-top:2px">이카운트 등록 확인: 미출고를 고쳐 5분 안에 다시 봅니다</div>';
+  var lt=_epMvLater(x.no),all=(+c.have||0)+lt.q;
+  if(lt.q)return '<div style="font-size:12px;color:#b91c1c;font-weight:700;margin-top:2px">⚠ 이카운트 등록 확인 '+t+' · '+c.need+'개 중 '+all+'개 이미 있음 ('+(+c.have>0?'회신 날짜 '+c.have+'개, ':'')+E(lt.t)+') — 손으로 넣은 것이면 [수기등록 완료]를 눌러 주세요'+(all<+c.need?' · 승인하면 나머지 '+(c.need-all)+'개만 넣습니다':'')+'</div>';
   if(!(+c.have>0))return '<div style="font-size:12px;color:#5b6675;margin-top:2px">이카운트 등록 확인 '+t+' · 아직 없음</div>';
   return '<div style="font-size:12px;color:#b91c1c;font-weight:700;margin-top:2px">⚠ 이카운트 등록 확인 '+t+' · '+c.need+'개 중 '+c.have+'개 이미 있음 ('+by+')'+(+c.have<+c.need?' — 승인하면 나머지 '+(c.need-c.have)+'개만 넣습니다':'')+'</div>';
 }
