@@ -47769,11 +47769,11 @@ function chParts(P,C,t,evs){
   return parts;
 }
 /* 표 비고 한 칸 — 세일즈 매니지먼트 미등록이면 그 말만(실제 감소 아님), 아니면 chParts */
-function chNote(c,t){
+function chNote(c,t,sep){
   var P=c.P,C=c.C,ld=S.last[t]||"",v=C.cur.type[t]||0,p=C.prev.type[t]||0;
   if(!ld||ld<P.a||(!v&&!p))return "";   /* 올해 자료가 아직 안 올라온 채널은 비워 둔다(반영일자는 적지 않음) */
   var qt=t==="홈쇼핑"?"":qtyTxt(C.cur.typeQ[t],C.prev.typeQ[t]);   /* 홈쇼핑은 수량 작년 비교 없이 반품 상품만(2026-12-07 영업2팀) */
-  return (qt?"수량 "+qt+" · ":"")+chParts(P,C,t,c.evs||[]).join(", ");
+  return (qt?"수량 "+qt+(sep||" · "):"")+chParts(P,C,t,c.evs||[]).join(sep||", ");
 }
 function placeOf(t,sn){
   if(t!=="백화점"&&t!=="홈쇼핑")return t;
@@ -47880,16 +47880,20 @@ function td(v,st){return '<td style="padding:7px 9px;border-bottom:1px solid #f1
 function chRows(cols){ /* cols=[{C,label}] — 채널 × (올해, 전년, 증감, 증감률) */
   var h='<tr><th '+TH.replace("right","left")+'>채널</th>';
   cols.forEach(function(c){h+='<th '+TH+'>'+esc(c.label)+'</th><th '+TH+'>'+esc(c.plabel)+'</th><th '+TH+'>증감</th><th '+TH+'>증감률</th>';});
-  h+='<th '+TH.replace("right","left")+'>비고</th></tr>';
+  var wide=cols.length>1;   /* 전체회의는 칸이 많아 비고를 채널 아래 넓은 줄로(2026-12-30 영업2팀 "읽기 쉽게") */
+  h+=(wide?'':'<th '+TH.replace("right","left")+'>비고</th>')+'</tr>';
   function line(nm,get,bold,note){
     var r='<tr'+(bold?' style="background:#f8fafc;font-weight:800"':'')+'>'+td(esc(nm),"text-align:left;font-weight:700");
     cols.forEach(function(c){var v=get(c.C.cur),p=get(c.C.prev),d=v-p;r+=td(won(v))+td(won(p),"color:#5b6675")+td(sgn(d)+won(Math.abs(d)),"color:"+diffCol(d))+td(pctTxt(v,p),"color:"+diffCol(d));});
-    return r+td(note||"","text-align:left;font-size:12px;color:#374151;white-space:normal;min-width:220px;line-height:1.5;font-weight:400")+'</tr>';
+    var st="text-align:left;font-size:12.5px;color:#374151;white-space:normal;line-height:1.6;font-weight:400";
+    if(!wide)return r+td(note||"",st+";min-width:320px")+'</tr>';
+    return r+'</tr>'+(note?'<tr><td></td><td colspan="'+(cols.length*4)+'" style="padding:2px 9px 10px;border-bottom:1px solid #e2e8f0;'+st+'">'+note+'</td></tr>':'');
   }
   /* 비고 = 왜 늘고 줄었는지(chNote). 칸 묶음이 둘(지난달·올해 누계)이면 줄을 나눠 이름을 붙인다 */
-  function notes(f){var L=cols.map(function(c){var n=f(c);return n?(cols.length>1?'<b style="color:#334155">'+esc(c.label)+'</b> ':'')+esc(n):"";}).filter(Boolean);return L.join("<br>");}
+  function notes(f){return cols.map(function(c){var n=f(c);if(!n)return "";var v=upCol(esc(n)).split("\n");
+    return wide?'<div style="display:flex;gap:10px;margin-top:4px"><b style="flex:none;width:64px;color:#334155">'+esc(c.label)+'</b><div>'+v.join("<br>")+'</div></div>':v.join("<br>");}).filter(Boolean).join(wide?"":"<br>");}
   TYPES.forEach(function(t){
-    h+=line(t,function(R){return R.type[t]||0;},false,notes(function(c){return chNote(c,t);}));
+    h+=line(t,function(R){return R.type[t]||0;},false,notes(function(c){return chNote(c,t,"\n");}));
   });
   /* 합계 비고 — 증감을 가장 크게 만든 채널 둘(미등록 채널은 따로) */
   h+=line("영업2팀 합계",function(R){return R.tot;},true,notes(function(c){
@@ -47908,8 +47912,30 @@ function kpis(P,C,lbl,plbl){
     +kpi(plbl,man(p)+"원",P.pa.slice(2).replace(/-/g,".")+" ~ "+P.pb.slice(5).replace("-","."))
     +kpi("증감",sgn(d)+man(Math.abs(d))+"원",pctTxt(c,p)+" (전년 대비)",diffCol(d))+'</div>';
 }
+/* '…원 증가/감소'에 색(글은 이미 esc한 것) */
+function upCol(h){return h.replace(/((?:[\d,]+억 ?)?(?:[\d,]+만)?원 (증가|감소))/g,function(m,x,d){return '<b style="color:'+diffCol(d==="증가"?1:-1)+'">'+x+'</b>';});}
+/* 증감 사유 보기(2026-12-30 영업2팀 "읽기 쉽게") — 전체 한 줄 → 채널마다 제목(늘었나·줄었나) 아래 근거 → 많이 팔린 상품은 한 줄씩. 글(L) 자체는 그대로라 복사 자료는 안 바뀐다 */
 function reasonBox(L){
-  return '<div style="font-size:13.5px;line-height:1.7;color:#1f2937">'+L.map(function(l,i){return '<div style="display:flex;gap:6px;'+(i===0?'font-weight:800':'')+'"><span style="flex:none;color:#1b6e82">•</span><span>'+esc(l)+'</span></div>';}).join("")+'</div>';
+  function row(t,b){var m=b?t.match(/^(그외 매장|\S+)( .*)$/):null;
+    return '<div style="display:flex;gap:6px;margin:2px 0"><span style="flex:none;color:#5b6675">–</span><span>'+(m?'<b>'+esc(m[1])+'</b>'+upCol(esc(m[2])):upCol(esc(t)))+'</span></div>';}
+  var G=[],top="";
+  (L||[]).slice(1).forEach(function(l){
+    if(l.indexOf("많이 팔린 상품: ")===0){top=l.slice(10);return;}
+    if(l.indexOf("· ")===0&&G.length){G[G.length-1].sub.push(row(l.slice(2),true));return;}
+    var i=l.indexOf(": "),head=i<0?l:l.slice(0,i),g={head:head,sub:[]};
+    if(i>=0)l.slice(i+2).split(", ").forEach(function(p){g.sub.push(row(p,false));});
+    G.push(g);
+  });
+  var sec='padding:10px 2px;border-top:1px solid #e2e8f0';
+  var h='<div style="font-size:14px;line-height:1.7;color:#1f2937">';
+  if(L&&L.length)h+='<div style="font-size:15px;font-weight:800;padding:0 2px 10px">'+esc(L[0])+'</div>';
+  h+=G.map(function(g){var m=g.head.match(/^(\S+) (.*?(?:증가|감소|작년과 같음))(.*)$/),t;
+    if(m){var d=/감소$/.test(m[2])?-1:/증가$/.test(m[2])?1:0;
+      t='<b style="display:inline-block;min-width:92px;font-size:15px">'+esc(m[1])+'</b><b style="font-size:15px;color:'+diffCol(d)+'">'+(d>0?"▲ ":d<0?"▼ ":"")+esc(m[2])+'</b><span style="color:#5b6675;font-size:13px;margin-left:6px">'+esc(m[3].replace(/^ · /,""))+'</span>';}
+    else t='<b>'+esc(g.head)+'</b>';
+    return '<div style="'+sec+'"><div>'+t+'</div>'+(g.sub.length?'<div style="margin:4px 0 0 12px">'+g.sub.join("")+'</div>':'')+'</div>';}).join("");
+  if(top)h+='<div style="'+sec+'"><b style="font-size:15px">많이 팔린 상품</b><div style="margin:4px 0 0 12px">'+top.split(/(?=[①②③] )/).map(function(x){return '<div style="margin:3px 0">'+esc(x.trim())+'</div>';}).join("")+'</div></div>';
+  return h+'</div>';
 }
 /* 지난주 업무 · 매체별 필터(2026-12-01 영업2팀): 백화점 세팅·오픈·온라인 특가 · 홈쇼핑 녹화·방송·live · 코스트코 미팅만, 기타 뺌 */
 /* 「상품리스트 전달」은 업무에서 뺀다(2026-12-01 영업2팀) */
@@ -48074,22 +48100,22 @@ function render(){
       +"\n\n■ 지난주 주요 업무\n"+mediaText(W.a,W.b)
       +"\n\n■ 이번주 예정\n"+mediaText(P.thisWeek.a,P.thisWeek.b);
   }else{
-    var M=P.month,Yr=P.year,CM=cmp(M),CY=cmp(Yr),pf=agg(Yr.pfa,Yr.pfb);
+    var M=P.month,Yr=P.year,CM=cmp(M),CY=cmp(Yr),pf=agg(Yr.pfa,Yr.pfb),MN=S.moOff===0?"이번 달":"지난달",NN=S.moOff===0?"다음 달":"이번달";
     var evM=calIn(ymd(addD(pd(M.a),-7)),M.b,M.a),LM=reasons(M,CM,evM),LY=reasons(Yr,CY,[]).filter(function(l){return !/^베스트|^주요 일정/.test(l);});
-    h+=card("📊 지난달 · 올해 누계 매출",kpis(M,CM,"지난달 ("+M.label+")","전년 동월")+kpis(Yr,CY,"올해 누계","전년 동기간")
+    h+=card("📊 "+MN+" · 올해 누계 매출",kpis(M,CM,MN+" ("+M.label+")","전년 동월")+kpis(Yr,CY,"올해 누계","전년 동기간")
       +'<div style="font-size:12.5px;color:#5b6675;margin:-4px 0 10px">전년 연간 합계 '+man(pf.tot)+'원 · 올해 진도율 '+(pf.tot?(CY.cur.tot/pf.tot*100).toFixed(1):"-")+'%</div>'
-      +chRows([{C:CM,P:M,evs:evM,label:"지난달",plabel:"전년 동월"},{C:CY,P:Yr,evs:[],label:"올해 누계",plabel:"전년 동기"}]));
+      +chRows([{C:CM,P:M,evs:evM,label:MN,plabel:"전년 동월"},{C:CY,P:Yr,evs:[],label:"올해 누계",plabel:"전년 동기"}]));
     h+=bcAskCard();
-    h+=card("💬 지난달 증감 사유 <span style=\"font-size:12px;font-weight:600;color:#5b6675\">자동 작성</span>",reasonBox(LM));
+    h+=card("💬 "+MN+" 증감 사유 <span style=\"font-size:12px;font-weight:600;color:#5b6675\">자동 작성</span>",reasonBox(LM));
     h+=card("💬 올해 누계 증감 <span style=\"font-size:12px;font-weight:600;color:#5b6675\">채널별</span>",reasonBox(LY));
     var td2=(S.cal&&S.cal.todo[M.a.slice(0,7)])||[],NM=nextMonth(M);
-    h+=card("✅ 지난달 주요 업무 <span style=\"font-size:12px;font-weight:600;color:#5b6675\">매체별 · 공유캘린더 "+esc(M.label)+"</span>",mediaBox(M.a,M.b)
+    h+=card("✅ "+MN+" 주요 업무 <span style=\"font-size:12px;font-weight:600;color:#5b6675\">매체별 · 공유캘린더 "+esc(M.label)+"</span>",mediaBox(M.a,M.b)
       +(td2.length?'<div style="margin-top:10px;font-size:13px"><b>TO-DO</b>'+td2.map(function(t){return '<div>· '+esc(t)+'</div>';}).join("")+'</div>':''));
-    h+=card("📅 이번달 계획 <span style=\"font-size:12px;font-weight:600;color:#5b6675\">매체별 · 공유캘린더 "+esc(NM.label)+"</span>",mediaBox(NM.a,NM.b));
+    h+=card("📅 "+NN+" 계획 <span style=\"font-size:12px;font-weight:600;color:#5b6675\">매체별 · 공유캘린더 "+esc(NM.label)+"</span>",mediaBox(NM.a,NM.b));
     h+=memoCard(M.key,LM.join("\n")+"\n\n[올해 누계]\n"+LY.join("\n"));
-    copy="[영업2팀 전체회의] "+M.label+"\n"+plainTable(CM,M,"■ 지난달 매출",evM)+"\n"+plainTable(CY,Yr,"■ 올해 누계")+"- 전년 연간 "+won(pf.tot)+"원\n\n■ 지난달 증감 사유\n"+LM.map(function(l){return "- "+l;}).join("\n")
+    copy="[영업2팀 전체회의] "+M.label+"\n"+plainTable(CM,M,"■ "+MN+" 매출",evM)+"\n"+plainTable(CY,Yr,"■ 올해 누계")+"- 전년 연간 "+won(pf.tot)+"원\n\n■ "+MN+" 증감 사유\n"+LM.map(function(l){return "- "+l;}).join("\n")
       +"\n\n■ 올해 누계\n"+LY.map(function(l){return "- "+l;}).join("\n")
-      +"\n\n■ 지난달 주요 업무\n"+mediaText(M.a,M.b)+"\n\n■ 이번달 계획 ("+NM.label+")\n"+mediaText(NM.a,NM.b);
+      +"\n\n■ "+MN+" 주요 업무\n"+mediaText(M.a,M.b)+"\n\n■ "+NN+" 계획 ("+NM.label+")\n"+mediaText(NM.a,NM.b);
   }
   window._wkmCopyText=copy;
   var ota=document.getElementById("wkmMemo"),keep=ota&&{k:ota.dataset.key,v:ota.value,f:document.activeElement===ota,start:ota.selectionStart,end:ota.selectionEnd};
