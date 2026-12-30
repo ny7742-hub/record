@@ -49411,6 +49411,11 @@ window.renderFxMake=function(){
   #jvFox .walk,#jvFox.stepping .wave,#jvFox.stepping .turn{display:none}   /* 걷는 동작(다리·팔을 엇갈려 흔든 12장, 2026-12-30 영업2팀 "걸어다니게") */
   #jvFox .walk{animation:none}
   #jvFox.stepping.goR .walk.r,#jvFox.stepping.goL .walk.l{display:block}
+  /* 넘어졌다 일어나기 20장(누우면 옆으로 길어서 그림 폭이 두 배) */
+  #jvFox .fall{display:none;position:absolute;left:-42px;top:0;width:168px;background:url(fox-fall.webp) 0 0/2000% 100% no-repeat;animation:none}
+  #jvFox.falling .wave,#jvFox.falling .turn,#jvFox.falling .walk{display:none !important}
+  #jvFox.falling .fall{display:block}
+  #jvFox.falling.fallL .fall{transform:scaleX(-1)}
   #jvFox .turn{background:url(fox-turn.webp?v=4) 0 0/3600% 100% no-repeat}
   #jvFox.turning .turn{display:block}
   #jvFoxHi{position:absolute;left:100%;top:0;margin-left:4px;padding:5px 12px;border-radius:14px;background:#fff;color:#141413;border:1px solid #141413;font-weight:800;font-size:15px;white-space:nowrap;visibility:hidden}
@@ -49424,7 +49429,7 @@ window.renderFxMake=function(){
   @media print{#jvFox,#jvFoxMenu{display:none}}
   #jvFox.off,#jvFox.off *{visibility:hidden !important;pointer-events:none}   /* 3D 집기 탭과 주간회의(전체회의 보기 포함) 탭에서는 숨김(2026-12-29·30 영업2팀) — 크기 계산은 남게 display 대신 visibility */
 </style>
-<div id="jvFox" role="button" tabindex="0" aria-label="여우에게 인사하기"><span class="fx"><img class="pic wave" src="fox-front.webp?v=4" alt="여우" draggable="false"><span class="pic turn"></span><img class="pic walk r" src="fox-walk-r.webp" alt="" draggable="false"><img class="pic walk l" src="fox-walk-l.webp" alt="" draggable="false"></span><span id="jvFoxHi" aria-live="polite">Hello!</span></div>
+<div id="jvFox" role="button" tabindex="0" aria-label="여우에게 인사하기"><span class="fx"><img class="pic wave" src="fox-front.webp?v=4" alt="여우" draggable="false"><span class="pic turn"></span><span class="pic fall"></span><img class="pic walk r" src="fox-walk-r.webp" alt="" draggable="false"><img class="pic walk l" src="fox-walk-l.webp" alt="" draggable="false"></span><span id="jvFoxHi" aria-live="polite">Hello!</span></div>
 <script>
 (function(){
   var f=document.getElementById('jvFox'),x=0,y=0,move,hiT,arrive;
@@ -49566,7 +49571,7 @@ window.renderFxMake=function(){
   function ymdPad(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
   /* 📌 여우를 누르면 작은 메뉴 — 브리핑·바로가기 */
   var menu=document.createElement('div');menu.id='jvFoxMenu';menu.setAttribute('role','menu');
-  [['📋 오늘 브리핑',briefing],['📆 캘린더',go('teamcal')],['⚡ AUTO',go('auto2')],['📅 일별매출',go('daily')],['🏭 홈쇼핑 재고',go('stock')],['🗓️ 주간회의',go('wkmtg')]].forEach(function(m){
+  [['📋 오늘 브리핑',briefing],['🤸 넘어지기',function(){setTimeout(function(){fall(false);},50);}],['📆 캘린더',go('teamcal')],['⚡ AUTO',go('auto2')],['📅 일별매출',go('daily')],['🏭 홈쇼핑 재고',go('stock')],['🗓️ 주간회의',go('wkmtg')]].forEach(function(m){
     var q=document.createElement('button');q.type='button';q.textContent=m[0];q.onclick=function(e){e.stopPropagation();closeMenu();m[1]();};menu.appendChild(q);
   });
   document.body.appendChild(menu);
@@ -49660,7 +49665,7 @@ window.renderFxMake=function(){
     /* 할 일 안내는 12초 말하고 15초는 걸어 다닌다(계속 서 있지 않게). 진행 중·방금 생긴 알림은 계속 말한다 */
     if(Date.now()%27000>=12000&&!L.some(function(x){return !x.el;}))L=[];
     if(!L.length){if(telling){telling=false;cur=null;f.classList.remove('tell','flipHi');bub.textContent='Hello!';walk();}return;}
-    if(!telling){telling=true;since=0;clearTimeout(move);clearTimeout(hiT);f.classList.remove('hi');}
+    if(!telling){stopFall();telling=true;since=0;clearTimeout(move);clearTimeout(hiT);f.classList.remove('hi');}
     var V=L.filter(function(x){return onScreen(x.el);});if(!V.length)V=L;
     var keep=cur&&V.filter(function(x){return x.key===cur.key;})[0];
     if(!keep||Date.now()-since>7000){cur=V[turn++%V.length];since=Date.now();}else cur=keep;
@@ -49687,18 +49692,36 @@ window.renderFxMake=function(){
   function hideOn3d(){f.classList.toggle('off',['page-floor','page-floor2','page-fxmake','page-wkmtg'].some(function(id){var p=document.getElementById(id);return !!(p&&p.getClientRects().length);}));}
   setInterval(hideOn3d,600);document.addEventListener('click',function(){setTimeout(hideOn3d,0);});hideOn3d();
   window.addEventListener('scroll',tell,{passive:true});
+  /* 🤸 걷다가 넘어지고 일어나기(2026-12-30 영업2팀) — 가끔 저절로, 메뉴에서도. 말할 일이 생기면 바로 그만둔다 */
+  var fallT=null,DUR=[90,80,70,70,80,160,110,220,200,200,200,260,120,120,130,130,130,160,120,260];
+  function stopFall(){if(!fallT)return false;clearTimeout(fallT);fallT=null;f.classList.remove('falling','fallL','hi');return true;}
+  function fall(left){
+    if(telling||fallT||f.classList.contains('off'))return;
+    clearTimeout(move);clearTimeout(hiT);clearTimeout(arrive);
+    var r=f.getBoundingClientRect();x=r.left/Z();y=r.top/Z();put(0);moving=0;pose(false);
+    var pic=f.querySelector('.fall'),i=0;
+    f.classList.toggle('fallL',!!left);f.classList.add('falling');
+    (function next(){
+      if(i>=DUR.length){stopFall();move=setTimeout(walk,600);return;}
+      pic.style.backgroundPosition=(i*100/19)+'% 0';
+      if(i===5){bub.textContent='아야!';f.classList.toggle('flipHi',x>W()-100);f.classList.add('hi');}
+      if(i===15)bub.textContent='휴, 괜찮아요';
+      fallT=setTimeout(next,DUR[i++]);
+    })();
+  }
   function walk(){
-    if(telling)return;
+    if(telling||fallT)return;
     var nx=Math.random()*W(),ny=20+Math.random()*Math.max(0,H()-20);
-    var sec=Math.min(12,Math.max(2,Math.hypot(nx-x,ny-y)/65));
+    var r0=x,sec=Math.min(12,Math.max(2,Math.hypot(nx-x,ny-y)/65));
     pose(true,nx<x);x=nx;y=ny;put(sec);moving=Date.now()+sec*1000;
     clearTimeout(arrive);arrive=setTimeout(function(){pose(false);},sec*1000);
-    move=setTimeout(walk,sec*1000+1000+Math.random()*3000);
+    if(Math.random()<.2){var lf=nx<r0;move=setTimeout(function(){fall(lf);},sec*1000);}   /* 다섯 번에 한 번쯤 도착하며 넘어진다 */
+    else move=setTimeout(walk,sec*1000+1000+Math.random()*3000);
   }
   function speak(t,lang){try{var u=new SpeechSynthesisUtterance(t);u.lang=lang;u.pitch=1.4;speechSynthesis.cancel();speechSynthesis.speak(u);}catch(e){}}
   function hello(){
     if(telling&&cur){speak(cur.msg,'ko-KR');since=Date.now();if(cur===notice){var g=notice.go;notice=null;if(g)g();else openMenu();tell();return;}if(cur.el)cur.el.scrollIntoView({block:'center',behavior:'smooth'});setTimeout(openMenu,900);return;}
-    clearTimeout(move);clearTimeout(hiT);
+    stopFall();clearTimeout(move);clearTimeout(hiT);
     var r=f.getBoundingClientRect();x=r.left/Z();y=r.top/Z();put(0);clearTimeout(arrive);pose(false);
     f.classList.toggle('flipHi',x>W()-100);f.classList.add('hi');
     hiT=setTimeout(function(){f.classList.remove('hi');walk();},2000);
