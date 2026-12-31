@@ -32931,15 +32931,29 @@ var HSR_PRICE_FALLBACK={
   "WLM45Z0Z":79000,   /* 26SS 라피아 투톤 로프 버킷햇 엘라니 */
   "GLA81Z9Z":0        /* 26SS 웨이브 숏 스트랩 레브르 — 증정상품이라 공급가 0원 */
 };
+/* 신세계 반품 공급가(2026-12-31 영업2팀 "홈쇼핑마다 기준이 다릅니다. 신세계는 39,900원, 색상별 모두 동일") — 쇼핑몰별 지정가가 매칭표보다 먼저. 상품코드(색 빼고) 기준 */
+var HSR_SHOP_PRICE={"신세계":{"WJW102T7J":39900}};   /* 부클이어머프 버킷햇 오슬리 — 매칭표엔 블랙·핑크 59,000원(판매)이라 반품만 따로 */
+/* 반품시트는 '신세계홈쇼핑', 매칭표는 '신세계라이브쇼핑' — 같은 곳으로 본다(HS_CHANNEL_STORE_CODE SSH와 같게) */
+function _hsrShopCh(shop){
+  var c=shop&&typeof _hsCodeNormChannel==="function"?_hsCodeNormChannel(shop):"";
+  return /^신세계(라이브|tv)?$/.test(c)?"신세계":c;
+}
+function _hsrShopPrice(code,shop){
+  var P=HSR_SHOP_PRICE[_hsrShopCh(shop)];if(!P)return "";
+  var k=Object.keys(P).filter(function(p){return String(code||"").trim().indexOf(p)===0;})[0];
+  return k?P[k]:"";
+}
 function _hsrPriceByCode(code,shop){
   code=String(code||"").trim();
   if(!code)return "";
+  var sp0=_hsrShopPrice(code,shop);if(sp0!=="")return sp0;
   /* 같은 쇼핑몰 값 먼저 — 같은 컬러코드라도 쇼핑몰마다 값이 다르다(2026-12-03 영업2팀 "홈앤쇼핑 드보라는 39,900원" — 현대 22,743원이 잡히면 안 됨) */
-  var ch=shop&&typeof _hsCodeNormChannel==="function"?_hsCodeNormChannel(shop):"";
+  var ch=_hsrShopCh(shop);
   if(ch&&typeof hsCodeMatchDB!=="undefined"){
-    for(var j=0;j<hsCodeMatchDB.length;j++){var e=hsCodeMatchDB[j];if(e.colorCode===code&&e.price&&e.normChannel===ch)return e.price;}
+    for(var j=0;j<hsCodeMatchDB.length;j++){var e=hsCodeMatchDB[j];if(e.colorCode===code&&e.price&&_hsrShopCh(e.channel||e.normChannel)===ch)return e.price;}
   }
-  if(typeof hsCodeMatchDB!=="undefined"){
+  /* 신세계는 다른 홈쇼핑 값을 가져오지 않는다 — 없으면 비워 두고 ② 표에서 사람이 넣는다(2026-12-31, 현대 28,443원이 신세계 오슬리에 들어갔다) */
+  if(ch!=="신세계"&&typeof hsCodeMatchDB!=="undefined"){
     for(var i=0;i<hsCodeMatchDB.length;i++){
       if(hsCodeMatchDB[i].colorCode===code&&hsCodeMatchDB[i].price)return hsCodeMatchDB[i].price;
     }
@@ -32957,8 +32971,8 @@ function _hsrPriceSameProd(code,shop){
   var raw=_hsProdRows().find(function(w){return w&&w[7]===code;}),pc=raw?raw[1]:"";
   if(!pc&&_hsrPList)_hsrPList.some(function(x){if(code.indexOf(x.pc+x.cc)===0){pc=x.pc;return true;}});   /* 상품데이터에 없는 새 상품 — 반품시트 상품 LIST로(2026-12-17) */
   if(!pc)return "";
-  var ch=_hsCodeNormChannel(shop),ps={};
-  hsCodeMatchDB.forEach(function(e){if(e.price>0&&String(e.colorCode||"").indexOf(pc)===0&&(!ch||!e.normChannel||e.normChannel===ch))ps[e.price]=1;});
+  var ch=_hsrShopCh(shop),ps={};
+  hsCodeMatchDB.forEach(function(e){if(e.price>0&&String(e.colorCode||"").indexOf(pc)===0&&(!ch||!e.normChannel||_hsrShopCh(e.channel||e.normChannel)===ch))ps[e.price]=1;});
   var k=Object.keys(ps);return k.length===1?Number(k[0]):"";
 }
 function _hsrProcessRows(rows){
@@ -33046,7 +33060,10 @@ function _hsrMapRows(rows){
     /* 매칭표·상품데이터에서 못 찾으면 ① 시트 상품컬러코드 칸 ② 반품시트 「상품 LIST」 탭(상품명+칼라명)에서 찾는다(2026-12-17 영업2팀 "상품컬러코드 반품시트에 없어도 가져오고" — 12/14 루시에 31줄이 처리보류) */
     if(!(hm&&hm.colorCode)){var alt=_hsrAltCode(rec);if(alt)hm={colorCode:alt.code,codeFrom:alt.from,bad:hm&&hm.bad};}
     if(hm&&hm.bad&&!hm.colorCode)rec.matchBad=hm.bad;   /* 매칭표 코드가 다른 상품·색 — 왜 코드를 못 찾았는지 AUTO 반품 칸에 보여 준다(2026-12-17) */
-    if(hm&&hm.colorCode){rec.colorCode=hm.colorCode;rec.matched=true;rec.price=hm.price||_hsrPriceByCode(hm.colorCode,rec.shop);
+    if(hm&&hm.colorCode){rec.colorCode=hm.colorCode;rec.matched=true;
+      var sp0=_hsrShopPrice(hm.colorCode,rec.shop),other=_hsrShopCh(rec.shop)==="신세계"&&hm.normChannel&&_hsrShopCh(hm.channel||hm.normChannel)!=="신세계";   /* 신세계 줄이 이름만 같은 다른 홈쇼핑 줄에 걸리면 그 값은 쓰지 않는다 */
+      rec.price=sp0!==""?sp0:((!other&&hm.price)||_hsrPriceByCode(hm.colorCode,rec.shop));
+      if(sp0!=="")rec.priceFrom="신세계 지정가(전 색상 같음)";
       if(!rec.price){var sp=_hsrPriceSameProd(hm.colorCode,rec.shop);if(sp){rec.price=sp;rec.priceFrom="같은 상품 다른 색";}}
       if(hm.codeFrom)rec.codeFrom=hm.codeFrom;}
     out.push(rec);added++;
