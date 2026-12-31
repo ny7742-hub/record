@@ -9748,7 +9748,7 @@ function renderHomeDashboard(){
   var naverPending=[];
   if(typeof popupDB!=="undefined"&&Array.isArray(popupDB)){
     naverPending=popupDB.filter(function(p){
-      if(p.start!==todayStr||_popupDurDays(p)<14)return false;
+      if(p.kind==="정규"||p.start!==todayStr||_popupDurDays(p)<14)return false;
       var notBoard=!popupNaverDismissed[todayStr+"|board|"+p.store];
       var notNaver=!popupNaverDismissed[todayStr+"|naver|"+p.store];
       return notBoard||notNaver;
@@ -22912,9 +22912,10 @@ function _dsPopRows(store){
   if(typeof popupDB==="undefined"||!Array.isArray(popupDB))return [];
   var k=_dsNormPop(store);
   if(!k)return [];
-  var L=popupDB.filter(function(r){return r&&r.kind!=="정규";});   /* 정규 줄은 팝업 기간이 아니다 */
+  var live=function(r){return r.kind==="정규"&&r.status!=="종료"&&r.status!=="완료";};   /* 정규 매장은 회색으로 칠하지 않는다 */
+  var L=popupDB.filter(function(r){return r;});
   var hit=L.filter(function(r){return _dsNormPop(r.store)===k;});
-  if(hit.length)return hit;
+  if(hit.length)return hit.some(live)?[]:hit.filter(function(r){return r.kind!=="정규";});
   var t=_dsPlaceOf(store);
   if(!t.place||t.place.length<2)return [];
   var names={},rows=[];
@@ -22924,12 +22925,12 @@ function _dsPopRows(store){
     if(t.brand&&u.brand&&t.brand!==u.brand)return;
     names[_dsNormPop(r.store)]=1;rows.push(r);
   });
-  return Object.keys(names).length===1?rows:[];
+  return Object.keys(names).length===1&&!rows.some(live)?rows.filter(function(r){return r.kind!=="정규";}):[];
 }
 /* 그 매장의 팝업 기간들. 시작·종료가 비면 그쪽은 열어 둔다(시작 없음 = 그 전부터, 종료 없음 = 계속) */
 function _dsPopSpans(store){
   var stamp=(typeof popupDB!=="undefined"&&Array.isArray(popupDB))
-    ?popupDB.length+"|"+popupDB.map(function(r){return (r.kind||"")+(r.store||"")+(r.start||"")+"~"+(r.end||"");}).join(",")
+    ?popupDB.length+"|"+popupDB.map(function(r){return (r.kind||"")+(r.status||"")+(r.store||"")+(r.start||"")+"~"+(r.end||"");}).join(",")
     :"";
   if(stamp!==_dsEndStamp){_dsEndCache={};_dsEndStamp=stamp;}
   if(Object.prototype.hasOwnProperty.call(_dsEndCache,store))return _dsEndCache[store];
@@ -23523,11 +23524,12 @@ function _dsAddPopStores(mk){
   var md=dailySalesDB.data&&dailySalesDB.data[mk]||{};
   var gone=function(nm){var k=_dsNormStoreName(nm),rs=popupDB.filter(function(r){return r&&r.kind!=="정규"&&r.store&&/^\d{4}-\d{2}-\d{2}$/.test(r.start||"")&&r.status!=="협의중"&&r.status!=="협의"&&_dsNormStoreName(r.store)===k;});
     return rs.length&&!rs.some(function(r){return r.start<=me&&(!r.end||r.end>=ms);});};   /* 팝업 일정이 있는 매장인데 이 달과 겹치는 팝업이 없다(2026-12-09 영업2팀 "팝업이 종료되면 그다음 달에는 안보이게") */
-  for(var i=list.length-1;i>=0;i--){var x=list[i];if(!(x.pop||gone(x.name))||_dsPopPeriods(x.name,mk).length)continue;
+  var regular=function(nm){var k=_dsNormStoreName(nm);return popupDB.some(function(r){return r&&r.kind==="정규"&&r.status!=="종료"&&r.status!=="완료"&&r.store&&_dsNormStoreName(r.store)===k;});};   /* 정규 매장은 빼지 않는다 */
+  for(var i=list.length-1;i>=0;i--){var x=list[i];if(regular(x.name)||!(x.pop||gone(x.name))||_dsPopPeriods(x.name,mk).length)continue;
     var has=Object.keys(md).some(function(d){var c=md[d]&&md[d][x.name];return c&&Object.keys(c).some(function(k){return k.charAt(0)!=="_"&&c[k]!==""&&c[k]!=null;});});
     if(!has){list.splice(i,1);add++;}}   /* 끝난 팝업 매장 — 자동으로 넣었고 매출이 없으면 뺀다(2026-12-08) */
   popupDB.forEach(function(r){
-    if(!r||r.kind==="정규"||!r.store||!/^\d{4}-\d{2}-\d{2}$/.test(r.start||""))return;
+    if(!r||!r.store||!/^\d{4}-\d{2}-\d{2}$/.test(r.start||""))return;
     if(r.status==="협의중"||r.status==="협의"||_dsPopEnded(r))return;
     if(!(r.start<=me&&(!r.end||r.end>=ms)))return;
     var nm=String(r.store).replace(/ /g," ").replace(/\s+/g," ").trim(),key=_dsNormStoreName(nm);
@@ -23562,7 +23564,7 @@ function renderDaily(){
   stores.forEach(function(s,si){
     h+='<th colspan="'+_dsFldsOf(s.name,mk).length+'" data-dssi="'+si+'" ondragover="dsHeadDragOver(event,this)" ondragleave="dsHeadDragLeave(event,this)" ondrop="dsHeadDrop(event,this)" style="'+thb+';padding:5px 6px;vertical-align:top;border-left:3px solid #1b6e82">';
     var _dsPP=_dsPopPeriods(s.name,mk);   /* 팝업 탭 일정(2026-12-08 영업2팀 "일별매출에 팝업기간 표시") */
-    var _dsPopupBanner=_dsPP.length?'<span style="font-size:12px;color:#ea580c;font-weight:700;white-space:nowrap;cursor:pointer" onclick="switchTab(\'popup\')" title="🏪 백화점 탭 일정 — 누르면 팝업 탭으로 갑니다&#10;'+_esc(_dsPP.map(function(x){return x.store+" "+x.start+" ~ "+(x.end||"")+" ("+x.status+")"+(String(x.fee==null?"":x.fee).trim()!==""?" · 수수료 "+x.fee+"%":"");}).join("&#10;"))+'">🎪'+_dsPP.map(function(x){return _dsMD(x.start)+"~"+(x.end?_dsMD(x.end):"")+(String(x.fee==null?"":x.fee).trim()!==""?" · 수수료 "+_esc(String(x.fee))+"%":"");}).join(", ")+'</span>'
+    var _dsPopupBanner=_dsPP.length?'<span style="font-size:12px;color:#ea580c;font-weight:700;white-space:nowrap;cursor:pointer" onclick="switchTab(\'popup\')" title="🏪 백화점 탭 일정 — 누르면 백화점 탭으로 갑니다&#10;'+_esc(_dsPP.map(function(x){return x.store+" "+x.start+" ~ "+(x.end||"")+" ("+x.status+")"+(String(x.fee==null?"":x.fee).trim()!==""?" · 수수료 "+x.fee+"%":"");}).join("&#10;"))+'">🎪'+_dsPP.map(function(x){return _dsMD(x.start)+"~"+(x.end?_dsMD(x.end):"")+(String(x.fee==null?"":x.fee).trim()!==""?" · 수수료 "+_esc(String(x.fee))+"%":"");}).join(", ")+'</span>'
       :(s.period?'<span style="font-size:12px;color:#ea580c;font-weight:700;white-space:nowrap" title="팝업기간(손으로 적은 값)">🎪'+_esc(s.period)+'</span>':'');
     var _dsUpBtn='<label title="파일 업로드 (판매수량·총매출) — 매장 이름칸에 파일을 끌어다 놓아도 됩니다" style="cursor:pointer;font-size:12px;line-height:1;user-select:none">📁<input type="file" accept=".xlsx,.xls" style="display:none" onchange="dsLoadStoreFile(event,'+si+')"></label>';
     /* 삭제(✕)는 업로드(📁) 바로 옆이면 잘못 눌러 매장이 지워지므로, 헤더 오른쪽 끝으로 떼어 놓는다 */
@@ -40093,7 +40095,7 @@ function _popBriefRender(){
     +'<button onclick="popBriefMove(0)" style="padding:2px 8px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;cursor:pointer;font-size:12px">이번 달</button>'
     +'<span style="margin-left:auto;font-size:12px;color:rgba(20,20,19,.62)">'+list.length+'건</span></div>';
   h+='<style>#popBrief td{white-space:nowrap!important}#popBrief td.pb-st{overflow:hidden;text-overflow:ellipsis}</style><table class="xl-off" style="width:100%;border-collapse:collapse;font-size:13px;table-layout:auto"><tbody>';
-  if(!list.length)h+='<tr><td style="padding:14px;text-align:center;color:rgba(20,20,19,.62)">이 달 팝업이 없습니다</td></tr>';
+  if(!list.length)h+='<tr><td style="padding:14px;text-align:center;color:rgba(20,20,19,.62)">이 달 일정이 없습니다</td></tr>';
   list.forEach(function(x){h+=row(x);});
   if(undated.length){
     h+='<tr><td colspan="7" style="padding:8px 3px 2px;font-size:11.5px;font-weight:700;color:rgba(20,20,19,.62)">일정 미정</td></tr>';
@@ -40162,9 +40164,9 @@ function popupDownload(){
   list.forEach(function(x){var r=x.r;aoa.push([r.status||"",r.kind||"팝업",r.store||"",r.start||"",r.end||"",r.content||"",r.addr||"",r.recv||"",r.tel||"",r.hours||"",r.promo||"",r.note||"",smart(r),loss(r)]);});
   var ws=XLSX.utils.aoa_to_sheet(aoa);
   ws["!cols"]=[{wch:9},{wch:7},{wch:22},{wch:11},{wch:11},{wch:50},{wch:36},{wch:18},{wch:30},{wch:20},{wch:14},{wch:12}];
-  var wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"팝업일정");
+  var wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"백화점일정");
   var d=new Date();
-  XLSX.writeFile(wb,"팝업일정_"+d.getFullYear()+String(d.getMonth()+1).padStart(2,"0")+String(d.getDate()).padStart(2,"0")+".xlsx");
+  XLSX.writeFile(wb,"백화점일정_"+d.getFullYear()+String(d.getMonth()+1).padStart(2,"0")+String(d.getDate()).padStart(2,"0")+".xlsx");
 }
 function addPopupRow(){
   popupDB.push({status:"진행예정",kind:"팝업",store:"",start:"",end:"",content:"",addr:"",hours:"",promo:"",note:""});
