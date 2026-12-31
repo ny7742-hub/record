@@ -10518,7 +10518,7 @@ function _epInfoRow(s){
     +(pop?'🏪 팝업 탭 <b>'+_esc(String(pop.store||"").trim())+' '+_esc(_epPopRange(pop))+'</b> 줄에 저장됩니다(팝업 탭 주소·수령인·연락처 칸)':'저장하면 팀 전체에 적용(수기발주·매장 발주·도매발주서 주소록도 같이)')+'</div>'
     +'<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">'
     +(known?'<span style="font-weight:700">'+_esc(nm)+'</span>':inp("name","매장명",nm,"170px"))
-    +inp("recv","수령인",pop?pop.recv:st&&st.recv,"110px")+inp("tel","연락처",pop?pop.tel:st&&st.tel,"130px")+inp("addr","주소",st&&st.addr,"min(420px,100%)")
+    +inp("recv","수령인",st&&st.recv,"110px")+inp("tel","연락처",st&&st.tel,"130px")+inp("addr","주소",st&&st.addr,"min(420px,100%)")
     +'<button class="a2-btn" style="font-size:12px;padding:5px 11px" onclick="epInfoSave(\''+k+'\',\''+s.wh+'\')">저장</button>'
     +'<button class="a2-btn sub" style="font-size:12px;padding:5px 11px" onclick="epInfoEdit(\''+k+'\')">닫기</button></div></td></tr>';
 }
@@ -10526,9 +10526,10 @@ function _epInfoRow(s){
 function _epSlips(){return (ecPo&&ecPo.src==="ss"&&ecPo.slips||[]).filter(function(s){return s&&s.key;});}
 function _epSentOf(k){return (ecPoSent||{})[k]||null;}
 /* 매장 수령인·연락처·주소(2026-11-17 영업2팀 "팝업탭에서 확인하고 자동으로 들어가게" · 붙여 준 기본 주소록 19곳 = ORDER_STORES 그대로):
-   ① 기본 주소록(ORDER_STORES + ✏️ 직접 입력 ws/ordStoreInfo)에 수령인·연락처·주소가 다 있으면 그대로
-   ② 아니면 팝업 탭(popupDB)에서 그 매장(입고창고 코드 = storeNameToCode(팝업 매장명), 또는 이카운트 창고명과 같은 이름) 팝업 줄 —
-      발주서 일자가 기간 안 → 진행중 → 앞으로 열 진행예정 순. 빈 칸만 팝업 줄의 주소·수령인·연락처로 채운다(수령인이 없으면 '화이트샌즈') */
+   (2026-12-31부터 팝업 탭이 먼저 — 팝업 줄에 적힌 칸은 그 값, 빈 칸만 기본 주소록)
+   ① 팝업 탭(popupDB)에서 그 매장(입고창고 코드 = storeNameToCode(팝업 매장명), 또는 이카운트 창고명과 같은 이름) 팝업 줄 —
+      발주서 일자가 기간 안 → 진행중 → 앞으로 열 진행예정 순. 
+   ② 팝업이 없거나 빈 칸은 기본 주소록(ORDER_STORES + ✏️ 직접 입력 ws/ordStoreInfo), 수령인이 둘 다 없으면 '화이트샌즈' */
 function _epPopRange(p){var f=function(d){return d?String(d).slice(5).replace("-","/"):"";};return p.start?f(p.start)+"~"+f(p.end):"";}
 function _epPopOf(s){
   if(!s||!s.wh||typeof popupDB==="undefined"||!Array.isArray(popupDB))return null;
@@ -10538,7 +10539,8 @@ function _epPopOf(s){
   var base=_ordStoreByCode(s.wh),ns=[(typeof ecStock!=="undefined"&&ecStock&&ecStock.names&&ecStock.names[s.wh])||"",base&&base.code?base.name:""].map(norm).filter(function(x){return x&&x.length>=3;});
   var same=function(a,b){return a===b||(a.length>=4&&b.length>=4&&(a.indexOf(b)===0||b.indexOf(a)===0));};
   var L=popupDB.filter(function(p){if(!p||!String(p.store||"").trim())return false;var pn=norm(p.store);
-    if(ns.length)return ns.some(function(n){return same(n,pn);});
+    /* 앞부분만 같은 이름은, 그 팝업과 이름이 똑같은 다른 매장이 있으면 그 매장 것(현대 목동 = HDMD, 목동점 지하행사 HDMB가 3층 주소를 가져가지 않게) */
+    if(ns.length)return ns.indexOf(pn)>=0||(ns.some(function(n){return same(n,pn);})&&!ORDER_STORES.some(function(o){return o.code&&o.code!==s.wh&&norm(o.name)===pn;}));
     var c="";try{c=storeNameToCode(p.store);}catch(e){}return c===s.wh;});
   if(!L.length)return null;
   var d=s.date||new Date().toISOString().slice(0,10);
@@ -10549,9 +10551,11 @@ function _epPopOf(s){
 }
 function _epStore(s){
   var b=_ordStoreByCode(s.wh);b=b&&b.code?b:null;
-  if(b&&b.recv&&b.tel&&b.addr)return b;
+  /* 팝업 탭 먼저(2026-12-31 영업2팀 "도매 발주시 매장 주소 및 연락처는 팝업탭에서") — 팝업 줄에 적힌 칸은 그 값, 빈 칸만 기본 주소록 */
   var p=_epPopOf(s);if(!p)return b;
-  return {code:s.wh,name:(b&&b.name)||String(p.store||"").trim(),recv:(b&&b.recv)||String(p.recv||"").trim()||"화이트샌즈",tel:(b&&b.tel)||String(p.tel||"").trim(),addr:(b&&b.addr)||String(p.addr||"").trim(),pop:p,base:b&&(b.recv||b.tel||b.addr)?b:null};
+  var T=function(k){var v=String(p[k]||"");if(k==="addr")v=v.split(/[\r\n]+/).filter(function(l){return !/01\d[-\s]?\d{3,4}[-\s]?\d{4}/.test(l);}).join(" ");return v.trim();},ph=!!(T("recv")||T("tel")||T("addr"));
+  if(!ph&&b&&b.recv&&b.tel&&b.addr)return b;
+  return {code:s.wh,name:(b&&b.name)||String(p.store||"").trim(),recv:T("recv")||(b&&b.recv)||"화이트샌즈",tel:T("tel")||(b&&b.tel)||"",addr:T("addr")||(b&&b.addr)||"",pop:p,base:!ph&&b&&(b.recv||b.tel||b.addr)?b:null};
 }
 /* 비어 있는 매장 정보(2026-11-17 영업2팀 "지금 확인을 누르면 비어있는 곳에 주소/수령인/연락처 입력할 수 있게") — [🔄 지금 확인]을 누르면 칸 위에 펼친다.
    대상 ① 이카운트 창고 중 백화점·아울렛·몰 매장(면세점 빼고)인데 기본 주소록·팝업 탭으로도 수령인·연락처·주소가 다 안 차는 곳
@@ -13846,15 +13850,71 @@ function _a2rRouteSlips(DL,R,used){
     var ix=_a2rPickSlips(cand,x.qty);ix.forEach(function(i){used[i]=1;});return ix;});
 }
 /* 이카운트 창고이동 — 그 날 경로마다 맞는 전표(보내는·받는 창고 이름)의 수량 */
+/* 다른 날짜로 넣은 전표(2026-12-31 영업2팀 "창고간이동·매장출고도 다른 날짜 전표까지 보게") — 원본 날짜 뒤 7일, 같은 경로 전표 중 품목이 모두 원본 안에 드는 전표만.
+   그 날짜의 자기 원본·도매 발주 회신 것은 뺀다. 자동화 PC ec-later.mjs(저장 직전 ecDupTrim)와 같은 계산 — 한쪽을 고치면 같이 고칠 것 */
+function _a2rLaterCalc(V, L, own) {
+  var nz = function (s) { return String(s || "").replace(/\s/g, ""); };
+  var hit = function (nm, wn, lab) { nm = nz(nm); if (!nm) return false; if (wn && nm === nz(wn)) return true; return !!(lab && nm.indexOf(nz(lab)) >= 0); };
+  var add = function (d, n) { var t = new Date(d + "T00:00:00Z"); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
+  var sum = function (x) { var g = {}; (x.items || []).forEach(function (i) { var c = String(i.code || "").toUpperCase(), q = +i.qty || 0; if (c && q > 0) g[c] = (g[c] || 0) + q; }); return g; };
+  var S = V && V.s || {}, IT = V && V.it || {}, used = {}, out = {};
+  var lines = function (sl) { var o = IT[sl[0]]; return o && Array.isArray(o.L) && o.L.length && !o.bad ? o.L : null; };
+  var same = function (sl, x) { return hit(sl[1], x.fn, "") && hit(sl[2], x.tn, x.lab); };
+  /* 전표 품목이 모두 남은 원본(g) 안에 들어가면 뺀 만큼 {코드: 수량} */
+  var fits = function (g, T) {
+    var r = Object.assign({}, g), tk = {};
+    return T.every(function (l) { var cu = String(l[0] || "").toUpperCase(), n = +l[1] || 0, c = r[cu] >= n ? cu : Object.keys(r).filter(function (a) { return cu.indexOf(a) === 0 && r[a] >= n; })[0]; if (n <= 0 || !c) return false; r[c] -= n; tk[c] = (tk[c] || 0) + n; return true; }) ? tk : null;
+  };
+  var cut = function (g, tk) { Object.keys(tk).forEach(function (c) { g[c] -= tk[c]; if (g[c] <= 0) delete g[c]; }); };
+  /* ① 제 날짜 원본·회신 것 */
+  L.concat(own || []).forEach(function (x) { var g = sum(x); (S[x.day] || []).forEach(function (sl) { if (used[sl[0]] || !same(sl, x)) return; var T = lines(sl), tk = T && fits(g, T); if (!tk) return; used[sl[0]] = 1; cut(g, tk); }); });
+  /* ② 제 날짜에 없는 나머지를 뒤 7일에서 */
+  L.slice().sort(function (a, b) { return a.day < b.day ? -1 : a.day > b.day ? 1 : 0; }).forEach(function (x) {
+    if (!V || !V.from || x.day < V.from || x.day > V.to) return;
+    var g = sum(x);
+    (S[x.day] || []).forEach(function (sl) { if (!same(sl, x)) return; (lines(sl) || []).forEach(function (l) { var cu = String(l[0] || "").toUpperCase(), n = +l[1] || 0; Object.keys(g).forEach(function (c) { if (n > 0 && cu.indexOf(c) === 0) { var t = Math.min(n, g[c]); n -= t; g[c] -= t; if (g[c] <= 0) delete g[c]; } }); }); });
+    for (var i = 1; i <= 7 && Object.keys(g).length; i++) {
+      var d = add(x.day, i); if (d > V.to) break;
+      (S[d] || []).forEach(function (sl) {
+        if (used[sl[0]] || !same(sl, x)) return; var T = lines(sl), tk = T && fits(g, T); if (!tk) return;
+        used[sl[0]] = 1; cut(g, tk);
+        var k = _a2rLaterKey(x), o = out[k] || (out[k] = { q: 0, c: {}, d: {}, nos: [] });
+        Object.keys(tk).forEach(function (c) { o.q += tk[c]; o.c[c] = (o.c[c] || 0) + tk[c]; o.d[d] = (o.d[d] || 0) + tk[c]; }); o.nos.push(sl[0]);
+      });
+    }
+  });
+  return out;
+}
+function _a2rLaterKey(x) { return [x.k, x.day, String(x.fn || "").replace(/\s/g, ""), String(x.tn || x.lab || "").replace(/\s/g, "")].join("|"); }
+var _a2rLtC={sig:[],R:{}};
+function _a2rLaterAll(){
+  var sig=[ecMoveView,saipItemHist,mvSaipStatus,soSaipStatus,epReply,epMvUnDB];
+  if(_a2rLtC.sig.length&&sig.every(function(x,i){return x===_a2rLtC.sig[i];}))return _a2rLtC.R;
+  var L=[],own=[],R={};
+  try{
+    ["mv","so"].forEach(function(k){var ds={};Object.keys((saipItemHist||{})[k]||{}).forEach(function(d){ds[d]=1;});((_saipStatusOf(k)||{}).items||[]).forEach(function(x){if(x&&x.date)ds[x.date]=1;});
+      Object.keys(ds).forEach(function(d){_a2rRoutes(k,_saipItemOf(k,d)).forEach(function(x){L.push({k:k,day:d,fn:x.fn,tn:x.tn,lab:x.lab,items:x.items});});});});
+    var hq=_a2rWhName(_ecHq());
+    ((epReply&&epReply.replies)||[]).forEach(function(x){if(!x||!x.no||!x.day)return;var g={};_epMvRows(x).forEach(function(r){var w=_ecWh(r.wh);(g[w]=g[w]||[]).push({code:r.code,qty:r.mv});});Object.keys(g).forEach(function(w){own.push({k:"ep",day:x.day,fn:hq,tn:_a2rWhName(w),lab:"",items:g[w]});});});
+    R=_a2rLaterCalc(ecMoveView,L,own);
+  }catch(e){R={};}
+  _a2rLtC={sig:sig,R:R};return R;
+}
+/* 한 날짜 — skip = 이미 센 전표(매장출고는 다음 날 전표를 _a2rSoOnly가 셈). {q, d:{날짜:수량}, nos, t:"12/30 날짜 전표에 N개"} */
+function _a2rLaterOf(k,day,R,skip){
+  var A=_a2rLaterAll(),o={q:0,nos:[],t:""},dd={};
+  R.forEach(function(x){var r=A[_a2rLaterKey({k:k,day:day,fn:x.fn,tn:x.tn,lab:x.lab})];if(!r||(skip&&r.nos.every(function(n){return skip.indexOf(n)>=0;})))return;o.q+=r.q;o.nos=o.nos.concat(r.nos);Object.keys(r.d).forEach(function(d){dd[d]=(dd[d]||0)+r.d[d];});});
+  o.t=Object.keys(dd).sort().map(function(d){return _a2rMd(d)+" 날짜 전표에 "+_a2rF(dd[d])+"개";}).join(", ");return o;
+}
 function _a2rMvEc(k,day,it){
   var Lg=((a2rEcLog||{})[k]||{})[day],V=ecMoveView,R=_a2rRoutes(k,it);
   if(!R.length)return Lg?{q:null,need:0,log:Lg,at:V&&V.at||""}:null;
   var need=0;R.forEach(function(x){need+=x.qty;});
   if(!V||!V.s||!V.from||day<V.from||day>V.to)return {q:null,need:need,log:Lg,at:V&&V.at||""};
   var q=0,nos=[],used={},DLx=V.s[day]||[];
-  if(k==="so"){var SO=_a2rSoOnly(day,R,V);if(SO)return {q:SO.q,need:need,nos:SO.nos,log:Lg,at:V.at};}
+  if(k==="so"){var SO=_a2rSoOnly(day,R,V);if(SO)return {q:SO.q,need:need,nos:SO.nos,log:Lg,at:V.at,lt:_a2rLaterOf(k,day,R,SO.nos)};}
   _a2rRouteSlips(DLx,R,used).forEach(function(ix){ix.forEach(function(i){q+=+DLx[i][3]||0;nos.push(DLx[i][0]);});});
-  return {q:q,need:need,nos:nos,log:Lg,at:V.at};
+  return {q:q,need:need,nos:nos,log:Lg,at:V.at,lt:_a2rLaterOf(k,day,R)};
 }
 /* 매장출고 = 원드라이브 파일 품목만(2026-12-08 영업2팀 "온드라이브에 올라온거만 하면 됩니다. 도매발주서와 합치면 안됩니다") —
    그 날·다음 날 같은 경로 전표 중 품목 줄이 모두 원본 품목(상품컬러코드로 시작·수량 이하)인 전표만 센다. 도매 발주 전표(같은 매장·같은 상품이 섞인 큰 전표)는 뺀다.
@@ -14023,6 +14083,10 @@ function _a2rX(k,day){
     else if(E.q>=E.need&&E.q>0)ec={st:E.q===E.need?"ok":"warn",txt:(E.q===E.need?"있음 ":"있음(수량 다름) ")+_a2rF(E.q)+"개"+""};
     else if(E.q>0)ec={st:"warn",txt:"일부만 "+_a2rF(E.q)+" / "+_a2rF(E.need)+"개"};
     else ec=E.log?{st:"ok",txt:"넣음 "+_a2rF(E.log.qty)+"개 (조회 전)"}:{st:"bad",txt:"없음"};
+    /* 다른 날짜 전표에 있으면(2026-12-31) — 저절로 ✅ 하지 않고 사람이 확인. 등록할 품목(_a2rEcNeed)·저장 직전 검사에서는 그만큼 뺀다 */
+    if(E&&E.lt&&E.lt.q>0&&ec.st!=="ok"&&E.q<E.need){var ltT=E.q+E.lt.q,ltF=ltT>=E.need;
+      ec={st:"warn",txt:(ltF?"다른 날짜에 있음 ":"일부만 ")+_a2rF(Math.min(ltT,E.need))+" / "+_a2rF(E.need)+"개 ("+E.lt.t+")",
+        act:ltF?'<button class="a2-btn sub" style="margin-left:6px;padding:1px 8px;font-size:11.5px" title="그 전표가 이 원본을 손으로 넣은 것이 맞으면 누르세요 — 팀 전체에 ✅로 보입니다" onclick="event.stopPropagation();a2rEcManualOk(\''+k+'\',\''+day+'\','+E.lt.nos.length+','+E.need+')">✔ 이카운트에서 확인함</button>':''};}
     /* 못 읽은 줄(매장·창고코드 모름 등)이 남은 날은 완료로 세지 않는다(2026-12-07 영업2팀 "임의로 빼면 어떡합니까" — 12/4 매장출고 중국 상해 4줄이 빠진 채 ✅) */
     var BRn=_a2rBadLeft(k,it);if(BRn&&ec&&(ec.st==="ok"||ec.st==="na"||ec.st===""))ec={st:"bad",txt:"❌ 못 읽은 줄 "+BRn+"줄 남음 — 코드를 넣어 주세요"+(ec.txt&&ec.txt!=="–"?" · 읽은 줄: "+ec.txt:""),act:ec.act};
     return {pm:pm,ec:ec,ws:{st:"na",txt:"– (판매 아님)"},E:E,it:it};
@@ -14082,7 +14146,7 @@ function _a2rXCell(c,diff){
 /* 이카운트에서 직접 확인한 날(2026-11-30 영업2팀) — 자동 대조를 못 한 날만. 팀 공유 ws/a2rEcLog/{k}/{날짜} {manual:true} */
 function a2rEcManualOk(k,day,n,q){
   var lab=k==="so"?"매장출고":"창고간이동";
-  if(!confirm("["+day+" "+lab+"] 이카운트에 등록돼 있는 것을 직접 확인하셨나요?\n\n그 날 이카운트 창고이동 전표 "+n+"장 · "+_a2rF(q)+"개\n\n누르면 팀 전체에 ✅ '직접 확인함'으로 보이고, 이 날은 이카운트에 다시 넣지 않습니다."))return;
+  if(!confirm("["+day+" "+lab+"] 이카운트에 등록돼 있는 것을 직접 확인하셨나요?\n\n이카운트 창고이동 전표 "+n+"장 · "+_a2rF(q)+"개\n\n누르면 팀 전체에 ✅ '직접 확인함'으로 보이고, 이 날은 이카운트에 다시 넣지 않습니다."))return;
   var rec={at:new Date().toISOString(),by:_saipMe(),manual:true,n:n,qty:q};
   try{fbDB.ref("ws/a2rEcLog/"+k+"/"+day).set(rec);}catch(e){alert("팀 공유에 남기지 못했습니다: "+e.message);return;}
   a2rEcLog=a2rEcLog||{};(a2rEcLog[k]=a2rEcLog[k]||{})[day]=rec;
@@ -14412,8 +14476,8 @@ function a2rEcMoveGo(k,day){
   var warn=X.ec.st==="ok"||X.ec.st==="warn"?"\n\n⚠ 이카운트에 그 날 같은 경로 전표가 이미 있습니다("+X.ec.txt+") — 겹치지 않는지 확인하세요.":"";
   if(!confirm("["+day+" "+lab+"] 이카운트 창고이동입력에 전표 "+R.length+"장("+_a2rF(q)+"개)을 넣고 저장합니다.\n\n"+R.map(function(x){return " · "+x.fn+" → "+x.tn+" "+_a2rF(x.qty)+"개";}).join("\n")+warn+"\n\n되돌리기 어렵습니다. 넣을까요?"))return;
   var id="em"+Date.now().toString(36),by=_saipMe();
-  var slips=R.map(function(x,i){return {key:k+"_"+day+"_"+(i+1),oid:"",sn:(x.lab||x.tn)+" "+lab,from:x.from,to:x.to,memo:lab+"(자비스 AUTO)",items:x.items};});
-  try{fbDB.ref("ws/ecMoveJob/"+id).set({id:id,by:by,at:new Date().toISOString(),kind:"a2r",k:k,date:day,slips:slips});}catch(e){alert("전표를 팀 공유에 올리지 못했습니다: "+e.message);return;}
+  var slips=R.map(function(x,i){return {key:k+"_"+day+"_"+(i+1),oid:"",sn:(x.lab||x.tn)+" "+lab,from:x.from,to:x.to,date:day,fromName:x.fn,toName:x.tn,lab:x.lab||"",memo:lab+"(자비스 AUTO)",items:x.items};});
+  try{fbDB.ref("ws/ecMoveJob/"+id).set({id:id,by:by,at:new Date().toISOString(),kind:"a2r",k:k,date:day,chk:true,slips:slips});}catch(e){alert("전표를 팀 공유에 올리지 못했습니다: "+e.message);return;}
   _saipReqSet("em",{id:id,by:by,at:new Date().toISOString(),state:"요청",mode:"save",n:slips.length,a2r:k,date:day});
   a2rRender();
   if(!_saipWatchOk())alert("요청을 남겼습니다.\n\n다만 자동화 PC 신호가 없습니다. 켜지면 이어서 넣습니다.");
@@ -14438,7 +14502,8 @@ function _a2rEcNeed(k,day){
     DL.forEach(function(sl){if(!_a2rNameHit(sl[1],x.fn,"")||!_a2rNameHit(sl[2],x.tn,x.lab))return;var o=IT[sl[0]];if(!o||!o.L){unk++;return;}o.L.forEach(function(p){var c=String(p[0]).toUpperCase();have[c]=(have[c]||0)+(+p[1]||0);});});
     if(unk){why=why||"같은 경로 이카운트 전표 "+unk+"장의 품목을 모름";return;}
     var g={};x.items.forEach(function(i){var c=String(i.code||"").toUpperCase();if(!g[c])g[c]={code:i.code,name:i.name,qty:0};g[c].qty+=i.qty;});
-    var items=[];Object.keys(g).forEach(function(c){var m=g[c].qty-(have[c]||0);if(m>0)items.push({code:g[c].code,name:g[c].name,qty:m});});
+    var LT=(_a2rLaterAll()[_a2rLaterKey({k:k,day:day,fn:x.fn,tn:x.tn,lab:x.lab})]||{}).c||{};   /* 다른 날짜 전표에 있는 것(2026-12-31) */
+    var items=[];Object.keys(g).forEach(function(c){var m=g[c].qty-(have[c]||0)-(LT[c]||0);if(m>0)items.push({code:g[c].code,name:g[c].name,qty:m});});
     if(items.length){var q=0;items.forEach(function(i){q+=i.qty;});out.push(Object.assign({},x,{items:items,qty:q}));}
   });
   if(why&&!out.length)return {skip:why};
@@ -18339,7 +18404,7 @@ function ecDlWholesale(id){
   var D=_ecData(),L=id==="today"?Object.keys(D).map(function(k){return D[k];}).filter(function(o){return o&&o.state==="출고"&&o.shipDate===_ecToday();}):id?[D[id]].filter(Boolean):_ecPicked();
   if(!L.length){alert(id==="today"?"오늘 완료된 발주가 없습니다.":"주문을 골라 주세요.");return;}
   var rows=[];
-  L.forEach(function(o){var st=_ordStoreByCode(o.store)||{};(o.items||[]).forEach(function(x){if(!(+x.ok>0))return;
+  L.forEach(function(o){var st=_ocStoreInfo(o.store)||{};(o.items||[]).forEach(function(x){if(!(+x.ok>0))return;
     var row=[];for(var c=0;c<27;c++)row.push("");
     row[2]=o.store;row[3]=st.name||o.storeName;row[4]=st.recv||"";row[7]=st.tel||"";row[9]=st.addr||"";
     row[11]=x.name;row[12]=String(x.ok);row[17]=String(x.code).slice(0,8);row[19]=x.code;rows.push(row);});});
@@ -27019,9 +27084,8 @@ function ocParse(rows){
     if(/^(소계|합계|총계)\s*>/.test(nm)||row.some(function(c){return /^(소계|합계|총계)\s*>{2,}/.test(String(c||"").trim());}))continue;
     var _sNm=H.storeName>=0?String(row[H.storeName]||"").trim():"";
     var storeCode=H.store>=0?String(row[H.store]||"").trim():_ocStoreCodeByName(_sNm);
-    var st=_ordStoreByCode(storeCode);
-    /* 기본 주소록에 없는 매장(롯데 부산본점 LSM 등)은 백화점 발주처럼 ✏️ 직접 입력·팝업 탭에서 수령인·주소를 찾는다 */
-    if(!st&&storeCode&&typeof _epStore==="function"){try{var _es=_epStore({wh:storeCode});if(_es&&(_es.recv||_es.addr))st=_es;}catch(e){}}
+    /* 수령인·연락처·주소는 팝업 탭 먼저(2026-12-31), 없으면 기본 주소록·✏️ 직접 입력 — 백화점 도매 발주와 같은 _epStore */
+    var st=_ocStoreInfo(storeCode);
     var col=H.color>=0?String(row[H.color]||"").trim():"";
     var code=(H.bar>=0?String(row[H.bar]||"").trim():"")||(H.pcode>=0?String(row[H.pcode]||"").trim():"");
     orderConvRows.push({
@@ -27225,6 +27289,8 @@ function ocAddRender(){
     sl.dataset.ready="1";
   });
 }
+/* 도매 발주(주문배분현황) 매장 정보 — 팝업 탭 먼저(2026-12-31) */
+function _ocStoreInfo(code){var b=_ordStoreByCode(code);if(!code)return b;try{var s=_epStore({wh:code,date:_epToday()});if(s&&(s===b||s.recv||s.addr))return s;}catch(e){}return b;}
 function ocAddItem(k){
   var g=function(id){return document.getElementById(id+"_"+k);};
   var sc=(g("ocAddStore")||{}).value||"",pv=String((g("ocAddProd")||{}).value||"").trim(),q=parseInt(String((g("ocAddQty")||{}).value||"").replace(/[^0-9]/g,""),10);
@@ -27235,7 +27301,7 @@ function ocAddItem(k){
   var P=_ocProdList(),m=/\[([A-Za-z0-9]+)\]\s*$/.exec(pv),code=(m?m[1]:pv).toUpperCase(),o=P.by[code];
   if(!o){var hit=P.list.filter(function(x){return x.label===pv;});if(hit.length===1)o=hit[0];}
   if(!o){say("상품데이터에서 못 찾았습니다 — 목록에서 골라 주세요","#b91c1c");return;}
-  var st=_ordStoreByCode(sc)||{};
+  var st=_ocStoreInfo(sc)||{};
   orderConvRows.push({store:sc,storeName:st.name||"",recv:st.recv||"",tel:st.tel||"",addr:st.addr||"",name:o.label,code:o.code,qty:String(q),matched:!!st.code,added:true});
   (g("ocAddProd")||{}).value="";(g("ocAddQty")||{}).value="";
   ocRender();
