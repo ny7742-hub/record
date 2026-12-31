@@ -14615,19 +14615,19 @@ var A2R_RET_SOLO={hr:1};
 var hrCleanStatus=null;
 /* 코스트코(cr)도 시트 줄 정보를 같이 보낸다(2026-12-07 영업2팀) — 세매 등록 뒤 dr-ws-upload가 ws/saipReq.crc → ret-sheet-clean --kind=cr로 「온라인」 → 「온라인(완료)」 */
 function _a2rRetSheetInfo(k,key){if(k!=="hr"&&k!=="cr")return {};var P=_retPend[k],r=P&&P.rows?P.rows.find(function(y){return y.key===key;}):null;
-  if(!r||!/^\d{8}$/.test(r.ymd||"")||!r.prod)return {};return {md:(+r.ymd.slice(4,6))+"/"+(+r.ymd.slice(6,8)),sprod:r.prod,ord:r.orderNo||""};}
+  if(!r||!/^\d{8}$/.test(r.ymd||"")||!r.prod)return {};return {md:(+r.ymd.slice(4,6))+"/"+(+r.ymd.slice(6,8)),sprod:r.prod,ord:r.orderNo||r.retNo||""};}   /* 주문번호가 없으면 반송장(2026-12-31) — 시트 웹 앱은 줄 안 아무 칸이나 같은 값을 찾아 그 줄만 옮긴다. 전엔 해체 안 된 같은 상품 줄을 옮겼다 */
 /* 코스트코 반품도 같은 정리(2026-12-07 영업2팀) — k=cr: 「온라인」 → 「온라인(완료)」(음영) 후 「온라인」에서 삭제, ws/saipReq.crc · 결과 ws/crCleanStatus.
    코스트코 줄은 처리일이 적혀야 등록 대상이라 처리일은 그대로 둔다(웹 앱은 홈쇼핑·도매 탭만 처리일 기재) */
 var crCleanStatus=null;
 var A2R_CLEAN={hr:{tab:"홈쇼핑",ch:"홈쇼핑",st:function(){return hrCleanStatus;},proc:true},cr:{tab:"온라인",ch:"코스트코",st:function(){return crCleanStatus;},proc:false}};
-function _a2rRetCleanTodo(k){var P=_retPend[k],WL=_a2rWsLogOf(k);if(!P||!P.rows)return [];return P.rows.filter(function(r){var e=WL[r.key];return !!(e&&!e.sh);});}
+function _a2rRetCleanTodo(k){var P=_retPend[k],WL=_a2rWsLogOf(k);if(!P||!P.rows)return [];return P.rows.filter(function(r){var e=WL[r.key]||(r.okey&&WL[r.okey]);return !!(e&&!e.sh);});}
 function _a2rHrCleanTodo(){return _a2rRetCleanTodo("hr");}
 function a2rHrCleanGo(k){
   k=k||"hr";var C=A2R_CLEAN[k],RK=k+"c";
   var L=_a2rRetCleanTodo(k);if(!L.length){alert("세매에 등록됐는데 「"+C.tab+"」 탭에 남은 줄이 없습니다.");return;}
   var cur=(saipReq||{})[RK];if(_saipReqActive(cur)){alert(C.ch+" 반품 시트 정리가 이미 "+(cur.state==="처리중"?"진행 중":"요청돼 있습니다")+" ("+(cur.by||"?")+").");return;}
   if(!confirm("세매에 등록된 "+C.ch+" 반품 "+L.length+"줄을 반품리스트 「"+C.tab+"」 탭에서 「온라인(완료)」로 옮깁니다.\n\n"+(C.proc?" · 처리일 칸이 비어 있으면 오늘 날짜를 적습니다\n":" · 「온라인(완료)」에 옮긴 줄은 음영을 넣습니다\n")+" · 「온라인(완료)」 맨 아래로 복사한 뒤 「"+C.tab+"」에서 지웁니다(되돌리기 어려움)\n\n"+L.slice(0,8).map(function(r){return " · "+_retMd(r.ymd)+" "+String(r.prod).slice(0,30);}).join("\n")+(L.length>8?"\n … 외 "+(L.length-8)+"줄":"")+"\n\n옮길까요?"))return;
-  var items=L.map(function(r){var I=_a2rRetSheetInfo(k,r.key);return {key:r.key,md:I.md,prod:I.sprod,orderNo:I.ord||""};}).filter(function(x){return x.md&&x.prod;});
+  var WL=_a2rWsLogOf(k),items=L.map(function(r){var I=_a2rRetSheetInfo(k,r.key);return {key:WL[r.key]?r.key:(r.okey||r.key),md:I.md,prod:I.sprod,orderNo:I.ord||""};}).filter(function(x){return x.md&&x.prod;});
   _saipReqSet(RK,{id:Date.now().toString(36)+RK,by:_saipMe(),at:new Date().toISOString(),state:"요청",items:items});a2rRender();
   if(!_saipWatchOk())alert("요청을 남겼습니다.\n\n다만 자동화 PC 신호가 없습니다. 켜지면 이어서 정리합니다.");
 }
@@ -33014,7 +33014,7 @@ function _hsrAltCode(rec){
 function _hsrMapRows(rows){
   var out=[];
   var FIELDS=[["결과","status"],["처리상태","status"],["입고일","in"],["처리일","proc"],["해체일","open"],["쇼핑몰","shop"],
-              ["주문번호(사방넷)","orderNo"],["상품명","prod"],["수량","qty"],["불량","bad"],["상품컬러코드","sheetCode"]];   /* 상품컬러코드 = 시트에 적힌 코드(2026-12-17) */   /* 불량 = 물류답변 TRUE → 창고간이동 대상 */
+              ["주문번호(사방넷)","orderNo"],["반송장","retNo"],["상품명","prod"],["수량","qty"],["불량","bad"],["상품컬러코드","sheetCode"]];   /* 상품컬러코드 = 시트에 적힌 코드(2026-12-17) */   /* 불량 = 물류답변 TRUE → 창고간이동 대상 */
   var col={},hRow=-1;
   for(var r=0;r<Math.min(6,rows.length);r++){
     var row=rows[r]||[],found={};
@@ -33050,6 +33050,7 @@ function _hsrMapRows(rows){
         open:_hsrParseDate(row2[col.open]),
         shop:shop,
         orderNo:col.orderNo!==undefined?String(row2[col.orderNo]==null?"":row2[col.orderNo]).trim():"",
+        retNo:col.retNo!==undefined?String(row2[col.retNo]==null?"":row2[col.retNo]).trim():"",
         prod:prod,
         qty:(qty>0?qty:1),
         colorCode:"",price:"",matched:false,
@@ -33365,9 +33366,12 @@ function _retCollect(kind){
     var out=list.filter(kind==="hr"?_hsrReady:_ccrReady).map(function(r){
       var ymd=_hsrYmd(kind==="hr"?_hsrRowDate(r):_ccrRowDate(r));
       var base=ymd+"|"+(r.orderNo||"")+"|"+_hsrNorm(r.prod);
-      var n=seen[base]=(seen[base]||0)+1;
+      var n=seen[base]=(seen[base]||0)+1,okey="";
+      /* 주문번호 없는 홈쇼핑 줄(신세계 전부·롯데 일부)은 반송장으로 구분(2026-12-31 영업2팀) — 날짜+상품명만으로 만들면 먼저 올린 줄이 시트에서 빠진 뒤
+         남은 줄·나중에 해체된 줄이 같은 열쇠(번호 1부터)를 받아 '이미 등록'으로 빠졌다. 예전 열쇠는 okey로 남겨 _retOldDone이 본다 */
+      if(kind==="hr"&&!r.orderNo&&r.retNo){okey=_retFnv(base)+(n>1?"-"+n:"");base=ymd+"|R"+r.retNo+"|"+_hsrNorm(r.prod);n=seen[base]=(seen[base]||0)+1;}
       var w=kind==="hr"?_ccoWhStoreCode(r.shop):{store:_retCcStore(),wh:_retCcWh()};
-      return {key:_retFnv(base)+(n>1?"-"+n:""),ymd:ymd,shop:r.shop||"",orderNo:r.orderNo||"",prod:r.prod||"",qty:r.qty,
+      return {key:_retFnv(base)+(n>1?"-"+n:""),okey:okey,retNo:r.retNo||"",ymd:ymd,shop:r.shop||"",orderNo:r.orderNo||"",prod:r.prod||"",qty:r.qty,
               code:r.colorCode||"",price:(r.price===""||r.price==null||isNaN(Number(r.price)))?"":Number(r.price),
               store:w.store||"",wh:w.wh||"",unknown:!!w.unknown,bad:!!r.bad,priceFrom:r.priceFrom||"",matchBad:r.matchBad||""};
     });
@@ -33403,7 +33407,17 @@ function _retMovesPending(k){var L=_retLogOf(k);return Object.keys(L).filter(fun
 /* 이 브라우저가 센 등록 대상(5분마다) — {hr:{rows,skip,at,err}, cr:{…}} */
 var _retPend={hr:null,cr:null},_retScanAt=0,_retScanBusy=false;
 function _retLogOf(k){return ((retLog||{})[k])||{};}
-function _retPendingOf(k){var P=_retPend[k];if(!P||!P.rows)return null;var L=_retLogOf(k);return P.rows.filter(function(r){return !L[r.key];});}
+/* 예전 열쇠(okey)로 등록된 그 줄인가 — 기록이 있고 아직 시트에서 안 옮겼으면(sh 없음) 그 줄, 시트를 읽은 뒤에 옮겼어도 그 줄. 읽기 전에 옮겨 갔으면 지금 줄은 다른 새 줄(2026-12-31) */
+/* 시트 정리가 다른 줄을 옮긴 예외 — 12/30 08:39 정리가 등록된 이 줄(12/29 신세계 오슬리 애쉬 베이지) 대신 해체 안 된 같은 상품 줄(온라인(완료) 19758행)을 옮겼다.
+   해체일 있는 줄 = 완료 탭 18 + 이 줄 1 = 세매 등록 19개라 이 줄은 이미 올린 줄이다 */
+var RET_OLD_DONE_FIX={"ca4199a2":1};
+function _retOldDone(k,r){
+  if(!r||!r.okey)return "";
+  if(RET_OLD_DONE_FIX[r.key])return r.okey;
+  var P=_retPend[k],at=String((P&&P.at)||"");
+  return [_retLogOf(k)[r.okey],((typeof retWsLog!=="undefined"&&retWsLog||{})[k]||{})[r.okey]].some(function(e){return !!e&&(!e.sh||String(e.sh)>at);})?r.okey:"";
+}
+function _retPendingOf(k){var P=_retPend[k];if(!P||!P.rows)return null;var L=_retLogOf(k);return P.rows.filter(function(r){return !L[r.key]&&!_retOldDone(k,r);});}
 /* 시트 정리 대기 = 등록(또는 '이미 있음')으로 기록됐는데 아직 시트에 있고, 온라인(완료)로 옮긴 적도 없는 줄 */
 function _retLeftInSheet(k){var P=_retPend[k];if(!P||!P.rows)return [];var L=_retLogOf(k);return P.rows.filter(function(r){var e=L[r.key];return !!(e&&(e.s==="saved"||e.s==="found")&&!e.sh);});}
 /* 온라인(완료)로 복사는 됐는데 원본에서 못 지운 줄(지우기 직전에 줄이 바뀌어 멈춘 경우) — 직접 지워야 한다 */
