@@ -49531,6 +49531,7 @@ window.renderFxMake=function(){
   #jvFox.jumping .fall{background-image:url(fox-jump.webp);background-size:1000% 100%}   /* 앞으로 점프 10장 */
   #jvFox.air .fall{animation:jvFoxAir .5s linear}
   @keyframes jvFoxAir{0%,100%{top:0}20%{top:-34px}40%,60%{top:-50px}80%{top:-34px}}
+  #jvFox.flying .fall{background-image:url(fox-fly.webp);background-size:1000% 100%}   /* 날갯짓 10장 */
   #jvFox .turn{background:url(fox-turn.webp?v=4) 0 0/3600% 100% no-repeat}
   #jvFox.turning .turn{display:block}
   #jvFox.spinning .turn{background-image:url(fox-spin.webp)}   /* 한 바퀴 돌 때는 양팔을 벌린다 */
@@ -49689,7 +49690,7 @@ window.renderFxMake=function(){
   function ymdPad(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
   /* 📌 여우를 누르면 작은 메뉴 — 브리핑·바로가기 */
   var menu=document.createElement('div');menu.id='jvFoxMenu';menu.setAttribute('role','menu');
-  [['📋 오늘 브리핑',briefing],['😊 웃기',function(){hold();setTimeout(function(){face('smiling',4000);},1500);}],['😝 메롱',function(){hold();setTimeout(function(){face('meronging',3000);},1500);}],['🙂 도리도리',function(){hold();setTimeout(nod,1500);}],['🦘 앞으로 점프',function(){hold();setTimeout(function(){jump(x>W()/2);},1500);}],['🪑 주저앉기',function(){hold();setTimeout(function(){fall(false,true);},1500);}],['🤸 넘어지기',function(){setTimeout(function(){fall(false);},50);}],['📆 캘린더',go('teamcal')],['⚡ AUTO',go('auto2')],['📅 일별매출',go('daily')],['🏭 홈쇼핑 재고',go('stock')],['🗓️ 주간회의',go('wkmtg')]].forEach(function(m){
+  [['📋 오늘 브리핑',briefing],['😊 웃기',function(){hold();setTimeout(function(){face('smiling',4000);},1500);}],['😝 메롱',function(){hold();setTimeout(function(){face('meronging',3000);},1500);}],['🙂 도리도리',function(){hold();setTimeout(nod,1500);}],['🪽 날갯짓',function(){hold();setTimeout(fly,1500);}],['🦘 앞으로 점프',function(){hold();setTimeout(function(){jump(x>W()/2);},1500);}],['🪑 주저앉기',function(){hold();setTimeout(function(){fall(false,true);},1500);}],['🤸 넘어지기',function(){setTimeout(function(){fall(false);},50);}],['📆 캘린더',go('teamcal')],['⚡ AUTO',go('auto2')],['📅 일별매출',go('daily')],['🏭 홈쇼핑 재고',go('stock')],['🗓️ 주간회의',go('wkmtg')]].forEach(function(m){
     var q=document.createElement('button');q.type='button';q.textContent=m[0];q.onclick=function(e){e.stopPropagation();closeMenu();m[1]();};menu.appendChild(q);
   });
   document.body.appendChild(menu);
@@ -49822,7 +49823,7 @@ window.renderFxMake=function(){
   /* 🤸 걷다가 넘어지고 일어나기(2026-12-30 영업2팀) — 가끔 저절로, 메뉴에서도. 말할 일이 생기면 바로 그만둔다 */
   var SIT=[90,110,110,100,90,110,240,200,300,500,500,350,200,180,160,140,120,200],fallN=0;
   var fellAt=0,fallT=null,DUR=[90,80,70,70,80,160,110,220,200,200,200,260,120,120,130,130,130,160,120,260];
-  function stopFall(){if(!fallT)return false;clearTimeout(fallT);fallT=null;f.classList.remove('falling','fallL','hi','jumping','air');return true;}
+  function stopFall(){if(!fallT)return false;clearTimeout(fallT);fallT=null;f.classList.remove('falling','fallL','hi','jumping','air','flying');return true;}
   function fall(left,sit){
     if(telling||fallT||f.classList.contains('off'))return;
     clearTimeout(move);clearTimeout(hiT);clearTimeout(arrive);
@@ -49875,8 +49876,26 @@ window.renderFxMake=function(){
       fallT=setTimeout(next,JUMP[i++]);
     })();
   }
+  /* 🪽 날갯짓하며 올라갔다 내려오기(2026-12-31 영업2팀) */
+  function fly(){
+    if(telling||fallT||f.classList.contains('off'))return;
+    clearTimeout(move);clearTimeout(hiT);clearTimeout(arrive);
+    var r=f.getBoundingClientRect();x=r.left/Z();y=r.top/Z();put(0);moving=0;pose(false);
+    var y0=y,top=y0>140?Math.max(0,y0-320):Math.min(H(),y0+200),pic=f.querySelector('.fall'),n=0;
+    f.classList.remove('sitting','fallL');f.classList.add('falling','flying');
+    (function next(){
+      if(n>=68){stopFall();move=setTimeout(walk,1500);return;}
+      pic.style.backgroundPosition=((n%10)*100/9)+'% 0';
+      if(n===8){y=top;put(2);}                 /* 올라가기 2초 */
+      if(n===40){y=y0;put(2);}                 /* 떠 있다가 내려오기 2초 */
+      if(n===28){bub.textContent='야호! 날아요';f.classList.toggle('flipHi',x>W()-100);f.classList.add('hi');}
+      if(n===40)f.classList.remove('hi');
+      n++;fallT=setTimeout(next,90);
+    })();
+  }
   function walk(){
     if(telling||fallT)return;
+    if(Math.random()<.12){fly();return;}   /* 가끔 날아오른다 */
     if(Math.random()<.2){jump(Math.random()<.5);return;}   /* 다섯 번에 한 번은 걷지 않고 점프 */
     var nx=Math.random()*W(),ny=20+Math.random()*Math.max(0,H()-20);
     var r0=x,sec=Math.min(12,Math.max(2,Math.hypot(nx-x,ny-y)/65));
