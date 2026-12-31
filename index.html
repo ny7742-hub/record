@@ -24583,7 +24583,8 @@ function _ordAddrBookAoa(){
   ORDER_STORES.forEach(function(s){
     if(!s.code||s.code===ORD_CX_CODE)return;   /* CX통합관리는 고정 주소가 없어 주소록에서 제외 */
     var row=[];for(var c=0;c<27;c++)row.push("");
-    row[2]=s.code;row[3]=s.name;row[4]=s.recv||"";row[7]=s.tel||"";row[9]=s.addr||"";
+    var i=_ocStoreInfo(s.code)||s;   /* 발주서 줄과 같은 값(팝업 탭 먼저, 2026-12-31) */
+    row[2]=s.code;row[3]=s.name;row[4]=i.recv||"";row[7]=i.tel||"";row[9]=i.addr||"";
     aoa.push(row);
   });
   return aoa;
@@ -24591,7 +24592,8 @@ function _ordAddrBookAoa(){
 function _ordStoreOptions(selCode){return ORDER_STORES.map(function(s){var label=s.code?(s.code+' · '+s.name):s.name;return '<option value="'+s.code+'"'+(s.code===selCode?' selected':'')+'>'+label+'</option>';}).join("");}
 function ordFillStoreSelect(){var sel=document.getElementById("ordStore");if(!sel||sel.options.length)return;sel.innerHTML=_ordStoreOptions(ORDER_STORES[0].code);}
 /* 매장 기준 수취인(수령인·연락처·주소)을 채운 값 — 온라인 발주는 이 값을 지우고 고객 정보를 직접 넣는다 */
-function _ordRecvOf(code){var st=_ordStoreByCode(code)||{};return {recv:st.recv||"",tel:st.tel||"",addr:st.addr||""};}
+/* 팝업 탭 먼저(2026-12-31 영업2팀 "수기발주도 팝업탭에서 주소 가져오게") — 도매 발주와 같은 _ocStoreInfo */
+function _ordRecvOf(code){var st=_ocStoreInfo(code)||{};return {recv:st.recv||"",tel:st.tel||"",addr:st.addr||""};}
 function ordAddRow(){
   var sel=document.getElementById("ordStore");
   var code=sel?sel.value:(ORDER_STORES[0]&&ORDER_STORES[0].code);
@@ -24989,7 +24991,7 @@ function ordDownload(){
   var aoa=[ORDER_HEADERS.slice()];
   orderDB.rows.forEach(function(r){
     /* 매장없음(코드 공백)은 매장 관련 칸을 모두 비움 */
-    var st=(r.store?_ordStoreByCode(r.store):null)||{};
+    var st=(r.store?_ocStoreInfo(r.store):null)||{};
     var row=[];for(var c=0;c<27;c++)row.push("");
     /* 온라인 발주(고객 배송)는 C에 쇼핑몰 주문번호, D에 쇼핑몰명 — 매장 발주는 기존대로 매장코드·매장명 */
     row[2]=(r.online&&r.orderNo)?r.orderNo:(r.store||"");   /* C 주문번호(쇼핑몰) */
@@ -25042,7 +25044,7 @@ function _ordCxGuideAoa(){
 /* 받는분·연락처·주소 — 행에 직접 입력한 값이 있으면 그걸 쓰고,
    매장 발주 행이면 매장 주소록 값으로 채운다(도매발주서 다운로드와 같은 규칙). */
 function _ordCxRecvOf(r){
-  var st=(r.store?_ordStoreByCode(r.store):null)||{};
+  var st=(r.store?_ocStoreInfo(r.store):null)||{};
   return {
     recv:(r.recv!==undefined)?(r.recv||""):(st.recv||""),
     tel :(r.tel !==undefined)?(r.tel ||""):(st.tel ||""),
